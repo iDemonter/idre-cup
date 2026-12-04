@@ -14,6 +14,58 @@ struct CeremonyStories: View {
         let value: String
         let detail: String?
         var final = false
+        /// Слайд-список (Figma StoryCard «Список» 91:572): паровозы дня и антипризы.
+        var rows: [Row] = []
+    }
+
+    struct Row: Identifiable {
+        let symbol: String
+        let title: String
+        let name: String
+        let detail: String
+        var id: String { title + name }
+    }
+
+    /// «40 мин», «1 ч 10 мин».
+    private static func minutes(_ total: Int) -> String {
+        total >= 60 ? "\(total / 60) ч \(total % 60) мин" : "\(total) мин"
+    }
+
+    /// Паровозы дня: трасса и время, состав, очки каждому.
+    private var trainRows: [Row] {
+        (ceremony.trains ?? []).prefix(5).map { train -> Row in
+            let count = train.riders.count
+            return Row(
+                symbol: "tram.fill",
+                title: "\(Format.trail(train.number)) \(train.name) · \(Format.clock(Date(timeIntervalSince1970: train.start)))",
+                name: train.riders.joined(separator: ", "),
+                detail: "\(count) \(Format.plural(count, "участник", "участника", "участников")) — по \(train.points) \(Format.plural(train.points, "очку", "очка", "очков"))"
+            )
+        }
+    }
+
+    /// Антипризы: шуточные награды, очков не дают.
+    private var antiprizeRows: [Row] {
+        (ceremony.antiprizes ?? []).compactMap { prize -> Row? in
+            let clock = Format.clock(Date(timeIntervalSince1970: prize.value))
+            switch prize.kind {
+            case "lark":
+                return Row(symbol: "sunrise.fill", title: "Жаворонок", name: prize.name, detail: "на склоне с \(clock)")
+            case "lastHero":
+                return Row(symbol: "moon.stars.fill", title: "Последний герой", name: prize.name, detail: "последний спуск в \(clock)")
+            case "tourist":
+                return Row(symbol: "cup.and.saucer.fill", title: "Турист", name: prize.name, detail: "перерыв \(Self.minutes(Int(prize.value)))")
+            case "lost":
+                return Row(symbol: "binoculars.fill", title: "Потеряшка", name: prize.name, detail: "в среднем \(Format.meters(prize.value)) м от остальных")
+            case "collector":
+                let count = Int(prize.value)
+                return Row(symbol: "square.grid.2x2.fill", title: "Коллекционер", name: prize.name, detail: "\(count) \(Format.plural(count, "разная трасса", "разные трассы", "разных трасс"))")
+            case "slow":
+                return Row(symbol: "tortoise.fill", title: "Тихоход", name: prize.name, detail: "максимум \(Format.kmh(prize.value)) км/ч")
+            default:
+                return nil
+            }
+        }
     }
 
     private var slides: [Slide] {
@@ -40,6 +92,14 @@ struct CeremonyStories: View {
                 "\(duel.challenger) — \(duel.opponent): " + (duel.winner.map { "\($0) +\(duel.stake)" } ?? "ничья")
             }
             list.append(Slide(title: "Дуэли", name: nil, value: "\(ceremony.duels.count)", detail: lines.joined(separator: "\n")))
+        }
+        let trains = trainRows
+        if !trains.isEmpty {
+            list.append(Slide(title: "Паровозы дня", name: nil, value: "", detail: "Трое и больше на одной трассе в пределах минуты", rows: trains))
+        }
+        let prizes = antiprizeRows
+        if !prizes.isEmpty {
+            list.append(Slide(title: "Антипризы", name: nil, value: "", detail: "Очков не дают, зато назовут каждого", rows: prizes))
         }
         if let pair = ceremony.pairs?.first {
             list.append(Slide(title: "Лучшая пара", name: nil, value: pair.names.joined(separator: " + "), detail: "\(pair.score) очков на двоих"))
@@ -147,20 +207,66 @@ struct CeremonyStories: View {
                     .font(Typo.title2)
                     .foregroundStyle(Palette.textPrimary)
             }
-            Text(slide.value)
-                .font(.system(size: 54, weight: Typo.weightNumber, design: Typo.design).monospacedDigit())
-                .foregroundStyle(Palette.accentText)
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.5)
-                .lineLimit(2)
+            if !slide.value.isEmpty {
+                Text(slide.value)
+                    .font(.system(size: 54, weight: Typo.weightNumber, design: Typo.design).monospacedDigit())
+                    .foregroundStyle(Palette.accentText)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(2)
+            }
             if let detail = slide.detail, !detail.isEmpty {
                 Text(detail)
                     .font(Typo.footnote)
                     .foregroundStyle(Palette.textSecondary)
                     .multilineTextAlignment(.center)
             }
+            if !slide.rows.isEmpty {
+                rowList(slide.rows)
+            }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Список строк слайда: значок, название, имя, подробности.
+    private func rowList(_ rows: [Row]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                if index > 0 {
+                    Rectangle()
+                        .fill(Palette.border)
+                        .frame(height: 1)
+                }
+                HStack(spacing: Spacing.m) {
+                    Image(systemName: row.symbol)
+                        .font(Typo.subheadline)
+                        .foregroundStyle(Palette.accentText)
+                        .frame(width: 36, height: 36)
+                        .background(Palette.accentSoft, in: Circle())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.title)
+                            .font(Typo.caption1)
+                            .foregroundStyle(Palette.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Text(row.name)
+                            .font(Typo.headline)
+                            .foregroundStyle(Palette.textPrimary)
+                            .lineLimit(2)
+                        Text(row.detail)
+                            .font(Typo.caption1)
+                            .foregroundStyle(Palette.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, Spacing.m)
+            }
+        }
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .padding(.top, Spacing.s)
     }
 
     private func person(named name: String) -> Person {

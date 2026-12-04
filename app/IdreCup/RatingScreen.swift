@@ -374,8 +374,14 @@ struct RatingScreen: View {
         if let wins = row.raceWins, wins > 0 {
             parts.append(badge(CupSymbol.race, String(wins)))
         }
+        if let train = row.trainPoints, train != 0 {
+            parts.append(Text("паровоз \(signed(train))"))
+        }
         if let duels = row.duelPoints, duels != 0 {
             parts.append(Text("дуэли \(signed(duels))"))
+        }
+        if let bets = row.betPoints, bets != 0 {
+            parts.append(Text("ставки \(signed(bets))"))
         }
         if let events = row.eventPoints, events != 0 {
             parts.append(Text("события \(signed(events))"))

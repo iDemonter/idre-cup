@@ -442,6 +442,23 @@ final class Session: ObservableObject {
                 break
             }
         }
+        // Чужие дуэли: приглашение поставить и итог своей ставки.
+        for duel in reply.duels where !duel.involves(myID) {
+            guard let bets = duel.bets else { continue }
+            let pair = "\(duel.challenger.name) — \(duel.opponent.name)"
+            let openKey = "\(duel.id):bet"
+            if bets.open, bets.mine == nil, !seen.contains(openKey), reply.now - duel.createdAt < 2_400 {
+                seen.insert(openKey)
+                Notifier.post(id: openKey, title: "\(pair): на кого ставишь?", body: "\(duel.title). Ставка \(bets.stake) очко: угадаешь победителя — плюс, не угадаешь — минус. Раздел «Дуэли».")
+            }
+            let doneKey = "\(duel.id):betResult"
+            if duel.status == "finished", !seen.contains(doneKey), reply.now - (duel.endsAt ?? 0) < 2_400,
+               let mine = bets.list.first(where: { $0.id == myID }), let points = mine.points {
+                seen.insert(doneKey)
+                let title = points > 0 ? "Ставка сыграла: +\(points)" : (points < 0 ? "Ставка не сыграла: −\(-points)" : "Ничья: ставка вернулась")
+                Notifier.post(id: doneKey, title: title, body: "Дуэль \(pair), \(duel.title.lowercased()).")
+            }
+        }
         // Помним только дуэли из свежего списка: он ограничен, список отметок тоже.
         let listed = Set(reply.duels.map(\.id))
         let kept = seen.filter { key in listed.contains(String(key.prefix { $0 != ":" })) }
@@ -539,6 +556,13 @@ final class Session: ObservableObject {
         let payload = body
         return await attempt { api in
             let _: DuelReply = try await api.send("POST", "/v1/duels", body: payload)
+        }
+    }
+
+    /// Ставка зрителя на чужую дуэль: pick — id одного из двоих. Пока приём открыт, ставку можно поменять.
+    func bet(_ duel: Duel, on pick: String) async -> Bool {
+        await attempt { api in
+            let _: DuelReply = try await api.send("POST", "/v1/duels/\(duel.id)/bet", body: ["pick": pick])
         }
     }
 

@@ -149,6 +149,13 @@ struct DuelsScreen: View {
         didLoad = true
     }
 
+    private func bet(_ duel: Duel, on pick: String) async {
+        let done = await session.bet(duel, on: pick)
+        failure = done ? nil : session.problem
+        session.problem = nil
+        await load()
+    }
+
     private func act(_ duel: Duel, _ action: String) async {
         let done = await session.answer(duel, action)
         failure = done ? nil : session.problem
@@ -324,6 +331,14 @@ struct DuelsScreen: View {
                     .font(Typo.caption2)
                     .foregroundStyle(Palette.textSecondary)
             }
+            betsBlock(duel)
+        }
+    }
+
+    /// Ставки зрителей внизу карточки дуэли.
+    private func betsBlock(_ duel: Duel) -> some View {
+        DuelBets(duel: duel, myID: session.me?.id, clockOffset: clockOffset) { pick in
+            Task { await bet(duel, on: pick) }
         }
     }
 
@@ -382,6 +397,7 @@ struct DuelsScreen: View {
                 .foregroundStyle(Palette.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+            betsBlock(duel)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -511,6 +527,116 @@ struct DuelsScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(Palette.errorSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+    }
+}
+
+/// Ставки зрителей на дуэль (Figma DuelBets 91:571): остальные участники ставят очко на одного из двоих.
+/// Открыто — две кнопки с числом ставок; участникам дуэли и после закрытия — только счёт; после итога — кто сколько выиграл.
+struct DuelBets: View {
+    let duel: Duel
+    let myID: String?
+    /// Насколько часы сервера впереди часов телефона, секунды.
+    let clockOffset: Double
+    let bet: (String) -> Void
+
+    var body: some View {
+        if let bets = duel.bets, canBet(bets) || !bets.list.isEmpty {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                Rectangle()
+                    .fill(Palette.border)
+                    .frame(height: 1)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(duel.status == "finished" ? "Ставки зрителей" : "Ставки зрителей · \(bets.stake) очко")
+                        .overlineStyle()
+                        .foregroundStyle(Palette.textSecondary)
+                    Spacer(minLength: Spacing.s)
+                    if let status = status(bets) {
+                        Text(status)
+                            .font(Typo.caption1)
+                            .foregroundStyle(bets.open ? Palette.accentText : Palette.textTertiary)
+                    }
+                }
+                if canBet(bets) {
+                    HStack(spacing: Spacing.s) {
+                        pickButton(duel.challenger, count: bets.challenger, mine: bets.mine)
+                        pickButton(duel.opponent, count: bets.opponent, mine: bets.mine)
+                    }
+                    if let mine = bets.mine {
+                        Text("Твоя ставка: \(name(mine)). Поменять можно, пока идёт приём.")
+                            .font(Typo.caption1)
+                            .foregroundStyle(Palette.textSecondary)
+                    }
+                } else if duel.status == "finished" {
+                    Text(results(bets))
+                        .font(Typo.footnote)
+                        .foregroundStyle(Palette.textPrimary)
+                } else {
+                    Text(score(bets))
+                        .font(Typo.footnote)
+                        .foregroundStyle(Palette.textPrimary)
+                }
+            }
+            .padding(.top, Spacing.xs)
+        }
+    }
+
+    /// Ставить может только зритель и только пока приём открыт.
+    private func canBet(_ bets: Duel.Bets) -> Bool {
+        bets.open && !duel.involves(myID)
+    }
+
+    private func name(_ id: String) -> String {
+        id == duel.challenger.id ? duel.challenger.name : duel.opponent.name
+    }
+
+    private func status(_ bets: Duel.Bets) -> String? {
+        if bets.open, let closes = bets.closesAt {
+            return "приём до \(Format.clock(Date(timeIntervalSince1970: closes - clockOffset)))"
+        }
+        return duel.status == "finished" ? nil : "приём закрыт"
+    }
+
+    /// «Анна 1 · Макс 0 · твоя ставка: Анна».
+    private func score(_ bets: Duel.Bets) -> String {
+        var parts = ["\(duel.challenger.name) \(bets.challenger)", "\(duel.opponent.name) \(bets.opponent)"]
+        if let mine = bets.mine { parts.append("твоя ставка: \(name(mine))") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// «Анна +1 · Юля −1»; при ничьей ставки вернулись.
+    private func results(_ bets: Duel.Bets) -> String {
+        if duel.winner == nil { return "Ничья: ставки вернулись" }
+        return bets.list.map { entry in
+            let points = entry.points ?? 0
+            return "\(entry.name) \(points < 0 ? "−\(-points)" : "+\(points)")"
+        }.joined(separator: " · ")
+    }
+
+    private func pickButton(_ side: Duel.Side, count: Int, mine: String?) -> some View {
+        let isMine = mine == side.id
+        return Button {
+            bet(side.id)
+        } label: {
+            HStack(spacing: Spacing.xs) {
+                if isMine {
+                    Image(systemName: "checkmark.circle.fill")
+                }
+                Text(side.name)
+                    .lineLimit(1)
+                Text("· \(count)")
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            .font(Typo.subheadline)
+            .foregroundStyle(isMine ? Palette.accentText : Palette.textPrimary)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(isMine ? Palette.accentSoft : Palette.raised, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                    .stroke(Palette.accent.opacity(isMine ? 1 : 0), lineWidth: 1.5)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Поставить на \(side.name), ставок \(count)")
     }
 }
 

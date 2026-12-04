@@ -178,3 +178,16 @@
 ## Экраны — сейчас (04.12.2026)
 
 Страница «Экраны — сейчас» приведена к приложению в main (сборка 10f8b1a): стеклянный таб-бар на всех экранах, подиум и стрелки в «Неделе», `DayBrief` до записи и `DayHero` во время записи в «Моём дне», на карте — шапка с выбором курорта, `MapWeatherChip`, стеклянная панель и лист `ResortPickerSheet` вместо меню «Другие курорты», в «Вечере» — кнопка «Итоги дня» и экран историй. Стиль рамки переключается режимом коллекции «Размеры».
+
+## Кататься вместе (декабрь 2026): паровоз, ставки, антипризы
+
+Раздел Figma: [13 · Кататься вместе](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=92-3230). Правила — `server/config/rules.json` (`train`, `duel.bet`, `evening.antiprizes`), подсчёт — `server/src/social.js`, текст для спецификации — `docs/spec-additions-2026-12.md`.
+
+| Компонент Figma | Варианты | Код | Статус | Узел |
+|---|---|---|---|---|
+| DuelBets | Состояние: Открыто / Поставил / Закрыто / Итог | `app/IdreCup/DuelsScreen.swift` · `DuelBets` (внизу карточки идущей дуэли и строк «Ждут ответа» и «История») | есть | [91:571](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=91-571) |
+| DuelCard, свойство «Ставки» | включает вложенный DuelBets | `DuelsScreen.swift` · `betsBlock()` | есть | [28:214](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-214) |
+| StoryCard, слайд «Список» | строки включаются свойствами | `app/IdreCup/CeremonyStories.swift` · `rowList()`, слайды «Паровозы дня» и «Антипризы» | есть | [91:572](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=91-572) |
+| LeaderboardRow, сноска | «паровоз +1», «ставки +1» | `app/IdreCup/RatingScreen.swift` · `dayFootnote()` | есть | [28:112](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-112) |
+
+Значки антипризов (SF Symbols): `sunrise.fill` — Жаворонок, `moon.stars.fill` — Последний герой, `cup.and.saucer.fill` — Турист, `binoculars.fill` — Потеряшка, `square.grid.2x2.fill` — Коллекционер, `tortoise.fill` — Тихоход; паровоз — `tram.fill`.
