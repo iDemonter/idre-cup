@@ -311,7 +311,24 @@
     ],
     "resort": "duved-tegefjall",
     "peaks": [],
-    "zones": []
+    "zones": [
+      {
+        "name": "Duved",
+        "center": [
+          63.39994,
+          12.92941
+        ],
+        "heading": 0
+      },
+      {
+        "name": "Tegefjäll",
+        "center": [
+          63.40758,
+          12.97555
+        ],
+        "heading": 0
+      }
+    ]
   },
   "edsasdalen": {
     "name": "Edsåsdalen",
