@@ -47,6 +47,19 @@ def main() -> None:
         heights = mosaic[0]
         for source in sources:
             source.close()
+        # На стыке плиток merge иногда добавляет по краю пустой столбец или строку (нули).
+        # Обрезаем их: иначе по краю модели получается ров до уровня моря.
+        from rasterio.transform import Affine
+        while heights.shape[1] > 2 and not heights[:, -1].any():
+            heights = heights[:, :-1]
+        while heights.shape[0] > 2 and not heights[-1, :].any():
+            heights = heights[:-1, :]
+        while heights.shape[1] > 2 and not heights[:, 0].any():
+            heights = heights[:, 1:]
+            transform = transform * Affine.translation(1, 0)
+        while heights.shape[0] > 2 and not heights[0, :].any():
+            heights = heights[1:, :]
+            transform = transform * Affine.translation(0, 1)
 
     rows, cols = heights.shape
     result = {
