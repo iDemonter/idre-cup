@@ -99,6 +99,8 @@ function ride(number, start, speed) {
 const early = now - 3 * 3600;
 const rides = [
   ["Иван", 28, early, 15], ["Олег", 28, early + 12, 13.5], ["Иван", 20, early + 900, 16],
+  // Анна стартует на 28-й через полминуты после Ивана: втроём с Олегом это паровоз.
+  ["Анна", 28, early + 30, 12.5],
   ["Анна", 20, early + 300, 14], ["Анна", 31, early + 1500, 12], ["Макс", 24, early + 600, 19], ["Макс", 11, early + 1800, 17],
 ];
 for (const [name, number, start, speed] of rides) {
@@ -114,8 +116,13 @@ const duel = async (from, to, body) => {
   return made.duel.id;
 };
 const race = await duel("Олег", "Иван", { kind: "race", trail: 28, minutes: 60 });
+// Ставки зрителей: пока вызов ждёт ответа, Анна ставит на Ивана, Юля — на Олега.
+const bet = (who, id, on) => call("POST", `/v1/duels/${id}/bet`, { token: tokens[who], body: { pick: ids[on] } });
+await bet("Анна", race, "Иван");
+await bet("Юля", race, "Олег");
 await call("POST", `/v1/duels/${race}/accept`, { token: tokens["Иван"] });
 const endurance = await duel("Анна", "Макс", { kind: "endurance", minutes: 120 });
+await bet("Олег", endurance, "Анна");
 await call("POST", `/v1/duels/${endurance}/accept`, { token: tokens["Макс"] });
 if (process.env.DATABASE_URL) {
   const { default: pg } = await import("pg");
