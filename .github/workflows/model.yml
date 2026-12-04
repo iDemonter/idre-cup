@@ -31,10 +31,10 @@ jobs:
   build:
     name: Собрать модель
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     env:
       # По умолчанию собираются все модели, кроме Idre (у неё свои workflow «Данные высот» и «Данные трасс»).
-      MODELS: ${{ inputs.model || 'are vemdalsskalet bjornrike klovsjo-storhogna' }}
+      MODELS: ${{ inputs.model || 'are vemdalsskalet bjornrike klovsjo-storhogna duved-tegefjall edsasdalen hammarbybacken flottsbro vasjobacken ekebyhovsbacken' }}
     steps:
       - uses: actions/checkout@v4
 

@@ -269,5 +269,247 @@
         "heading": 0
       }
     ]
+  },
+  "duved-tegefjall": {
+    "name": "Duved · Tegefjäll",
+    "summit": [
+      63.40578,
+      12.95649
+    ],
+    "demTile": [
+      "N63_00_E012_00",
+      "N63_00_E013_00"
+    ],
+    "demBox": [
+      12.885,
+      63.379,
+      13.028,
+      63.433
+    ],
+    "landBox": [
+      63.383,
+      12.894,
+      63.428,
+      13.019
+    ],
+    "bounds": [
+      -2900,
+      2900,
+      -2300,
+      2300
+    ],
+    "exaggeration": 1.6,
+    "trees": [
+      640,
+      780
+    ],
+    "areaPlaces": [
+      "locality",
+      "hamlet",
+      "neighbourhood",
+      "village"
+    ],
+    "resort": "duved-tegefjall",
+    "peaks": [],
+    "zones": []
+  },
+  "edsasdalen": {
+    "name": "Edsåsdalen",
+    "summit": [
+      63.34482,
+      13.05857
+    ],
+    "demTile": "N63_00_E013_00",
+    "demBox": [
+      13.021,
+      63.329,
+      13.096,
+      63.361
+    ],
+    "landBox": [
+      63.333,
+      13.03,
+      63.357,
+      13.087
+    ],
+    "bounds": [
+      -1200,
+      1200,
+      -1100,
+      1100
+    ],
+    "exaggeration": 2.0,
+    "trees": [
+      650,
+      800
+    ],
+    "areaPlaces": [
+      "locality",
+      "hamlet",
+      "neighbourhood",
+      "village"
+    ],
+    "resort": "edsasdalen",
+    "peaks": [],
+    "zones": []
+  },
+  "hammarbybacken": {
+    "name": "Hammarbybacken",
+    "summit": [
+      59.29991,
+      18.11172
+    ],
+    "demTile": "N59_00_E018_00",
+    "demBox": [
+      18.091,
+      59.288,
+      18.132,
+      59.312
+    ],
+    "landBox": [
+      59.293,
+      18.099,
+      59.307,
+      18.124
+    ],
+    "bounds": [
+      -500,
+      500,
+      -600,
+      600
+    ],
+    "exaggeration": 1.5,
+    "trees": [
+      200,
+      300
+    ],
+    "areaPlaces": [
+      "neighbourhood",
+      "suburb",
+      "quarter"
+    ],
+    "resort": "hammarbybacken",
+    "peaks": [],
+    "zones": []
+  },
+  "flottsbro": {
+    "name": "Flottsbro",
+    "summit": [
+      59.2291,
+      17.88063
+    ],
+    "demTile": "N59_00_E017_00",
+    "demBox": [
+      17.858,
+      59.217,
+      17.903,
+      59.241
+    ],
+    "landBox": [
+      59.222,
+      17.866,
+      59.236,
+      17.895
+    ],
+    "bounds": [
+      -600,
+      600,
+      -600,
+      600
+    ],
+    "exaggeration": 1.5,
+    "trees": [
+      200,
+      300
+    ],
+    "areaPlaces": [
+      "neighbourhood",
+      "suburb",
+      "quarter",
+      "locality"
+    ],
+    "resort": "flottsbro",
+    "peaks": [],
+    "zones": []
+  },
+  "vasjobacken": {
+    "name": "Väsjöbacken",
+    "summit": [
+      59.45353,
+      17.97348
+    ],
+    "demTile": "N59_00_E017_00",
+    "demBox": [
+      17.951,
+      59.442,
+      17.996,
+      59.465
+    ],
+    "landBox": [
+      59.446,
+      17.959,
+      59.461,
+      17.988
+    ],
+    "bounds": [
+      -600,
+      600,
+      -600,
+      600
+    ],
+    "exaggeration": 1.5,
+    "trees": [
+      200,
+      300
+    ],
+    "areaPlaces": [
+      "neighbourhood",
+      "suburb",
+      "quarter",
+      "locality"
+    ],
+    "resort": "vasjobacken",
+    "peaks": [],
+    "zones": []
+  },
+  "ekebyhovsbacken": {
+    "name": "Ekebyhovsbacken",
+    "summit": [
+      59.27915,
+      17.83283
+    ],
+    "demTile": "N59_00_E017_00",
+    "demBox": [
+      17.812,
+      59.267,
+      17.854,
+      59.291
+    ],
+    "landBox": [
+      59.272,
+      17.82,
+      59.286,
+      17.845
+    ],
+    "bounds": [
+      -500,
+      500,
+      -600,
+      600
+    ],
+    "exaggeration": 1.5,
+    "trees": [
+      200,
+      300
+    ],
+    "areaPlaces": [
+      "neighbourhood",
+      "suburb",
+      "quarter",
+      "locality"
+    ],
+    "resort": "ekebyhovsbacken",
+    "peaks": [],
+    "zones": []
   }
 }

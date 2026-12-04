@@ -47,6 +47,13 @@ struct ResortModel {
         "vemdalsskalet": "Vemdalsskalet",
         "bjornrike": "Björnrike",
         "klovsjo-storhogna": "Klövsjö / Storhogna",
+        // Предложение 11: остальные курорты Åre и горки Стокгольма в том же виде, что Idre.
+        "duved-tegefjall": "Duved · Tegefjäll",
+        "edsasdalen": "Edsåsdalen",
+        "hammarbybacken": "Hammarbybacken",
+        "flottsbro": "Flottsbro",
+        "vasjobacken": "Väsjöbacken",
+        "ekebyhovsbacken": "Ekebyhovsbacken",
     ]
     /// Курорты каталога, которые лежат на чужой модели: Vargliften — на модели Vemdalsskalet.
     static let aliases = ["vemdalsskalet-vargliften": "vemdalsskalet"]
@@ -87,7 +94,11 @@ struct ResortModel {
         // Курорт вытянут с запада на восток (Klövsjö — Storhogna): смотрим вдоль, с востока,
         // чтобы на высоком экране он вошёл целиком, как «Весь район» у Idre.
         let along = wide > tall * 1.5
-        let size = along ? max(wide * 1.1 + 1_500, 2_500) : max(max(wide, tall) * 1.5 + 1_500, 2_500)
+        // Горка (трассы умещаются в километр): камера ближе, иначе склон в 300 м теряется на экране.
+        let span = max(wide, tall)
+        let size = span < 1_000
+            ? span * 2.2 + 600
+            : (along ? max(wide * 1.1 + 1_500, 2_500) : max(span * 1.5 + 1_500, 2_500))
         let heading: Double = along ? 270 : 0
         return ResortModel(
             id: id,
