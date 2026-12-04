@@ -70,6 +70,16 @@ push(`    static let personSymbols = [${tokens.personSymbols.map((s) => `"${s}"`
 push("}");
 push("");
 
+// Стиль оформления: игровой или строгий (режимы коллекции «Размеры» в Figma).
+const style = tokens.styles[tokens.style];
+if (!style) throw new Error("Неизвестный стиль в tokens.json: " + tokens.style);
+push("/// Стиль оформления из design/tokens.json (\"style\": \"" + tokens.style + "\"): режим «" + style.figma + "» коллекции «Размеры» в Figma.");
+push("enum DesignStyle {");
+push("    /// Строгий стиль: обычный SF Pro, спокойные веса, инициалы вместо значков-зверей, тройка лидеров без подиума.");
+push("    static let isStrict = " + (tokens.style === "strict") + "");
+push("}");
+push("");
+
 // Отступы и радиусы
 push("/// Отступы (коллекция «Размеры», группа «Отступы»).");
 push("enum Spacing {");
@@ -83,23 +93,32 @@ push("/// Радиусы скругления (коллекция «Размер
 push("enum Radius {");
 for (const [name, t] of Object.entries(tokens.radius)) {
   if (t.note) push(`    /// ${t.note}`);
-  push(`    static let ${name}: CGFloat = ${t.value}`);
+  push(`    static let ${name}: CGFloat = ${style.radius[name] ?? t.value}`);
 }
 push("}");
 push("");
 
 // Шрифты
 const weight = { heavy: ".heavy", bold: ".bold", semibold: ".semibold", medium: ".medium", regular: ".regular" };
-push("/// Шрифты: SF Pro Rounded по стилям Dynamic Type (растут с настройкой размера текста).");
+push("/// Шрифты по стилям Dynamic Type (растут с настройкой размера текста). Начертание и веса — из стиля оформления.");
 push("/// Имена совпадают с текстовыми стилями Figma «Текст/…» и «Цифры/…».");
 push("enum Typo {");
+push("    /// Начертание: .rounded в игровом стиле, .default в строгом. Для шрифтов с размером не из стилей.");
+push(`    static let design: Font.Design = .${style.design}`);
+for (const [role, note] of [["title", "заголовков"], ["number", "больших цифр"], ["strong", "акцентов: Headline, Callout, Overline"], ["body", "текста"], ["small", "подписей"]]) {
+  const name = "weight" + role[0].toUpperCase() + role.slice(1);
+  push(`    /// Вес ${note}.`);
+  push(`    static let ${name}: Font.Weight = ${weight[style.weights[role]]}`);
+}
+push("");
 for (const [name, t] of Object.entries(tokens.typography)) {
-  const note = `${t.figma}: ${t.size}/${t.lineHeight} ${t.weight}` + (t.note ? `. ${t.note}` : "");
+  const w = style.weights[t.role] || t.weight;
+  const note = `${t.figma}: ${t.size}/${t.lineHeight} ${w}` + (t.note ? `. ${t.note}` : "");
   push(`    /// ${note}`);
   if (t.monospacedDigit) {
-    push(`    static let ${name} = Font.system(size: ${t.size}, weight: ${weight[t.weight]}, design: .rounded).monospacedDigit()`);
+    push(`    static let ${name} = Font.system(size: ${t.size}, weight: ${weight[w]}, design: design).monospacedDigit()`);
   } else {
-    push(`    static let ${name} = Font.system(.${t.textStyle}, design: .rounded).weight(${weight[t.weight]})`);
+    push(`    static let ${name} = Font.system(.${t.textStyle}, design: design).weight(${weight[w]})`);
   }
 }
 push("}");
@@ -148,6 +167,15 @@ push("    }");
 push("}");
 push("");
 push("#if canImport(UIKit) && !os(watchOS)");
+push("extension UIFont {");
+push("    /// Шрифт для картинок UIKit (подписи и значки 3D-модели) в начертании стиля оформления.");
+push("    static func token(size: CGFloat, weight: UIFont.Weight) -> UIFont {");
+push("        let font = UIFont.systemFont(ofSize: size, weight: weight)");
+push(`        guard let descriptor = font.fontDescriptor.withDesign(.${style.design}) else { return font }`);
+push("        return UIFont(descriptor: descriptor, size: size)");
+push("    }");
+push("}");
+push("");
 push("extension UIColor {");
 push("    /// Цвет токена для UIKit и SceneKit (3D-модель, картинки значков). Приложение всегда тёмное,");
 push("    /// а вне иерархии SwiftUI динамический цвет берёт тему телефона: на светлом телефоне небо модели");

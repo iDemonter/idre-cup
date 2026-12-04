@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Аватар участника: его картинка или значок (свой цвет и символ). Свой выделен акцентом.
+/// В строгом стиле без фото — первая буква имени в тонком кольце цвета участника (Figma AvatarView, Kind=Инициал).
 struct AvatarView: View {
     @EnvironmentObject private var session: Session
     let person: Person
@@ -18,19 +19,34 @@ struct AvatarView: View {
             } else {
                 // Без фото: свой цвет и символ участника, как на карте.
                 let icon = session.icon(for: person.id)
-                Image(systemName: icon.symbol)
-                    .font(.system(size: size * 0.44, weight: .bold))
-                    .foregroundStyle(Color(icon.ink))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(icon.color))
+                if DesignStyle.isStrict {
+                    Text(person.name.first.map { String($0).uppercased() } ?? "?")
+                        .font(.system(size: size * 0.42, weight: Typo.weightStrong, design: Typo.design))
+                        .foregroundStyle(Palette.textPrimary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Palette.raised)
+                } else {
+                    Image(systemName: icon.symbol)
+                        .font(.system(size: size * 0.44, weight: .bold))
+                        .foregroundStyle(Color(icon.ink))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(icon.color))
+                }
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
-        .overlay(Circle().stroke(isMe ? Palette.accent : Palette.border, lineWidth: size > 60 ? 3 : 2))
+        .overlay(Circle().stroke(ring(isMe: isMe), lineWidth: size > 60 ? 3 : 2))
         .task(id: "\(person.id)-\(person.avatar ?? 0)") {
             image = await session.avatarImage(for: person)
         }
+    }
+
+    /// Обводка: у своего акцент; в строгом стиле у значка без фото — цвет участника.
+    private func ring(isMe: Bool) -> Color {
+        if isMe { return Palette.accent }
+        if DesignStyle.isStrict, image == nil { return Color(session.icon(for: person.id).color) }
+        return Palette.border
     }
 }
 
@@ -269,7 +285,11 @@ struct RatingScreen: View {
             let showsPodium = standings.rows.count >= 3 && standings.rows[0].points > 0
             let changes = standings.placeChanges
             if showsPodium {
-                PodiumView(rows: Array(standings.rows.prefix(3)), person: { person($0.id, $0.name) }, myID: session.me?.id)
+                if DesignStyle.isStrict {
+                    TopThree(rows: Array(standings.rows.prefix(3)), myID: session.me?.id)
+                } else {
+                    PodiumView(rows: Array(standings.rows.prefix(3)), person: { person($0.id, $0.name) }, myID: session.me?.id)
+                }
             }
             VStack(spacing: 8) {
                 ForEach(showsPodium ? Array(standings.rows.dropFirst(3)) : standings.rows) { row in

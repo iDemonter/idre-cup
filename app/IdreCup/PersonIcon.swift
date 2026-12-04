@@ -8,6 +8,8 @@ struct PersonIcon: Equatable {
     let color: UIColor
     /// На светлом фоне символ тёмный.
     let ink: UIColor
+    /// Первая буква имени: в строгом стиле она стоит вместо символа.
+    var letter = ""
 
     private static let symbols = [
         "hare.fill", "tortoise.fill", "bird.fill", "fish.fill", "pawprint.fill", "ladybug.fill",
@@ -35,6 +37,14 @@ struct PersonIcon: Equatable {
 
     /// Картинка значка для 3D-модели.
     func image(side: CGFloat) -> UIImage? {
+        if DesignStyle.isStrict, !letter.isEmpty {
+            let text = NSAttributedString(string: letter, attributes: [
+                .font: UIFont.token(size: side * 0.42, weight: .semibold),
+                .foregroundColor: ink,
+            ])
+            let size = text.size()
+            return UIGraphicsImageRenderer(size: size).image { _ in text.draw(at: .zero) }
+        }
         let configuration = UIImage.SymbolConfiguration(pointSize: side * 0.46, weight: .bold)
         return UIImage(systemName: symbol, withConfiguration: configuration)?.withTintColor(ink, renderingMode: .alwaysOriginal)
     }
@@ -43,6 +53,8 @@ struct PersonIcon: Equatable {
 extension Session {
     /// Значок участника по его месту в списке кубка.
     func icon(for id: String) -> PersonIcon {
-        PersonIcon.of(index: people.firstIndex { $0.id == id } ?? abs(id.hashValue) % 12)
+        var icon = PersonIcon.of(index: people.firstIndex { $0.id == id } ?? abs(id.hashValue) % 12)
+        icon.letter = people.first { $0.id == id }?.name.first.map { String($0).uppercased() } ?? ""
+        return icon
     }
 }

@@ -115,7 +115,7 @@ struct MapScreen: View {
                 coordinate: CLLocationCoordinate2D(latitude: friend.lat, longitude: friend.lon),
                 icon: session.icon(for: who.id),
                 photo: photo,
-                photoKey: photo == nil ? "значок-\(session.icon(for: who.id).symbol)" : key
+                photoKey: photo == nil ? "значок-\(session.icon(for: who.id).symbol)-\(session.icon(for: who.id).letter)" : key
             )
         }
     }
