@@ -207,6 +207,17 @@ extension Color {
 }
 
 #if canImport(UIKit) && !os(watchOS)
+extension UIColor {
+    /// Цвет токена для UIKit и SceneKit (3D-модель, картинки значков). Приложение всегда тёмное,
+    /// а вне иерархии SwiftUI динамический цвет берёт тему телефона: на светлом телефоне небо модели
+    /// и значки подъёмников становились белыми. Поэтому здесь всегда тёмное значение.
+    static func token(_ color: Color) -> UIColor {
+        UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+    }
+}
+#endif
+
+#if canImport(UIKit) && !os(watchOS)
 private extension UIColor {
     convenience init(rgb: UInt32, alpha: Double) {
         self.init(
