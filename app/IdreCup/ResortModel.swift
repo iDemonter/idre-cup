@@ -98,7 +98,8 @@ struct ResortModel {
         let span = max(wide, tall)
         let size = span < 1_000
             ? span * 2.2 + 600
-            : (along ? max(wide * 1.1 + 1_500, 2_500) : max(span * 1.5 + 1_500, 2_500))
+            // Экран высокий: чтобы широкий курорт (Duved — Tegefjäll) вошёл по ширине, камера дальше.
+            : (along ? max(wide * 1.1 + 1_500, 2_500) : max(span * 1.5 + 1_500, wide * 2.2 + 1_000, 2_500))
         let heading: Double = along ? 270 : 0
         return ResortModel(
             id: id,
