@@ -172,8 +172,15 @@ export function antiprizes(riders, rules, movingSpeed) {
       .filter((entry) => entry.value !== null && Number.isFinite(entry.value))
       .sort((a, b) => direction * (a.value - b.value) || byName(a, b));
   const rankings = {
-    // Жаворонок: раньше всех на подъёмнике (если подъём не распознан — раньше всех на спуске).
-    lark: () => ranked(riders.map((rider) => ({ ...rider, value: rider.firstLift ?? rider.firstRun })), 1),
+    // Жаворонок: раньше всех на склоне — первый подъём или, если он не записан, первый спуск.
+    lark: () =>
+      ranked(
+        riders.map((rider) => {
+          const starts = [rider.firstLift, rider.firstRun].filter((value) => value !== null && value !== undefined);
+          return { ...rider, value: starts.length > 0 ? Math.min(...starts) : null };
+        }),
+        1,
+      ),
     // Последний герой: позже всех закончил последний спуск.
     lastHero: () => ranked(riders.map((rider) => ({ ...rider, value: rider.lastRun })), -1),
     // Турист: самый долгий перерыв в середине дня, минуты.
@@ -202,23 +209,27 @@ export function antiprizes(riders, rules, movingSpeed) {
     slow: () => (riders.length < 2 ? [] : ranked(riders.map((rider) => ({ ...rider, value: rider.topSpeed > 0 ? rider.topSpeed : null })), 1)),
   };
 
-  const awarded = new Set();
+  const count = new Map();
   const given = new Map();
   const waiting = [];
+  const give = (kind, entry) => {
+    count.set(entry.id, (count.get(entry.id) ?? 0) + 1);
+    given.set(kind, entry);
+  };
   for (const kind of rules.kinds) {
     const ranking = rankings[kind]?.() ?? [];
     if (ranking.length === 0) continue;
-    const pick = ranking.find((entry) => !awarded.has(entry.id));
-    if (pick) {
-      awarded.add(pick.id);
-      given.set(kind, pick);
-    } else {
-      waiting.push([kind, ranking[0]]);
-    }
+    const pick = ranking.find((entry) => !count.has(entry.id));
+    if (pick) give(kind, pick);
+    else waiting.push([kind, ranking]);
   }
   // Второй антиприз одному человеку — только когда антиприз уже есть у каждого катавшегося.
-  if (riders.every((rider) => awarded.has(rider.id))) {
-    for (const [kind, top] of waiting) given.set(kind, top);
+  // Оставшиеся раздаём тем, у кого их меньше, чтобы все не достались одному.
+  if (riders.every((rider) => count.has(rider.id))) {
+    for (const [kind, ranking] of waiting) {
+      const fewest = Math.min(...ranking.map((entry) => count.get(entry.id) ?? 0));
+      give(kind, ranking.find((entry) => (count.get(entry.id) ?? 0) === fewest));
+    }
   }
   return rules.kinds
     .filter((kind) => given.has(kind))

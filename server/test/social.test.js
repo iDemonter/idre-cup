@@ -154,3 +154,16 @@ test("антипризы: турист и коллекционер получа�
   assert.equal(tourist.name, "Иван");
   assert.ok(Math.abs(tourist.value - 40) <= 1, `перерыв ${tourist.value} мин`);
 });
+
+test("антипризы: лишние награды расходятся по разным людям, жаворонок — самый ранний выход на склон", () => {
+  // Анна лучшая и в «Коллекционере», и в «Тихоходе», но у всех уже по антипризу: второй уходит следующему.
+  const riders = [
+    rider("a", "Анна", { firstLift: 5000, firstRun: 900, lastRun: 10_000, topSpeed: 10, trails: 5 }),
+    rider("i", "Иван", { firstLift: 1000, lastRun: 30_000, topSpeed: 11, trails: 4 }),
+  ];
+  const prizes = antiprizes(riders, anti, 1.5);
+  assert.equal(prizes.find((prize) => prize.kind === "lark").name, "Анна", "первый спуск раньше первого записанного подъёма");
+  const perPerson = new Map();
+  for (const prize of prizes) perPerson.set(prize.name, (perPerson.get(prize.name) ?? 0) + 1);
+  assert.ok(Math.abs((perPerson.get("Анна") ?? 0) - (perPerson.get("Иван") ?? 0)) <= 1, JSON.stringify([...perPerson]));
+});
