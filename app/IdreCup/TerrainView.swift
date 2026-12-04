@@ -835,11 +835,8 @@ struct TerrainView: UIViewRepresentable {
         }
 
         private static func roundedFont(size: CGFloat) -> UIFont {
-            let font = UIFont.systemFont(ofSize: size, weight: .heavy)
-            if let descriptor = font.fontDescriptor.withDesign(.rounded) {
-                return UIFont(descriptor: descriptor, size: size)
-            }
-            return font
+            // Начертание — из стиля оформления (в строгом стиле шрифт не скруглённый).
+            UIFont.token(size: size, weight: DesignStyle.isStrict ? .bold : .heavy)
         }
     }
 }

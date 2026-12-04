@@ -17,7 +17,7 @@
 |---|---|---|---|---|
 | StatusBar | — | системный | макет | [24:6](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=24-6) |
 | HomeIndicator | — | системный | макет | [24:12](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=24-12) |
-| AvatarView | Kind: Значок / Фото / Свой × Size: 24 / 32 / 44 / 72 / Маркер | `app/IdreCup/RatingScreen.swift` · `AvatarView`; значки — `PersonIcon.swift` | есть (размеры в коде 40–52 → свести к 24/32/44/72) | [24:45](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=24-45) |
+| AvatarView | Kind: Значок / Фото / Свой / Инициал (строгий стиль) × Size: 24 / 32 / 44 / 72 / Маркер | `app/IdreCup/RatingScreen.swift` · `AvatarView`; значки и буква — `PersonIcon.swift` | есть (размеры в коде 40–52 → свести к 24/32/44/72) | [24:45](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=24-45) |
 | TagView | Стиль: Акцент / Мягкий / Ошибка / Нейтральный | `DuelsScreen.swift` · `tag()` | вынести | [24:55](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=24-55) |
 | PisteBadge | Сложность × Размер 26 / 40 × Выбран | `MapScreen.swift` · `PisteBadge` (+ `TerrainView.swift`) | есть | [24:89](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=24-89) |
 | LiftBadge | Тип: Гондола / Кресельный / Бугель / Якорный / Лента | `LiftIcon.swift` · `LiftIcon.badge`, `MapScreen.swift` · `LiftBadge` | есть | [24:120](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=24-120) |
@@ -123,6 +123,7 @@
 |---|---|---|---|---|
 | RankDelta | Изменение: Вверх / Вниз / Без изменений | 4 · `app/IdreCup/Podium.swift` · `RankDelta` («Неделя») | есть | [35:192](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=35-192) |
 | PodiumView | — | 4 · `app/IdreCup/Podium.swift` · `PodiumView` («Неделя») | есть | [35:207](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=35-207) |
+| TopThree | — | 12 · `app/IdreCup/Podium.swift` · `TopThree` («Неделя» в строгом стиле, вместо `PodiumView`) | есть (не проверено сборкой) | [85:544](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=85-544) |
 | SkeletonView | Вид: Строка / Карточка | 7 · загрузка · `StateViews.swift` · `SkeletonRow`, `SkeletonCard`, `SkeletonList` | есть | [35:243](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=35-243) |
 | StoryCard | Слайд: Награда / Победитель | 6 · церемония · `app/IdreCup/CeremonyStories.swift` · `CeremonyStories`, `ConfettiView` (кнопка «Итоги дня» в `EveningScreen`) | есть | [35:329](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=35-329) |
 | MapSheet | Высота: Малая / Средняя / Большая | 2 · карта на весь экран | новое | [35:473](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=35-473) |
@@ -143,8 +144,9 @@
 |---|---|---|
 | Коллекция «Цвета» (Light, Dark), 41 переменная | `Palette.*`, `Palette.person[0…11]` | `design/tokens.json` → `app/Shared/Design/Tokens.swift` |
 | Коллекция «Размеры»: Отступы | `Spacing.xs/s/m/l/xl/xxl/screen` = 4/8/12/16/24/32/20 | там же |
-| Коллекция «Размеры»: Радиусы | `Radius.badge/control/card/cardLarge/capsule` = 10/14/18/24/999 | там же |
+| Коллекция «Размеры»: Радиусы | `Radius.badge/control/card/cardLarge/capsule` = 10/14/18/24/999 (игровой), 6/10/14/16/999 (строгий) | там же |
 | Текстовые стили «Текст/…», «Цифры/…» | `Typo.*`, `.overlineStyle()` | там же |
+| Коллекция «Размеры», режимы «Игровой» / «Строгий»: `Шрифт/семейство`, `Шрифт/вес …` | `DesignStyle.isStrict`, `Typo.design`, `Typo.weightTitle/Number/Strong/Body/Small`, `UIFont.token(size:weight:)` | `design/tokens.json` · `"style"` и `"styles"` |
 | Стили эффектов «Стекло/Liquid Glass», «Стекло/iOS 18 · ultraThin» | `.glassBackground(in:)` | там же |
 
 С 17.11.2026 весь код (приложение, Live Activity, часы) берёт цвета, шрифты и радиусы только из `Tokens.swift`; `Theme.swift` удалён. Тема пока принудительно тёмная (`.preferredColorScheme(.dark)`), поэтому на экране ничего не поменялось: значения Dark совпадают со старыми. Светлая тема включится, когда уберём это ограничение. Шрифты теперь по стилям Dynamic Type и растут с настройкой размера текста. Исключения: размеры значков SF Symbols внутри кружков и крупные цифры `DayHero` (96) и историй (54) — задаются по месту.
@@ -159,3 +161,16 @@
 | «Дуэли» | `.success`, когда мой вызов приняли или дуэль выиграна | `DuelsScreen.swift` · `goodNews` |
 
 Майка лидера из макета пока без анимации: в «Неделе» она текстом в сноске.
+
+## Предложение 12 (04.12.2026): строгий стиль
+
+Раздел Figma: [12 · Строгий стиль](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=86-2294). Стиль — режим коллекции «Размеры»: «Игровой» (SF Pro Rounded, Heavy, радиусы 10/14/18/24, значки-звери, подиум) или «Строгий» (SF Pro, Bold/Semibold, радиусы 6/10/14/16, инициалы, тройка лидеров колонками). Цвета общие.
+
+| Что | Игровой | Строгий | Код |
+|---|---|---|---|
+| Шрифт | `.rounded`, заголовки Heavy | `.default`, заголовки Bold, подписи Medium | `Typo.*` из `Tokens.swift` |
+| Радиусы | 10 / 14 / 18 / 24 | 6 / 10 / 14 / 16 | `Radius.*` |
+| Аватар без фото | символ на цвете участника | буква на `raised`, кольцо цвета участника | `AvatarView`, `PersonIcon.image(side:)` (маркер на карте — буква на цвете участника) |
+| Топ-3 «Недели» | `PodiumView` | `TopThree` | `RatingScreen.swift` · `weekList` |
+
+Переключение: `"style": "strict"` или `"playful"` в `design/tokens.json`, затем `node design/generate-tokens.js`. Сейчас выбран строгий.

@@ -64,7 +64,7 @@ struct ShapedPisteBadge: View {
         let form = PisteForm(difficulty: difficulty)
         let outline = isSelected ? Palette.accent : Color.white.opacity(form == .diamond ? 0.95 : 0.6)
         Text(text)
-            .font(.system(size: size * form.fontScale, weight: .heavy, design: .rounded))
+            .font(.system(size: size * form.fontScale, weight: Typo.weightTitle, design: Typo.design))
             .foregroundStyle(form == .unknown ? Palette.textPrimary : Color.white)
             .minimumScaleFactor(0.6)
             .lineLimit(1)

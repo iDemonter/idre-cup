@@ -48,6 +48,47 @@ struct PodiumView: View {
     }
 }
 
+/// Тройка лидеров «Недели» в строгом стиле (предложение 12, Figma TopThree 85:544):
+/// три равные колонки с волосяными разделителями вместо подиума; акцентом — только очки лидера.
+struct TopThree: View {
+    let rows: [StandingRow]
+    let myID: String?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                if index > 0 {
+                    Rectangle().fill(Palette.border).frame(width: 1)
+                }
+                VStack(spacing: Spacing.xs) {
+                    Text("\(row.place) место")
+                        .overlineStyle()
+                        .foregroundStyle(row.id == myID ? Palette.accentText : Palette.textSecondary)
+                    Text(row.name)
+                        .font(Typo.headline)
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(String(row.points))
+                        .font(Typo.numberL)
+                        .foregroundStyle(index == 0 ? Palette.accentText : Palette.textPrimary)
+                        .contentTransition(.numericText(value: Double(row.points)))
+                    Text("очков")
+                        .font(Typo.caption2)
+                        .foregroundStyle(Palette.textTertiary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Spacing.l)
+                .padding(.horizontal, Spacing.xs)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).stroke(Palette.border, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Стрелка «сколько мест отыграл за сегодня» (Figma RankDelta 35:192): ↑2 зелёным, ↓1 красным.
 struct RankDelta: View {
     let change: Int

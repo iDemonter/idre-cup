@@ -102,6 +102,12 @@ enum Palette {
     static let personSymbols = ["hare.fill", "tortoise.fill", "bird.fill", "fish.fill", "pawprint.fill", "ladybug.fill", "ant.fill", "leaf.fill", "snowflake", "flame.fill", "bolt.fill", "star.fill"]
 }
 
+/// Стиль оформления из design/tokens.json ("style": "strict"): режим «Строгий» коллекции «Размеры» в Figma.
+enum DesignStyle {
+    /// Строгий стиль: обычный SF Pro, спокойные веса, инициалы вместо значков-зверей, тройка лидеров без подиума.
+    static let isStrict = true
+}
+
 /// Отступы (коллекция «Размеры», группа «Отступы»).
 enum Spacing {
     static let xs: CGFloat = 4
@@ -117,50 +123,63 @@ enum Spacing {
 /// Радиусы скругления (коллекция «Размеры», группа «Радиусы»). Скругления в коде — `.continuous`.
 enum Radius {
     /// номер трассы в списке, мелкие плашки
-    static let badge: CGFloat = 10
+    static let badge: CGFloat = 6
     /// кнопки в карточках, подсказки, поля
-    static let control: CGFloat = 14
+    static let control: CGFloat = 10
     /// карточка: строка рейтинга, плитка, большая кнопка
-    static let card: CGFloat = 18
+    static let card: CGFloat = 14
     /// крупная карточка: скорость, объём, лист
-    static let cardLarge: CGFloat = 24
+    static let cardLarge: CGFloat = 16
     /// капсула: чипы, теги, таб-бар (в SwiftUI Capsule())
     static let capsule: CGFloat = 999
 }
 
-/// Шрифты: SF Pro Rounded по стилям Dynamic Type (растут с настройкой размера текста).
+/// Шрифты по стилям Dynamic Type (растут с настройкой размера текста). Начертание и веса — из стиля оформления.
 /// Имена совпадают с текстовыми стилями Figma «Текст/…» и «Цифры/…».
 enum Typo {
-    /// Large Title: 34/41 heavy
-    static let largeTitle = Font.system(.largeTitle, design: .rounded).weight(.heavy)
-    /// Title 1: 28/34 heavy
-    static let title1 = Font.system(.title, design: .rounded).weight(.heavy)
-    /// Title 2: 22/28 heavy
-    static let title2 = Font.system(.title2, design: .rounded).weight(.heavy)
-    /// Title 3: 20/25 bold
-    static let title3 = Font.system(.title3, design: .rounded).weight(.bold)
-    /// Headline: 17/22 bold
-    static let headline = Font.system(.headline, design: .rounded).weight(.bold)
-    /// Body: 17/22 medium
-    static let body = Font.system(.body, design: .rounded).weight(.medium)
-    /// Callout: 16/21 bold
-    static let callout = Font.system(.callout, design: .rounded).weight(.bold)
-    /// Subheadline: 15/20 bold
-    static let subheadline = Font.system(.subheadline, design: .rounded).weight(.bold)
-    /// Footnote: 13/18 semibold
-    static let footnote = Font.system(.footnote, design: .rounded).weight(.semibold)
-    /// Caption 1: 12/16 semibold
-    static let caption1 = Font.system(.caption, design: .rounded).weight(.semibold)
-    /// Caption 2: 11/13 semibold
-    static let caption2 = Font.system(.caption2, design: .rounded).weight(.semibold)
-    /// Overline: 11/13 bold. надстрочник: «IDRE CUP 2027 · ДЕНЬ 2»
-    static let overline = Font.system(.caption2, design: .rounded).weight(.bold)
-    /// Цифры/XL: 68/72 heavy. главная цифра: скорость в «Мой день»
-    static let numberXL = Font.system(size: 68, weight: .heavy, design: .rounded).monospacedDigit()
-    /// Цифры/L: 34/38 heavy. очки, перепад, подиум
-    static let numberL = Font.system(size: 34, weight: .heavy, design: .rounded).monospacedDigit()
-    /// Цифры/M: 22/26 heavy. очки в строке рейтинга, Live Activity
-    static let numberM = Font.system(size: 22, weight: .heavy, design: .rounded).monospacedDigit()
+    /// Начертание: .rounded в игровом стиле, .default в строгом. Для шрифтов с размером не из стилей.
+    static let design: Font.Design = .default
+    /// Вес заголовков.
+    static let weightTitle: Font.Weight = .bold
+    /// Вес больших цифр.
+    static let weightNumber: Font.Weight = .semibold
+    /// Вес акцентов: Headline, Callout, Overline.
+    static let weightStrong: Font.Weight = .semibold
+    /// Вес текста.
+    static let weightBody: Font.Weight = .regular
+    /// Вес подписей.
+    static let weightSmall: Font.Weight = .medium
+
+    /// Large Title: 34/41 bold
+    static let largeTitle = Font.system(.largeTitle, design: design).weight(.bold)
+    /// Title 1: 28/34 bold
+    static let title1 = Font.system(.title, design: design).weight(.bold)
+    /// Title 2: 22/28 bold
+    static let title2 = Font.system(.title2, design: design).weight(.bold)
+    /// Title 3: 20/25 semibold
+    static let title3 = Font.system(.title3, design: design).weight(.semibold)
+    /// Headline: 17/22 semibold
+    static let headline = Font.system(.headline, design: design).weight(.semibold)
+    /// Body: 17/22 regular
+    static let body = Font.system(.body, design: design).weight(.regular)
+    /// Callout: 16/21 semibold
+    static let callout = Font.system(.callout, design: design).weight(.semibold)
+    /// Subheadline: 15/20 semibold
+    static let subheadline = Font.system(.subheadline, design: design).weight(.semibold)
+    /// Footnote: 13/18 medium
+    static let footnote = Font.system(.footnote, design: design).weight(.medium)
+    /// Caption 1: 12/16 medium
+    static let caption1 = Font.system(.caption, design: design).weight(.medium)
+    /// Caption 2: 11/13 medium
+    static let caption2 = Font.system(.caption2, design: design).weight(.medium)
+    /// Overline: 11/13 semibold. надстрочник: «IDRE CUP 2027 · ДЕНЬ 2»
+    static let overline = Font.system(.caption2, design: design).weight(.semibold)
+    /// Цифры/XL: 68/72 semibold. главная цифра: скорость в «Мой день»
+    static let numberXL = Font.system(size: 68, weight: .semibold, design: design).monospacedDigit()
+    /// Цифры/L: 34/38 semibold. очки, перепад, подиум
+    static let numberL = Font.system(size: 34, weight: .semibold, design: design).monospacedDigit()
+    /// Цифры/M: 22/26 semibold. очки в строке рейтинга, Live Activity
+    static let numberM = Font.system(size: 22, weight: .semibold, design: design).monospacedDigit()
 }
 
 extension View {
@@ -207,6 +226,15 @@ extension Color {
 }
 
 #if canImport(UIKit) && !os(watchOS)
+extension UIFont {
+    /// Шрифт для картинок UIKit (подписи и значки 3D-модели) в начертании стиля оформления.
+    static func token(size: CGFloat, weight: UIFont.Weight) -> UIFont {
+        let font = UIFont.systemFont(ofSize: size, weight: weight)
+        guard let descriptor = font.fontDescriptor.withDesign(.default) else { return font }
+        return UIFont(descriptor: descriptor, size: size)
+    }
+}
+
 extension UIColor {
     /// Цвет токена для UIKit и SceneKit (3D-модель, картинки значков). Приложение всегда тёмное,
     /// а вне иерархии SwiftUI динамический цвет берёт тему телефона: на светлом телефоне небо модели

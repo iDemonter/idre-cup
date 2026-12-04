@@ -148,7 +148,7 @@ struct CeremonyStories: View {
                     .foregroundStyle(Palette.textPrimary)
             }
             Text(slide.value)
-                .font(.system(size: 54, weight: .heavy, design: .rounded).monospacedDigit())
+                .font(.system(size: 54, weight: Typo.weightNumber, design: Typo.design).monospacedDigit())
                 .foregroundStyle(Palette.accentText)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.5)
