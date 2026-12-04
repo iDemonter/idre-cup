@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "maxParticipants": 8,
   "days": 6,
   "jokersPerWeek": 1,
@@ -31,6 +31,16 @@
     "autoRaceWinPoints": 1,
     "autoRaceStartWindowSeconds": 30
   },
+  "train": {
+    "startWindowSeconds": 60,
+    "minRiders": 3,
+    "points": [
+      1,
+      2
+    ],
+    "perDayLimit": 3,
+    "perTrailPerDay": 1
+  },
   "duel": {
     "stake": 5,
     "answerMinutes": 30,
@@ -51,6 +61,10 @@
         60,
         120
       ]
+    },
+    "bet": {
+      "stake": 1,
+      "minutesAfterStart": 10
     }
   },
   "events": {
@@ -104,6 +118,21 @@
       "introSeconds": 10,
       "questionSeconds": 20,
       "revealSeconds": 8
+    },
+    "antiprizes": {
+      "kinds": [
+        "lark",
+        "lastHero",
+        "tourist",
+        "lost",
+        "collector",
+        "slow"
+      ],
+      "touristMinMinutes": 25,
+      "lostMinRiders": 3,
+      "sampleSeconds": 60,
+      "lostMinSamples": 10,
+      "collectorMinTrails": 2
     }
   },
   "resort": {

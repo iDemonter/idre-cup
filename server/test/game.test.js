@@ -96,7 +96,7 @@ function trailRide(number, start, speed) {
 before(async () => {
   if (!url) return;
   db = new pg.Pool({ connectionString: url, max: 5 });
-  await db.query("drop table if exists games, events, duels, track_points, participants, cups, schema_migrations cascade");
+  await db.query("drop table if exists duel_bets, games, events, duels, track_points, participants, cups, schema_migrations cascade");
   await migrate(db, () => {});
   const app = createApp({ db, version: "test", attemptLimit: 1000, autoEvents: false, fetcher: fakeFetch });
   await new Promise((resolve) => {
@@ -737,4 +737,178 @@ test("условия: лифты, часы, погода и снег Idre Fjäll
   assert.equal(far.matched, "default");
   assert.equal(hill.status, null);
   assert.ok(hill.forecast);
+});
+
+test("паровоз: трое на одной трассе в пределах минуты получают очки, двое — нет", options, async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const ivan = (await call("POST", "/v1/cups", { body: { cupName: "Паровоз", name: "Иван", startsOn: today } })).body;
+  const join = async (name) => (await call("POST", "/v1/join", { body: { code: ivan.cup.code, name } })).body;
+  const oleg = await join("Олег");
+  const anna = await join("Анна");
+  const max = await join("Макс");
+  const start = Math.floor(Date.now() / 1000) - 3000;
+  const send = (who, points) => call("POST", "/v1/tracks", { token: who.token, body: { points } });
+
+  // Двое на трассе 20: это автогонка, но не паровоз.
+  await send(ivan, trailRide(20, start, 12));
+  await send(oleg, trailRide(20, start + 20, 13));
+  let day = (await call("GET", "/v1/day", { token: ivan.token })).body;
+  assert.deepEqual(day.trains, []);
+  assert.ok(day.rows.every((row) => row.trains === 0 && row.trainPoints === 0));
+
+  // Трое на трассе 28 с разницей 25 и 50 секунд; Макс едет ту же трассу через 10 минут один.
+  await send(ivan, trailRide(28, start + 1000, 12));
+  await send(oleg, trailRide(28, start + 1025, 13));
+  await send(anna, trailRide(28, start + 1050, 11));
+  await send(max, trailRide(28, start + 1600, 14));
+  day = (await call("GET", "/v1/day", { token: ivan.token })).body;
+  const row = (name) => day.rows.find((item) => item.name === name);
+  assert.equal(day.trains.length, 1);
+  assert.equal(day.trains[0].number, 28);
+  assert.deepEqual([...day.trains[0].riders].sort(), ["Анна", "Иван", "Олег"]);
+  assert.equal(day.trains[0].points, 1);
+  for (const name of ["Иван", "Олег", "Анна"]) {
+    assert.equal(row(name).trains, 1, name);
+    assert.equal(row(name).trainPoints, 1, name);
+  }
+  assert.equal(row("Макс").trainPoints, 0, "ехал один");
+  // Автогонки при этом не сломаны: в тройке каждая пара — гонка.
+  assert.equal(row("Олег").raceWins, 3, "Олег быстрее Ивана на 20-й и быстрее обоих на 28-й");
+  const anna_ = row("Анна");
+  assert.equal(
+    anna_.points,
+    anna_.speedPoints + anna_.volumePoints + anna_.crownPoints + anna_.racePoints + anna_.trainPoints,
+    "очки паровоза входят в день",
+  );
+
+  // Тот же состав на той же трассе ещё раз: вторая поездка по 28-й в зачёт не идёт.
+  await send(ivan, trailRide(28, start + 2200, 12));
+  await send(oleg, trailRide(28, start + 2210, 13));
+  await send(anna, trailRide(28, start + 2220, 11));
+  day = (await call("GET", "/v1/day", { token: ivan.token })).body;
+  assert.equal(day.trains.length, 2);
+  assert.equal(row("Иван").trainPoints, 1, "раз на трассу в день");
+
+  // Итоги вечера показывают составы.
+  const ceremony = (await call("GET", "/v1/ceremony", { token: ivan.token })).body;
+  assert.equal(ceremony.trains.length, 2);
+});
+
+test("ставки зрителей: приём, запреты, закрытие, итог и ничья", options, async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const ivan = (await call("POST", "/v1/cups", { body: { cupName: "Ставки", name: "Иван", startsOn: today } })).body;
+  const join = async (name) => (await call("POST", "/v1/join", { body: { code: ivan.cup.code, name } })).body;
+  const oleg = await join("Олег");
+  const anna = await join("Анна");
+  const julia = await join("Юля");
+  const shift = (id, from, to) =>
+    db.query("update duels set starts_at = now() - make_interval(secs => $2), ends_at = now() - make_interval(secs => $3) where id = $1", [id, from, to]);
+  const bet = (who, id, pick) => call("POST", `/v1/duels/${id}/bet`, { token: who.token, body: { pick } });
+
+  const challenge = await call("POST", "/v1/duels", { token: ivan.token, body: { opponent: oleg.me.id, kind: "speed", minutes: 30 } });
+  const id = challenge.body.duel.id;
+  assert.equal(challenge.body.duel.bets.open, true, "ставки открыты с момента вызова");
+  assert.equal(challenge.body.duel.bets.stake, 1);
+
+  // Запреты: на свою дуэль, не на участника дуэли, несуществующая дуэль.
+  assert.equal((await bet(ivan, id, ivan.me.id)).body.error, "bet_own");
+  assert.equal((await bet(oleg, id, ivan.me.id)).body.error, "bet_own");
+  assert.equal((await bet(anna, id, julia.me.id)).body.error, "bad_bet");
+  assert.equal((await bet(anna, "00000000-0000-4000-8000-000000000000", ivan.me.id)).status, 404);
+
+  // Анна ставит на Ивана, потом передумывает.
+  let placed = await bet(anna, id, ivan.me.id);
+  assert.equal(placed.status, 200);
+  assert.equal(placed.body.duel.bets.mine, ivan.me.id);
+  assert.equal(placed.body.duel.bets.challenger, 1);
+  placed = await bet(anna, id, oleg.me.id);
+  assert.equal(placed.body.duel.bets.challenger, 0);
+  assert.equal(placed.body.duel.bets.opponent, 1);
+  assert.equal(placed.body.duel.bets.list.length, 1, "одна ставка на человека");
+  assert.equal(placed.body.duel.bets.list[0].points, null, "до итога очков нет");
+
+  // Дуэль началась: первые 10 минут ставки ещё принимаются.
+  await call("POST", `/v1/duels/${id}/accept`, { token: oleg.token });
+  assert.equal((await bet(julia, id, ivan.me.id)).status, 200);
+  // Прошло 11 минут с начала: приём закрыт, поменять ставку тоже нельзя.
+  await shift(id, 660, -1140);
+  assert.equal((await bet(julia, id, oleg.me.id)).body.error, "bet_closed");
+  assert.equal((await bet(anna, id, ivan.me.id)).body.error, "bet_closed");
+  let list = await call("GET", "/v1/duels", { token: julia.token });
+  let duel = list.body.duels.find((item) => item.id === id);
+  assert.equal(duel.bets.open, false);
+  assert.equal(duel.bets.mine, ivan.me.id);
+  assert.equal(list.body.betStake, 1);
+
+  // Олег проехал, Иван нет: Олег победил. Анна угадала, Юля нет.
+  await call("POST", "/v1/tracks", { token: oleg.token, body: { points: lap(Math.floor(Date.now() / 1000) - 2500, { peakSpeed: 12 }) } });
+  await shift(id, 3000, 960);
+  list = await call("GET", "/v1/duels", { token: anna.token });
+  duel = list.body.duels.find((item) => item.id === id);
+  assert.equal(duel.status, "finished");
+  assert.equal(duel.winner, oleg.me.id);
+  const points = Object.fromEntries(duel.bets.list.map((item) => [item.name, item.points]));
+  assert.deepEqual(points, { Анна: 1, Юля: -1 });
+  assert.equal((await bet(julia, id, oleg.me.id)).body.error, "bet_closed", "после итога ставок нет");
+
+  let day = (await call("GET", "/v1/day", { token: anna.token })).body.rows;
+  const row = (name) => day.find((item) => item.name === name);
+  assert.equal(row("Анна").betPoints, 1);
+  assert.equal(row("Анна").betsWon, 1);
+  assert.equal(row("Анна").points, 1, "Анна не каталась: в дне только ставка");
+  assert.equal(row("Юля").betPoints, -1);
+  assert.equal(row("Юля").points, -1);
+  assert.equal(row("Иван").betPoints, 0);
+  assert.equal(row("Иван").duelPoints, -5);
+
+  // Ничья: никто из двоих не катался. Ставка возвращается.
+  const draw = await call("POST", "/v1/duels", { token: anna.token, body: { opponent: julia.me.id, kind: "endurance", minutes: 60 } });
+  assert.equal((await bet(ivan, draw.body.duel.id, anna.me.id)).status, 200);
+  await call("POST", `/v1/duels/${draw.body.duel.id}/accept`, { token: julia.token });
+  await shift(draw.body.duel.id, 8000, 960);
+  list = await call("GET", "/v1/duels", { token: ivan.token });
+  duel = list.body.duels.find((item) => item.id === draw.body.duel.id);
+  assert.equal(duel.status, "finished");
+  assert.equal(duel.winner, null);
+  assert.equal(duel.bets.list[0].points, 0);
+  day = (await call("GET", "/v1/day", { token: ivan.token })).body.rows;
+  assert.equal(row("Иван").betPoints, 0);
+
+  // Отказ от дуэли: ставка сгорает без очков.
+  const declined = await call("POST", "/v1/duels", { token: ivan.token, body: { opponent: julia.me.id, kind: "speed", minutes: 30 } });
+  assert.equal((await bet(anna, declined.body.duel.id, ivan.me.id)).status, 200);
+  const after = await call("POST", `/v1/duels/${declined.body.duel.id}/decline`, { token: julia.token });
+  assert.equal(after.body.duel.bets.open, false);
+  assert.equal((await bet(oleg, declined.body.duel.id, ivan.me.id)).body.error, "bet_closed");
+  day = (await call("GET", "/v1/day", { token: anna.token })).body.rows;
+  assert.equal(row("Анна").betPoints, 1, "отказ очки не меняет");
+});
+
+test("антипризы: назвать каждого катавшегося, участник без трека не получает", options, async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const ivan = (await call("POST", "/v1/cups", { body: { cupName: "Антипризы", name: "Иван", startsOn: today } })).body;
+  const join = async (name) => (await call("POST", "/v1/join", { body: { code: ivan.cup.code, name } })).body;
+  const oleg = await join("Олег");
+  await join("Анна");
+  const start = Math.floor(Date.now() / 1000) - 3000;
+
+  // Никто не катался: антипризов нет.
+  let ceremony = (await call("GET", "/v1/ceremony", { token: ivan.token })).body;
+  assert.deepEqual(ceremony.antiprizes, []);
+  assert.deepEqual(ceremony.trains, []);
+
+  // Олег начал раньше, Иван закончил позже и ехал быстрее. Анна не каталась.
+  await call("POST", "/v1/tracks", { token: oleg.token, body: { points: lap(start, { peakSpeed: 10 }) } });
+  await call("POST", "/v1/tracks", { token: ivan.token, body: { points: lap(start + 900, { peakSpeed: 15, east: 60 }) } });
+  ceremony = (await call("GET", "/v1/ceremony", { token: ivan.token })).body;
+  const who = Object.fromEntries(ceremony.antiprizes.map((prize) => [prize.kind, prize.name]));
+  assert.equal(who.lark, "Олег");
+  assert.equal(who.lastHero, "Иван");
+  assert.ok(!ceremony.antiprizes.some((prize) => prize.name === "Анна"), "Анна не каталась");
+  assert.ok(!("lost" in who), "потеряшке нужно трое на склоне");
+  const lark = ceremony.antiprizes.find((prize) => prize.kind === "lark");
+  assert.ok(Math.abs(lark.value - start) < 30, "значение жаворонка — время первого подъёма");
+  // Очков антипризы не дают.
+  const day = (await call("GET", "/v1/day", { token: ivan.token })).body.rows;
+  for (const row of day) assert.equal(row.points, row.speedPoints + row.volumePoints + row.crownPoints + row.racePoints);
 });

@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import express from "express";
 import { analyze, meters } from "./analyzer.js";
 import { scoreDay } from "./scoring.js";
+import { antiprizes, betScores, findTrains, trainScores } from "./social.js";
 import { loadTrails, matchRun, toMeters, trailLabel } from "./trails.js";
 import { TV_PAGE } from "./tv.js";
 import { loadResorts, resortOf, seasonDay, seasonTable } from "./season.js";
@@ -428,12 +429,19 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
         });
       trailRuns.push(...matchRun(run, trails));
     }
+    const runSegments = full.segments.filter((segment) => segment.kind === "run");
     return {
       topSpeed: full.topSpeed,
       vertical: Math.round(full.vertical),
       runs: full.runs,
       distance: Math.round(full.runDistance),
       trailRuns,
+      // Для антипризов вечера: начало первого подъёма, первого спуска и конец последнего спуска.
+      spans: {
+        firstLift: full.segments.find((segment) => segment.kind === "lift")?.start ?? null,
+        firstRun: runSegments[0]?.start ?? null,
+        lastRun: runSegments.at(-1)?.end ?? null,
+      },
     };
   }
 
@@ -629,7 +637,49 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     if (theirs.total >= duelRules.perDayLimit) throw new ApiError(409, "duel_limit", `У ${otherName} на сегодня дуэли закончились`);
   }
 
-  function duelJson(duel, names, now, live) {
+  /** До какого момента принимаются ставки: от вызова и ещё несколько минут после начала дуэли. */
+  function betClosesAt(duel) {
+    if (duel.status === "pending") return duel.created_at + (duelRules.answerMinutes + duelRules.bet.minutesAfterStart) * 60;
+    return duel.starts_at === null ? null : duel.starts_at + duelRules.bet.minutesAfterStart * 60;
+  }
+  const betsOpen = (duel, now) => (duel.status === "pending" || duel.status === "active") && now <= betClosesAt(duel);
+
+  /** Ставки на дуэли: id дуэли → список. */
+  async function loadBets(duelIds) {
+    const result = new Map();
+    if (duelIds.length === 0) return result;
+    const found = await db.query(
+      "select duel_id, participant_id, pick_id, stake from duel_bets where duel_id = any($1::uuid[]) order by created_at",
+      [duelIds],
+    );
+    for (const row of found.rows) {
+      if (!result.has(row.duel_id)) result.set(row.duel_id, []);
+      result.get(row.duel_id).push(row);
+    }
+    return result;
+  }
+
+  /** Ставки в ответе: сколько на кого, моя ставка, а после итога — кто сколько выиграл. */
+  function betsJson(duel, bets, names, now, meId) {
+    const settled = duel.status === "finished";
+    return {
+      open: betsOpen(duel, now),
+      closesAt: duel.status === "pending" || duel.status === "active" ? betClosesAt(duel) : null,
+      stake: duelRules.bet.stake,
+      challenger: bets.filter((bet) => bet.pick_id === duel.challenger_id).length,
+      opponent: bets.filter((bet) => bet.pick_id === duel.opponent_id).length,
+      mine: bets.find((bet) => bet.participant_id === meId)?.pick_id ?? null,
+      list: bets.map((bet) => ({
+        id: bet.participant_id,
+        name: names.get(bet.participant_id) ?? "?",
+        pick: bet.pick_id,
+        // До итога очков нет; ничья ставку возвращает.
+        points: settled ? (duel.winner_id ? (bet.pick_id === duel.winner_id ? bet.stake : -bet.stake) : 0) : null,
+      })),
+    };
+  }
+
+  function duelJson(duel, names, now, live, bets = [], meId = null) {
     const value = (side) => (live ? live[side] : duel[`${side}_value`]);
     const person = (side) => ({ id: duel[`${side}_id`], name: names.get(duel[`${side}_id`]) ?? "?", value: value(side) ?? null });
     return {
@@ -647,6 +697,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       challenger: person("challenger"),
       opponent: person("opponent"),
       winner: duel.winner_id,
+      bets: betsJson(duel, bets, names, now, meId),
     };
   }
 
@@ -656,13 +707,14 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     return new Map(found.rows.map((row) => [row.id, row.name]));
   }
 
-  async function oneDuel(cup, id) {
-    const [found, names, now] = await Promise.all([
+  async function oneDuel(cup, id, meId = null) {
+    const [found, names, now, bets] = await Promise.all([
       db.query(`select ${DUEL_COLUMNS} from duels where id = $1 and cup_id = $2`, [id, cup.id]),
       duelNames(cup.id),
       serverNow(),
+      loadBets([id]),
     ]);
-    return duelJson(found.rows[0], names, now, null);
+    return duelJson(found.rows[0], names, now, null, bets.get(id) ?? [], meId);
   }
 
   // --- Дуэли кубка: свежие сверху, у идущих сразу текущие результаты.
@@ -675,6 +727,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       serverNow(),
       duelCounts(cup, req.me.id, req.me.id),
     ]);
+    const allBets = await loadBets(found.rows.map((duel) => duel.id));
     const duels = [];
     for (const duel of found.rows) {
       let live = null;
@@ -682,13 +735,15 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
         const [challenger, opponent] = await duelValues(duel, cup);
         live = { challenger, opponent };
       }
-      duels.push(duelJson(duel, names, now, live));
+      duels.push(duelJson(duel, names, now, live, allBets.get(duel.id) ?? [], req.me.id));
     }
     res.json({
       now,
       stake: duelRules.stake,
       answerMinutes: duelRules.answerMinutes,
       minutes: duelRules.minutes,
+      betStake: duelRules.bet.stake,
+      betMinutesAfterStart: duelRules.bet.minutesAfterStart,
       left: Math.max(0, duelRules.perDayLimit - mine.total),
       duels,
     });
@@ -736,7 +791,31 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
        values ($1, $2, $3, $4, $5, $6, $7) returning id`,
       [cup.id, req.me.id, other.id, kind, trail, body.minutes, duelRules.stake],
     );
-    res.status(201).json({ duel: await oneDuel(cup, created.rows[0].id) });
+    res.status(201).json({ duel: await oneDuel(cup, created.rows[0].id, req.me.id) });
+  });
+
+  // --- Ставка зрителя: очко на одного из двоих. Принимается от вызова и ещё несколько минут после начала дуэли.
+  // Стоит выше общего маршрута «/:action»: иначе «bet» попал бы в него.
+  app.post("/v1/duels/:duel/bet", auth, async (req, res) => {
+    const id = req.params.duel;
+    if (!isUuid(id)) throw new ApiError(404, "no_duel", "Такой дуэли нет");
+    const cup = await loadCup(req.me.cup_id);
+    await refreshDuels(cup);
+    const found = await db.query(`select ${DUEL_COLUMNS} from duels where id = $1 and cup_id = $2`, [id, cup.id]);
+    const duel = found.rows[0];
+    if (!duel) throw new ApiError(404, "no_duel", "Такой дуэли нет");
+    if (duel.challenger_id === req.me.id || duel.opponent_id === req.me.id) {
+      throw new ApiError(403, "bet_own", "На свою дуэль ставить нельзя");
+    }
+    const pick = req.body?.pick;
+    if (pick !== duel.challenger_id && pick !== duel.opponent_id) throw new ApiError(400, "bad_bet", "Ставить можно на одного из двоих");
+    if (!betsOpen(duel, await serverNow())) throw new ApiError(409, "bet_closed", "Ставки на эту дуэль уже не принимаются");
+    await db.query(
+      `insert into duel_bets (duel_id, participant_id, pick_id, stake) values ($1, $2, $3, $4)
+       on conflict (duel_id, participant_id) do update set pick_id = excluded.pick_id, created_at = now()`,
+      [id, req.me.id, pick, duelRules.bet.stake],
+    );
+    res.json({ duel: await oneDuel(cup, id, req.me.id) });
   });
 
   // --- Ответ на вызов: принять (время пошло), отказаться или отозвать свой вызов. Отказ ничего не стоит.
@@ -767,7 +846,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
         );
       }
     }
-    res.json({ duel: await oneDuel(cup, id) });
+    res.json({ duel: await oneDuel(cup, id, req.me.id) });
   });
 
   /** Очки дуэлей за день: победитель забирает ставку у проигравшего. День дуэли = день её начала. */
@@ -794,6 +873,22 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       add(loser, -duel.stake, false);
     }
     return result;
+  }
+
+  /** Очки ставок зрителей за день: считаются по законченным дуэлям с победителем. День ставки = день начала дуэли. */
+  async function betPoints(cup, people, date) {
+    const found = await db.query(
+      `select b.participant_id, b.pick_id, b.stake, d.winner_id, d.challenger_id, d.opponent_id
+       from duel_bets b join duels d on d.id = b.duel_id
+       where d.cup_id = $1 and d.status = 'finished' and (d.starts_at at time zone $2)::date = $3::date`,
+      [cup.id, cup.timezone, date],
+    );
+    const inCup = new Set(people.map((person) => person.id));
+    return betScores(
+      found.rows
+        .filter((row) => inCup.has(row.participant_id) && inCup.has(row.challenger_id) && inCup.has(row.opponent_id))
+        .map((row) => ({ participantId: row.participant_id, pickId: row.pick_id, winnerId: row.winner_id, stake: row.stake })),
+    );
   }
 
   // --- События дня: короткие задания для всего кубка. Сервер сам выбирает время и вид.
@@ -1476,9 +1571,35 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const games = await db.query(`select results from games where cup_id = $1 and day = $2 and status = 'finished' order by created_at`, [cup.id, date]);
     const standing = await standingRows(cup, people, date);
 
+    // Антипризы: шуточные награды по трекам дня, очков не дают. Точки берём раз в 5 секунд, как для повтора дня.
+    const range = `ts >= ($2::date::timestamp at time zone $3) and ts < (($2::date + 1)::timestamp at time zone $3)`;
+    const antiRiders = [];
+    for (const row of riders) {
+      const stats = await dayStats(row.id, date, cup);
+      const found = await db.query(
+        `select distinct on (floor(extract(epoch from ts) / 5)) extract(epoch from ts)::float8 as t, lat, lon,
+                coalesce(speed_mps, -1)::float8 as speed
+         from track_points where participant_id = $1 and ${range}
+         order by floor(extract(epoch from ts) / 5), ts`,
+        [row.id, date, cup.timezone],
+      );
+      antiRiders.push({
+        id: row.id,
+        name: row.name,
+        firstLift: stats.spans.firstLift,
+        firstRun: stats.spans.firstRun,
+        lastRun: stats.spans.lastRun,
+        topSpeed: row.topSpeed,
+        trails: new Set(stats.trailRuns.map((run) => run.number)).size,
+        points: cup.geofence ? found.rows.filter((point) => onTerritory(point)) : found.rows,
+      });
+    }
+
     res.json({
       date,
       dayNumber: day.dayNumber,
+      antiprizes: antiprizes(antiRiders, rules.evening.antiprizes, trackRules.movingSpeed),
+      trains: day.trains,
       rows: day.rows.map((row) => ({ id: row.id, name: row.name, points: row.points, runs: row.runs })),
       fastest: best((row) => row.topSpeed),
       vertical: best((row) => row.vertical),
@@ -1518,7 +1639,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const { dayNumber, multiplier } = dayInfo(cup, date);
     const stats = await Promise.all(people.map((person) => dayStats(person.id, date, cup)));
     const rows = people.map((person, index) => {
-      const { trailRuns: _runs, ...numbers } = stats[index];
+      const { trailRuns: _runs, spans: _spans, ...numbers } = stats[index];
       return { id: person.id, name: person.name, ...numbers };
     });
 
@@ -1541,8 +1662,15 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       }
     }
 
+    // Паровозы: трое и больше стартовали на одной трассе почти одновременно — очки каждому в составе.
+    // Один и тот же спуск может быть и автогонкой, и паровозом.
+    const trains = findTrains(starts, rules.train);
+    const trainTotals = trainScores(trains, rules.train);
+
     // Дуэли: ставка переходит от проигравшего к победителю и на последнем дне не удваивается.
     const duels = await duelPoints(cup, people, date);
+    // Ставки зрителей на дуэли дня: угадал победителя — плюс очко, не угадал — минус.
+    const bets = await betPoints(cup, people, date);
 
     // События: очки за задания и «двойной счёт» в объёме. Места считаются с прибавкой, цифры в строке остаются настоящими.
     const effects = await eventEffects(cup, people, date);
@@ -1572,16 +1700,24 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       const crownPoints = crownCount * rules.crowns.pointsPerCrownAtDayEnd * multiplier;
       const racePoints = raceWins * rules.crowns.autoRaceWinPoints * multiplier;
       const duel = duels.get(row.id) ?? { points: 0, wins: 0, losses: 0 };
+      // Паровозы и ставки в последний день не удваиваются, как и ставки дуэлей.
+      const train = trainTotals.get(row.id) ?? { points: 0, count: 0 };
+      const bet = bets.get(row.id) ?? { points: 0, won: 0, lost: 0 };
       return {
         ...row,
         crowns: crownCount,
         crownPoints,
         raceWins,
         racePoints,
+        trains: train.count,
+        trainPoints: train.points,
         duelWins: duel.wins,
         duelLosses: duel.losses,
         duelPoints: duel.points,
-        points: row.points + crownPoints + racePoints + duel.points,
+        betsWon: bet.won,
+        betsLost: bet.lost,
+        betPoints: bet.points,
+        points: row.points + crownPoints + racePoints + train.points + duel.points + bet.points,
       };
     });
     // Парный день: очки пары = сумма очков дня обоих (одиночка считается за двоих).
@@ -1612,7 +1748,15 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     }
 
     scored.sort((a, b) => b.points - a.points || b.topSpeed - a.topSpeed || a.name.localeCompare(b.name, "ru"));
-    return { date, dayNumber, multiplier, pairs, rows: scored };
+    const personNames = new Map(people.map((person) => [person.id, person.name]));
+    const trainList = trains.map((train) => ({
+      number: train.number,
+      name: trailNames.get(train.number) ?? "",
+      start: train.start,
+      riders: train.ids.map((id) => personNames.get(id) ?? "?"),
+      points: train.points,
+    }));
+    return { date, dayNumber, multiplier, pairs, trains: trainList, rows: scored };
   }
 
   // --- Рейтинг дня.
