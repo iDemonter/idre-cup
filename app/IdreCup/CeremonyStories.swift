@@ -164,6 +164,12 @@ struct CeremonyStories: View {
             .padding(.trailing, Spacing.s)
             .accessibilityLabel("Закрыть итоги")
         }
+        .onAppear {
+            // Для снимков экрана: -story Антипризы открывает слайд с этим заголовком.
+            if let asked = UserDefaults.standard.string(forKey: "story"), let found = all.firstIndex(where: { $0.title == asked }) {
+                index = found
+            }
+        }
         .sensoryFeedback(trigger: slide?.final == true) { _, final in
             final ? .success : nil
         }
