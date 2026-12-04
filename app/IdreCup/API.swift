@@ -67,6 +67,20 @@ struct DayRow: Decodable, Identifiable {
     /// Парный день: с кем в паре (nil у одиночки) и бонус пары.
     let partner: String?
     let pairPoints: Int?
+    /// Очки за паровозы и за ставки на чужие дуэли. На старом сервере этих полей нет.
+    let trainPoints: Int?
+    let betPoints: Int?
+}
+
+/// Паровоз: трое и больше начали одну трассу в пределах минуты.
+struct TrainRun: Decodable, Identifiable {
+    let number: Int
+    let name: String
+    let start: Double
+    let riders: [String]
+    /// Очки каждому в составе.
+    let points: Int
+    var id: String { "\(number)-\(Int(start))" }
 }
 
 /// Пара парного дня: её очки (сумма очков дня обоих; одиночка за двоих), место и бонус каждому.
@@ -170,6 +184,8 @@ struct DayReply: Decodable {
     let pairs: [DayPair]?
     let myTrails: [MyTrail]?
     let rows: [DayRow]
+    /// Паровозы дня.
+    let trains: [TrainRun]?
     /// Кто сегодня катается на другом курорте: без очков кубка.
     let elsewhere: [Elsewhere]?
 }
@@ -248,6 +264,29 @@ struct Duel: Decodable, Identifiable, Equatable {
     let challenger: Side
     let opponent: Side
     let winner: String?
+    /// Ставки зрителей. На старом сервере поля нет.
+    let bets: Bets?
+
+    struct Bets: Decodable, Equatable {
+        struct Entry: Decodable, Equatable, Identifiable {
+            let id: String
+            let name: String
+            /// На кого поставил: id участника дуэли.
+            let pick: String
+            /// Итог ставки: +1, −1 или 0 при ничьей; nil, пока дуэль не закончена.
+            let points: Int?
+        }
+        /// Принимаются ли ставки сейчас.
+        let open: Bool
+        let closesAt: Double?
+        let stake: Int
+        /// Сколько ставок на вызвавшего и на соперника.
+        let challenger: Int
+        let opponent: Int
+        /// На кого поставил я.
+        let mine: String?
+        let list: [Entry]
+    }
 }
 
 struct DuelsReply: Decodable {
@@ -452,6 +491,18 @@ struct Ceremony: Decodable {
         let runs: Int
     }
 
+    /// Антиприз: шуточная награда по трекам дня, очков не даёт.
+    struct Antiprize: Decodable, Identifiable {
+        /// lark, lastHero, tourist, lost, collector или slow.
+        let kind: String
+        let name: String
+        /// Время (секунды с 1970), минуты, метры, число трасс или м/с — по виду.
+        let value: Double
+        var id: String { kind }
+    }
+    /// На старом сервере антипризов и паровозов нет.
+    let antiprizes: [Antiprize]?
+    let trains: [TrainRun]?
     let date: String
     let dayNumber: Int?
     let rows: [Row]
