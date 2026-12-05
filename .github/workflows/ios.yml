@@ -179,6 +179,9 @@ jobs:
             shoot day-conditions 15 -section day -serverURL $SERVER -token "$TOKEN"
             shoot profile 12 -section rating -showProfile YES -serverURL $SERVER -token "$TOKEN"
             shoot duels 12 -section duels -serverURL $SERVER -token "$TOKEN"
+            # Глазами зрителя: Олег видит вызов Юли Ивану, приём ставок на него ещё открыт.
+            VIEWER=$(python3 -c "import json; print(json.load(open('demo.json'))['tokens']['Олег'])")
+            shoot duels-bets 12 -section duels -serverURL $SERVER -token "$VIEWER"
             shoot evening 12 -section evening -serverURL $SERVER -token "$TOKEN"
             shoot evening-stories 15 -section evening -stories YES -serverURL $SERVER -token "$TOKEN"
             shoot evening-trains 15 -section evening -stories YES -story "Паровозы дня" -serverURL $SERVER -token "$TOKEN"
