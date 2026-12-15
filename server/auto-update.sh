@@ -6,8 +6,9 @@
 #   2. Не трогает рабочую папку, если в ней есть свои незакоммиченные правки или неотправленные коммиты:
 #      пишет об этом в лог и ждёт.
 #   3. Если сервер (server/) не менялся — просто git pull (обновятся документы, данные карты и т. п.).
-#   4. Если менялся — ждёт, пока на GitHub пройдёт проверка «Сервер» (тесты + сборка образа) именно
-#      для этого коммита. Проверка упала — не ставит, ждёт следующего коммита.
+#   4. Если менялся — ждёт, пока на GitHub пройдёт проверка «Сервер» (тесты + сборка образа) для
+#      коммита на main с тем же сервером (обычно это последний коммит отправки). Проверка упала —
+#      не ставит, ждёт следующего коммита.
 #   4а. Снимает копию базы (backup.sh: локально и на NAS). Копия не снялась — не ставит, пробует снова.
 #   5. git pull, APP_VERSION в .env, docker compose up -d --build.
 #   6. Проверяет http://127.0.0.1:API_PORT/health: должен ответить с новой версией и db:true.
@@ -75,17 +76,37 @@ if [ "$SERVER_CHANGED" = 0 ]; then
   exit 0
 fi
 
-# Последний коммит, который трогал сервер: для него на GitHub должна быть зелёная проверка «Сервер».
-CHECK_SHA="$(git log -1 --format=%H "origin/$BRANCH" -- server .github/workflows/server.yml)"
+# Сервер в origin/main должен быть тем же, что проверил GitHub. Проверка «Сервер» запускается для
+# последнего коммита отправки (несколько коммитов одним git push, слияние PR), а не для каждого
+# коммита. Поэтому ищем запуск на main, у которого сервер совпадает с origin/main, а не запуск
+# ровно для последнего коммита, тронувшего server/: такого запуска может не быть вовсе.
+SERVER_PATHS=(server .github/workflows/server.yml)
+CHECK_SHA="$(git log -1 --format=%H "origin/$BRANCH" -- "${SERVER_PATHS[@]}")"
+
+# $1 — итог запусков: success или failure. Печатает ответ GitHub или ничего, если он не ответил.
+runs_api() {
+  curl -fsS --max-time 20 -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/$REPO_SLUG/actions/workflows/server.yml/runs?branch=$BRANCH&status=$1&per_page=20" || true
+}
+
+# $1 — ответ GitHub. Есть ли в нём запуск для коммита с тем же сервером, что в origin/main.
+same_server() {
+  local sha
+  for sha in $(echo "$1" | grep -o '"head_sha": *"[0-9a-f]\{40\}"' | grep -o '[0-9a-f]\{40\}' | sort -u); do
+    git cat-file -e "$sha^{commit}" 2>/dev/null || continue
+    git diff --quiet "$sha" "origin/$BRANCH" -- "${SERVER_PATHS[@]}" && return 0
+  done
+  return 1
+}
+
 if [ "$FORCE" = 0 ]; then
-  RUNS="$(curl -fsS --max-time 20 -H "Accept: application/vnd.github+json" \
-    "https://api.github.com/repos/$REPO_SLUG/actions/workflows/server.yml/runs?head_sha=$CHECK_SHA&per_page=5" || true)"
+  RUNS="$(runs_api success)"
   if [ -z "$RUNS" ]; then
     log "GitHub не ответил, попробую позже"
     exit 0
   fi
-  if ! echo "$RUNS" | grep -q '"conclusion": *"success"'; then
-    if echo "$RUNS" | grep -q '"conclusion": *"failure"'; then
+  if ! same_server "$RUNS"; then
+    if same_server "$(runs_api failure)"; then
       MSG="проверка «Сервер» для ${CHECK_SHA:0:7} не прошла — не ставлю, жду исправления"
     else
       MSG="жду проверку «Сервер» для ${CHECK_SHA:0:7}"
