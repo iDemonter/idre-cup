@@ -54,6 +54,8 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         status = manager.authorizationStatus
         points = store.load(day: Date())
         isPaused = UserDefaults.standard.bool(forKey: pausedKey)
+        // Пауза осталась со вчера: сегодня ещё не катались, день начинается с чистого листа.
+        if isPaused, points.isEmpty { setPaused(false) }
         rebuild()
         // Запись шла, когда приложение закрыли: продолжаем.
         if UserDefaults.standard.bool(forKey: recordingKey), isAllowed {
@@ -165,6 +167,19 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         begin()
     }
 
+    /// Приложение открыли утром, а в памяти остался вчерашний день: переходим на сегодня.
+    /// Неотправленный вчерашний хвост уйдёт на сервер через backlog.
+    func refreshDay() {
+        let today = TrackStore.dayName(Date())
+        guard !isRecording, !isDemo, today != day else { return }
+        day = today
+        backlog = nil
+        points = store.load(day: Date())
+        autoStopNote = nil
+        setPaused(false)
+        rebuild()
+    }
+
     /// Запись и итоги меняются только на главном потоке: и нажатия, и точки GPS приходят туда.
     private func notify() {
         MainActor.assumeIsolated {
@@ -272,6 +287,9 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         PhoneLink.shared.trackerChanged(force: true)
         if isAllowed, UserDefaults.standard.bool(forKey: recordingKey), !isRecording, !isDemo {
             begin()
+        } else if isAlways, isRecording, !isDemo {
+            // «Всегда» дали уже во время записи: с этой минуты система сможет поднять приложение сама.
+            manager.startMonitoringSignificantLocationChanges()
         }
     }
 

@@ -238,7 +238,8 @@ jobs:
           limit 60 xcrun simctl terminate "$DEVICE" com.idemonter.idrecup || true
 
       - name: Сохранить снимки в ветку screenshots
-        if: always()
+        # Отменённая новым пушем сборка не должна затирать прошлые снимки пустой веткой.
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p shots
           cp demo-log.txt shots/ 2>/dev/null || true

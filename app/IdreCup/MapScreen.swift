@@ -408,7 +408,7 @@ struct MapScreen: View {
             if mapConditions?.resort.id != id { show(conditions: nil) }
             mapResort = id
             while !Task.isCancelled && session.phase == .signedIn {
-                if let fresh = await session.conditions(resort: id) { show(conditions: fresh) }
+                if let fresh = await session.conditions(resort: id), !Task.isCancelled { show(conditions: fresh) }
                 try? await Task.sleep(for: .seconds(300))
             }
         }
@@ -745,7 +745,8 @@ struct MapScreen: View {
     private func show(conditions: ConditionsReply?) {
         mapConditions = conditions
         let status = conditions?.status
-        pisteStatus = SlopeStatus(data: data, status: status)
+        // У курорта без своей модели трасс на карте нет: его статус не относится к линиям Idre.
+        pisteStatus = SlopeStatus(data: data, status: otherResort == nil ? status : nil)
         slopes = status?.isShut == true ? .unknown : pisteStatus
     }
 
@@ -825,7 +826,10 @@ struct MapScreen: View {
         let heading = (atan2(-place.east, -place.north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
         activePreset = nil
         meNote = nil
-        modelCamera = ModelCamera(id: modelCamera.id + 1, east: place.east, north: place.north, distance: 1_900, heading: heading, pitch: 56)
+        // Вдали от курорта двигаем только Apple Maps: камера модели улетела бы в пустоту.
+        if isOnModel(here) {
+            modelCamera = ModelCamera(id: modelCamera.id + 1, east: place.east, north: place.north, distance: 1_900, heading: heading, pitch: 56)
+        }
         withAnimation(.easeInOut(duration: 1)) {
             position = .camera(MapCamera(centerCoordinate: here, distance: 1_800, heading: heading, pitch: 50))
         }

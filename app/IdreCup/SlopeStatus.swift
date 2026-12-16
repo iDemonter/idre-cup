@@ -125,16 +125,23 @@ extension ConditionsReply.Status {
 
     /// «завтра в 9:00», «пт 18 декабря».
     var opens: String? {
+        opening.map { next in
+            [next.weekday, next.day, next.time.map { "в \($0)" }].compactMap { $0 }.joined(separator: " ")
+        }
+    }
+
+    /// То же по частям: в узкой плитке день и время стоят в разных строках.
+    var opening: (weekday: String?, day: String, time: String?)? {
         guard let next = opensNext else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Stockholm") ?? .current
         let parts = next.date.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return nil }
-        let time = next.time.map { " в \(Self.short($0))" } ?? ""
-        if calendar.isDateInToday(date) { return "сегодня\(time)" }
-        if calendar.isDateInTomorrow(date) { return "завтра\(time)" }
+        let time = next.time.map { Self.short($0) }
+        if calendar.isDateInToday(date) { return (nil, "сегодня", time) }
+        if calendar.isDateInTomorrow(date) { return (nil, "завтра", time) }
         let weekday = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"][calendar.component(.weekday, from: date) - 1]
-        return "\(weekday) \(Format.date(next.date))\(time)"
+        return (weekday, Format.date(next.date), time)
     }
 
     /// «54/71 трасс»; nil — курорт не пишет, что открыто, или сегодня закрыто всё.

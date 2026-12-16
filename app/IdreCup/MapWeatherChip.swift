@@ -44,7 +44,8 @@ struct MapWeatherChip: View {
                     Text(detail)
                         .font(Typo.caption1)
                         .foregroundStyle(Palette.textPrimary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                         .minimumScaleFactor(0.8)
                 }
                 Image(systemName: "chevron.right")

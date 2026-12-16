@@ -62,7 +62,8 @@ struct MyDayScreen: View {
                 if hasDay, !isActive, !tracker.isDemo, let conditions {
                     ConditionsStrip(conditions: conditions)
                 }
-                if !tracker.isDemo {
+                // Во время записи демо-день не предлагаем: случайное нажатие остановило бы трек.
+                if !tracker.isDemo, !isActive {
                     demoButton
                 }
             }
