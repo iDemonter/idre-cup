@@ -172,6 +172,8 @@ struct TerrainView: UIViewRepresentable {
             let number: Int?
             /// Виден всегда и поверх всего: своя точка.
             let always: Bool
+            /// Запасные места: имя трассы переезжает вдоль линии, если посередине его заслоняет другая подпись.
+            var spares: [(east: Double, north: Double, up: Double, at: SCNVector3)] = []
             /// Ширина к высоте: у подписей районов значок вытянут.
             let aspect: Double
             /// Место значка: метры от вершины и высота в единицах сцены.
@@ -242,6 +244,14 @@ struct TerrainView: UIViewRepresentable {
             for piste in data.labelled {
                 let badge = Self.badgeImage(for: piste)
                 let node = addBadge(image: badge, at: frame.local(piste.mid), above: 10, name: "piste-\(piste.id)", size: 26, rank: 100_000 + (piste.show ?? 0), number: piste.number, aspect: Double(badge.size.width / badge.size.height))
+                if piste.nameOnly != nil, piste.coords.count > 1 {
+                    let line = piste.coords.map { frame.local($0) }
+                    badges[badges.count - 1].spares = [0.3, 0.7, 0.12, 0.88].map { share in
+                        let place = Self.place(on: line, share: share)
+                        let at = point(place.east, place.north, lift: 10)
+                        return (place.east, place.north, Double(at.y), at)
+                    }
+                }
                 pisteBadges.append((piste, node))
             }
 
@@ -303,6 +313,11 @@ struct TerrainView: UIViewRepresentable {
         private func point(_ east: Double, _ north: Double, lift: Double = 0) -> SCNVector3 {
             let up = terrain.height(east: east, north: north) * terrain.exaggeration + lift
             return SCNVector3(Float(east / unit), Float(up / unit), Float(-north / unit))
+        }
+
+        /// Место значка, когда высота уже известна (в единицах сцены).
+        private func point(_ east: Double, _ north: Double, up: Double) -> SCNVector3 {
+            SCNVector3(Float(east / unit), Float(up), Float(-north / unit))
         }
 
         private func terrainGeometry() -> SCNGeometry {
@@ -402,6 +417,21 @@ struct TerrainView: UIViewRepresentable {
             material.diffuse.contents = color
             geometry.materials = [material]
             return geometry
+        }
+
+        /// Точка на линии: share — доля пути от начала.
+        private static func place(on line: [(east: Double, north: Double)], share: Double) -> (east: Double, north: Double) {
+            let steps = zip(line, line.dropFirst()).map { hypot($1.east - $0.east, $1.north - $0.north) }
+            var left = steps.reduce(0, +) * share
+            for (index, step) in steps.enumerated() {
+                if left <= step, step > 0 {
+                    let part = left / step
+                    let from = line[index], to = line[index + 1]
+                    return (from.east + (to.east - from.east) * part, from.north + (to.north - from.north) * part)
+                }
+                left -= step
+            }
+            return line.last ?? (0, 0)
         }
 
         @discardableResult
@@ -609,7 +639,6 @@ struct TerrainView: UIViewRepresentable {
                 let closed = next.state(of: piste) == .closed
                 guard closed != (old.state(of: piste) == .closed) else { continue }
                 node.geometry?.firstMaterial?.diffuse.contents = Self.badgeImage(for: piste, isClosed: closed)
-                node.opacity = closed ? 0.65 : 1
             }
             for (id, node) in liftRibbons + liftBadges {
                 node.opacity = next.lifts[id] == .closed ? 0.35 : 1
@@ -709,6 +738,7 @@ struct TerrainView: UIViewRepresentable {
             guard let viewpoint = renderer.pointOfView, let lens = viewpoint.camera else { return }
             keepUpright(viewpoint)
             let heightPoints = Double(renderer.currentViewport.height) / screenScale
+            let widthPoints = Double(renderer.currentViewport.width) / screenScale
             guard heightPoints > 0 else { return }
             let eye = viewpoint.presentation.worldPosition
             let front = viewpoint.presentation.worldFront
@@ -760,37 +790,42 @@ struct TerrainView: UIViewRepresentable {
                 }
 
                 let isSelected = badge.number != nil && badge.number == selectedNumber
-                let spot = renderer.projectPoint(badge.node.position)
                 let half = badge.size / 2 + 1.5
                 let wide = half * badge.aspect
-                let box = CGRect(x: Double(spot.x) - wide, y: Double(spot.y) - half, width: wide * 2, height: half * 2)
-                var visible = spot.z > 0 && spot.z < 1
-                if visible && !isSelected {
-                    // Под шапкой подписи наезжают на название курорта.
-                    visible = Double(box.minY) > headerBottom && !isBehindTerrain(badge, eye: eye) && !taken.contains { $0.intersects(box) }
+                let home = (east: badge.east, north: badge.north, up: badge.up, at: point(badge.east, badge.north, up: badge.up))
+                var shown: CGRect?
+                for place in [home] + badge.spares {
+                    let spot = renderer.projectPoint(place.at)
+                    guard spot.z > 0, spot.z < 1 else { continue }
+                    let box = CGRect(x: Double(spot.x) - wide, y: Double(spot.y) - half, width: wide * 2, height: half * 2)
+                    if !isSelected {
+                        // Под шапкой подписи наезжают на название курорта, а обрезанную краем подпись не прочитать.
+                        guard Double(box.minY) > headerBottom else { continue }
+                        if badge.aspect > 1.5, Double(box.minX) < 0 || Double(box.maxX) > widthPoints { continue }
+                        if isBehindTerrain(east: place.east, north: place.north, up: place.up, eye: eye) || taken.contains(where: { $0.intersects(box) }) { continue }
+                    }
+                    if !badge.spares.isEmpty { badge.node.position = place.at }
+                    shown = box
+                    break
                 }
-                badge.node.isHidden = !visible
-                if visible {
-                    taken.append(box)
-                }
+                badge.node.isHidden = shown == nil
+                if let shown { taken.append(shown) }
             }
         }
 
         /// Закрыт ли значок склоном: идём от значка к камере и сравниваем высоту луча с рельефом.
-        private func isBehindTerrain(_ badge: Badge, eye: SCNVector3) -> Bool {
+        private func isBehindTerrain(east: Double, north: Double, up: Double, eye: SCNVector3) -> Bool {
             let eyeEast = Double(eye.x) * unit
             let eyeNorth = -Double(eye.z) * unit
             let eyeUp = Double(eye.y)
-            let flat = hypot(eyeEast - badge.east, eyeNorth - badge.north)
+            let flat = hypot(eyeEast - east, eyeNorth - north)
             guard flat > 120 else { return false }
             let reach = min(flat, 5_000)
             var walked = 80.0
             while walked < reach {
                 let t = walked / flat
-                let east = badge.east + (eyeEast - badge.east) * t
-                let north = badge.north + (eyeNorth - badge.north) * t
-                let ray = badge.up + (eyeUp - badge.up) * t
-                let land = terrain.height(east: east, north: north) * terrain.exaggeration / unit
+                let ray = up + (eyeUp - up) * t
+                let land = terrain.height(east: east + (eyeEast - east) * t, north: north + (eyeNorth - north) * t) * terrain.exaggeration / unit
                 if land > ray + 0.06 {
                     return true
                 }
@@ -804,7 +839,7 @@ struct TerrainView: UIViewRepresentable {
         private static func badgeImage(for piste: Piste, isClosed: Bool = false) -> UIImage {
             let outline = piste.difficulty == "black" ? UIColor.white : UIColor.white.withAlphaComponent(0.75)
             if let name = piste.nameOnly {
-                return plateImage(text: name, fill: UIColor.token(piste.difficulty == "unknown" ? Palette.raised : piste.color), outline: outline, isClosed: isClosed)
+                return plateImage(text: name, fill: UIColor.token(piste.color), outline: outline, isClosed: isClosed)
             }
             return badgeImage(text: piste.badgeText, fill: UIColor.token(piste.color), outline: outline, form: PisteForm(difficulty: piste.difficulty), isClosed: isClosed)
         }
@@ -815,10 +850,13 @@ struct TerrainView: UIViewRepresentable {
                 let box = CGRect(x: 3, y: 3, width: side - 6, height: side - 6)
                 // Предложение 11: форма по сложности, как на карте Apple.
                 let path = form.bezier(in: box)
-                fill.setFill()
+                (isClosed ? UIColor.token(Palette.raised) : fill).setFill()
                 path.fill()
-                outline.setStroke()
-                path.lineWidth = 4
+                // Закрытая: тёмный значок с обводкой цвета трассы, черта под номером. Номер виден и на ярком снегу.
+                let closedInk = form == .diamond ? UIColor.white.withAlphaComponent(0.6) : fill
+                if isClosed { closedSlash(in: box, ink: closedInk) }
+                (isClosed ? closedInk : outline).setStroke()
+                path.lineWidth = isClosed ? 5 : 4
                 if form == .unknown { path.setLineDash([6, 4], count: 2, phase: 0) }
                 path.stroke()
 
@@ -827,17 +865,26 @@ struct TerrainView: UIViewRepresentable {
                     .foregroundColor: UIColor.white,
                 ])
                 let size = label.size()
-                label.draw(at: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2))
-                if isClosed {
-                    let strike = UIBezierPath()
-                    strike.move(to: CGPoint(x: 10, y: side - 10))
-                    strike.addLine(to: CGPoint(x: side - 10, y: 10))
-                    strike.lineWidth = 6
-                    strike.lineCapStyle = .round
-                    UIColor.white.setStroke()
-                    strike.stroke()
-                }
+                halo(isClosed) { label.draw(at: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2)) }
             }
+        }
+
+        private static func closedSlash(in box: CGRect, ink: UIColor) {
+            let slash = UIBezierPath(cgPath: ClosedSlash().path(in: box).cgPath)
+            slash.lineWidth = 5
+            slash.lineCapStyle = .round
+            ink.setStroke()
+            slash.stroke()
+        }
+
+        /// Тёмный ореол вокруг текста, чтобы черта под ним не мешала читать.
+        private static func halo(_ isOn: Bool, draw: () -> Void) {
+            guard isOn, let context = UIGraphicsGetCurrentContext() else { return draw() }
+            context.saveGState()
+            context.setShadow(offset: .zero, blur: 6, color: UIColor.token(Palette.raised).cgColor)
+            draw()
+            draw()
+            context.restoreGState()
         }
 
         /// Трасса без номера: имя на плашке цвета сложности. Ширина — по тексту.
@@ -848,16 +895,14 @@ struct TerrainView: UIViewRepresentable {
             let size = CGSize(width: ceil(textSize.width) + 44, height: height)
             return UIGraphicsImageRenderer(size: size).image { _ in
                 let plate = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3), cornerRadius: height / 2 - 3)
-                fill.setFill()
+                (isClosed ? UIColor.token(Palette.raised) : fill).setFill()
                 plate.fill()
-                outline.setStroke()
-                plate.lineWidth = 4
+                let closedInk = fill == UIColor.token(Palette.pisteBlack) ? UIColor.white.withAlphaComponent(0.6) : fill
+                if isClosed { closedSlash(in: CGRect(origin: .zero, size: size), ink: closedInk) }
+                (isClosed ? closedInk : outline).setStroke()
+                plate.lineWidth = isClosed ? 5 : 4
                 plate.stroke()
-                label.draw(at: CGPoint(x: (size.width - textSize.width) / 2, y: (height - textSize.height) / 2))
-                if isClosed {
-                    UIColor.white.setFill()
-                    UIRectFill(CGRect(x: 18, y: height / 2 - 2, width: size.width - 36, height: 4))
-                }
+                halo(isClosed) { label.draw(at: CGPoint(x: (size.width - textSize.width) / 2, y: (height - textSize.height) / 2)) }
             }
         }
 

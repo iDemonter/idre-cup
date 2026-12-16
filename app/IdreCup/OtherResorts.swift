@@ -36,7 +36,7 @@ struct ResortDetail: Decodable {
             case "blue": return Palette.pisteBlue
             case "red": return Palette.pisteRed
             case "black": return Palette.pisteBlack
-            default: return Palette.textSecondary
+            default: return Palette.textTertiary
             }
         }
         var title: String { [label, name].compactMap { $0 }.joined(separator: " ") }

@@ -116,7 +116,8 @@ struct Piste: Decodable, Identifiable {
         case "blue": return Palette.pisteBlue
         case "red": return Palette.pisteRed
         case "black": return Palette.pisteBlack
-        default: return Palette.textSecondary
+        // Светлая линия на снегу не видна: без сложности рисуем серо-синей.
+        default: return Palette.textTertiary
         }
     }
 

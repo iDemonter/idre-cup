@@ -37,6 +37,8 @@ struct MapScreen: View {
     @State private var headerBottom: CGFloat = 0
     /// Погода и условия курорта, открытого на карте (MapWeatherChip).
     @State private var mapConditions: ConditionsReply?
+    /// Условия спросили и не получили: карта честно пишет, что статуса трасс нет.
+    @State private var conditionsFailed = false
     @State private var showsMapConditions = false
     /// Что открыто по сайту курорта и что из этого бледнеет на карте (считается раз, когда приходят условия).
     @State private var pisteStatus = SlopeStatus.unknown
@@ -325,8 +327,7 @@ struct MapScreen: View {
                     Button {
                         selectedID = piste.id
                     } label: {
-                        PisteBadge(piste: piste, isSelected: piste.id == selected?.id || (piste.number != nil && piste.number == selected?.number))
-                            .modifier(ClosedMark(isClosed: isClosed(piste)))
+                        PisteBadge(piste: piste, isSelected: piste.id == selected?.id || (piste.number != nil && piste.number == selected?.number), isClosed: isClosed(piste))
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -390,6 +391,9 @@ struct MapScreen: View {
                 if let mapConditions {
                     MapWeatherChip(conditions: mapConditions) { showsMapConditions = true }
                         .padding(.top, Spacing.xs)
+                } else if hasNoStatus {
+                    noStatusNote
+                        .padding(.top, Spacing.xs)
                 }
             }
             Spacer()
@@ -403,9 +407,14 @@ struct MapScreen: View {
             let id = currentResortID
             if mapConditions?.resort.id != id { show(conditions: nil) }
             mapResort = id
+            conditionsFailed = false
             while !Task.isCancelled && session.phase == .signedIn {
-                if let fresh = await session.conditions(resort: id), !Task.isCancelled { show(conditions: fresh) }
-                try? await Task.sleep(for: .seconds(300))
+                let fresh = await session.conditions(resort: id)
+                if Task.isCancelled { return }
+                if let fresh { show(conditions: fresh) }
+                conditionsFailed = fresh == nil
+                // Без связи спрашиваем чаще: на подъёмнике сеть то есть, то нет.
+                try? await Task.sleep(for: .seconds(fresh == nil ? 30 : 300))
             }
         }
         .sheet(isPresented: $showsMapConditions) {
@@ -749,7 +758,24 @@ struct MapScreen: View {
 
     /// Открыта ли выбранная трасса; nil — условия ещё не загружены.
     private func openState(_ piste: Piste) -> OpenState? {
-        mapConditions == nil ? nil : pisteStatus.state(of: piste)
+        if mapConditions == nil { return hasNoStatus ? .unknown : nil }
+        return pisteStatus.state(of: piste)
+    }
+
+    /// Условия спросили и не получили или спросить не у кого. Пока загружаются — молчим.
+    private var hasNoStatus: Bool {
+        mapConditions == nil && (conditionsFailed || session.phase == .signedOut || session.phase == .noServer)
+    }
+
+    /// Условий нет (нет связи или не вошёл): трассы нарисованы как обычно, но это не значит «открыты».
+    private var noStatusNote: some View {
+        Text("Нет данных, какие трассы открыты")
+            .font(Typo.caption1)
+            .foregroundStyle(Palette.textPrimary)
+            .padding(.horizontal, Spacing.m)
+            .frame(minHeight: 32)
+            .glassBackground(in: Capsule())
+            .overlay(Capsule().stroke(Palette.glassStroke, lineWidth: 1))
     }
 
     // MARK: - Где я
@@ -945,16 +971,23 @@ private struct PisteBadge: View {
     var size: CGFloat = 26
     /// На карте трасса без номера подписана именем; в карточке имя и так рядом.
     var showsName = true
+    var isClosed = false
+
+    private var closedInk: Color { piste.difficulty == "black" ? Color.white.opacity(0.6) : piste.color }
 
     var body: some View {
         if showsName, let name = piste.nameOnly {
             Text(name)
                 .font(Typo.footnote)
                 .foregroundStyle(Color.white)
+                .shadow(color: isClosed ? Palette.raised : .clear, radius: 1)
                 .padding(.horizontal, Spacing.s)
                 .frame(minHeight: size)
-                .background(piste.difficulty == "unknown" ? Palette.raised : piste.color, in: Capsule())
-                .overlay(Capsule().stroke(isSelected ? Palette.accent : Color.white.opacity(0.75), lineWidth: isSelected ? 3 : 1.5))
+                .background {
+                    if isClosed { ClosedSlash().stroke(closedInk, style: StrokeStyle(lineWidth: 2, lineCap: .round)) }
+                }
+                .background(isClosed ? Palette.raised : piste.color, in: Capsule())
+                .overlay(Capsule().stroke(isSelected ? Palette.accent : isClosed ? closedInk : Color.white.opacity(0.75), lineWidth: isSelected ? 3 : 1.5))
         } else {
             shaped
         }
@@ -962,7 +995,7 @@ private struct PisteBadge: View {
 
     private var shaped: some View {
         // Предложение 11: форма по сложности (круг, квадрат, шестиугольник, ромб).
-        ShapedPisteBadge(text: piste.badgeText, difficulty: piste.difficulty, color: piste.color, size: size, isSelected: isSelected)
+        ShapedPisteBadge(text: piste.badgeText, difficulty: piste.difficulty, color: piste.color, size: size, isSelected: isSelected, isClosed: isClosed)
     }
 }
 
