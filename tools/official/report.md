@@ -30,8 +30,9 @@
 ## Flottsbro: совпало 4 из 4
 Источник: https://www.flottsbro.se/gora/skidakning/pistkarta/, проверено 2026-11-16.
 
-## Väsjöbacken: совпало 4 из 4
-Источник: https://www.skistockholm.se/vasjobacken (цветов на сайте нет), проверено 2026-11-16.
+## Väsjöbacken: совпало 4 из 6
+Источник: https://www.skistockholm.se/vasjobacken, проверено 2026-12-16.
+- Нет линии в OpenStreetMap (в зачёт и на карту не попадут): Stora parken, Lilla parken
 - Есть в OpenStreetMap, нет в официальном списке (оставлены как есть): Barnbacken, Sollenkollen
 
 ## Bruket (Järfälla): официального списка нет, всё из OpenStreetMap (0 трасс)
@@ -40,7 +41,7 @@
 Источник: https://www.skistar.com/sv/hammarbybacken/vinter-i-hammarbybacken/liftar-pister/, проверено 2026-11-16.
 
 ## Ekebyhovsbacken: совпало 3 из 6
-Источник: https://www.skistockholm.se/ekebyhovsbacken (цветов на сайте нет), проверено 2026-11-16.
+Источник: https://www.skistockholm.se/ekebyhovsbacken, проверено 2026-12-16.
 - Нет линии в OpenStreetMap (в зачёт и на карту не попадут): Barnbacken, Knattebacken, Café-stigen
 - Есть в OpenStreetMap, нет в официальном списке (оставлены как есть): Sjötunabacken
 
