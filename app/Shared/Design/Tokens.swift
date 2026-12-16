@@ -25,7 +25,7 @@ enum Palette {
     /// текст 1
     static let textPrimary = Color(light: 0x0B1026, dark: 0xFFFFFF)
     /// текст 2: подписи
-    static let textSecondary = Color(light: 0x4B5680, dark: 0xA9B4E0)
+    static let textSecondary = Color(light: 0x4B5680, dark: 0xC6CEEF)
     /// текст 3: сноски, источники карт; не для мелкого важного текста
     static let textTertiary = Color(light: 0x7A84AA, dark: 0x7C87B6)
 

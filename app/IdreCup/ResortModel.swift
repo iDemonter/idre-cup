@@ -1,3 +1,4 @@
+import CoreLocation
 import MapKit
 import SwiftUI
 
@@ -57,6 +58,30 @@ struct ResortModel {
     ]
     /// Курорты каталога, которые лежат на чужой модели: Vargliften — на модели Vemdalsskalet.
     static let aliases = ["vemdalsskalet-vargliften": "vemdalsskalet"]
+    /// Где лежат трассы курорта: середина и радиус в метрах. По ним телефон понимает, на каком он курорте.
+    private static let places: [(id: String, lat: Double, lon: Double, radius: Double)] = [
+        ("idre", 61.8943, 12.8087, 3_600),
+        ("are", 63.4112, 13.0993, 4_700),
+        ("duved-tegefjall", 63.4064, 12.9512, 2_100),
+        ("edsasdalen", 63.3452, 13.0594, 700),
+        ("vemdalsskalet", 62.4896, 13.9563, 1_700),
+        ("bjornrike", 62.4203, 13.9647, 1_400),
+        ("klovsjo-storhogna", 62.5016, 14.1374, 2_500),
+        ("hammarbybacken", 59.3003, 18.1124, 500),
+        ("flottsbro", 59.2290, 17.8807, 500),
+        ("vasjobacken", 59.4530, 17.9741, 500),
+        ("ekebyhovsbacken", 59.2795, 17.8329, 500),
+    ]
+
+    /// Курорт, на котором сейчас это место (с запасом в полтора километра), или nil.
+    static func nearest(to spot: CLLocationCoordinate2D) -> String? {
+        let here = CLLocation(latitude: spot.latitude, longitude: spot.longitude)
+        let gaps = places.map { place in
+            (id: place.id, gap: here.distance(from: CLLocation(latitude: place.lat, longitude: place.lon)) - place.radius)
+        }
+        return gaps.min { $0.gap < $1.gap }.flatMap { $0.gap < 1_500 ? $0.id : nil }
+    }
+
     static var bundled: [String] { Array(names.keys) + Array(aliases.keys) }
 
     static func load(_ asked: String) -> ResortModel? {

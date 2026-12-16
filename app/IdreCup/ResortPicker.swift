@@ -191,10 +191,8 @@ struct HillInfoSheet: View {
 
     private var today: String? {
         guard let status = conditions?.status else { return nil }
-        var parts: [String] = []
-        if let closes = status.closes { parts.append("сегодня до \(closes)") }
-        if let pistes = status.pistes, pistes.total > 0 { parts.append("открыто \(pistes.open) из \(pistes.total) трасс") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        let parts = [status.dayNote, status.pisteCount].compactMap { $0 }
+        return parts.isEmpty ? "что открыто сегодня: нет данных" : parts.joined(separator: " · ")
     }
 
     var body: some View {

@@ -28,11 +28,19 @@ struct MapScreen: View {
     /// Предложение 11: лист выбора курорта и условия на открытом курорте (часы, сколько открыто).
     @State private var showsPicker = UserDefaults.standard.bool(forKey: "resortPicker")
     @State private var otherConditions: ConditionsReply?
-    /// Какие лифты Idre Fjäll сейчас работают (с сайта курорта): закрытые на карте блёклые.
-    @State private var idreConditions: ConditionsReply?
+    /// Лист «Что на карте»: обозначения, источники, версия.
+    @State private var showsLegend = UserDefaults.standard.bool(forKey: "mapLegend")
+    /// Нажали «где я», а место ещё неизвестно: покажем, когда придёт.
+    @State private var waitsForMe = false
+    @State private var meNote: String?
+    /// Низ шапки на экране: значки модели под неё не заезжают.
+    @State private var headerBottom: CGFloat = 0
     /// Погода и условия курорта, открытого на карте (MapWeatherChip).
     @State private var mapConditions: ConditionsReply?
     @State private var showsMapConditions = false
+    /// Что открыто по сайту курорта и что из этого бледнеет на карте (считается раз, когда приходят условия).
+    @State private var pisteStatus = SlopeStatus.unknown
+    @State private var slopes = SlopeStatus.unknown
     /// Последний курорт, открытый на карте: «Мой день» показывает его, если телефон далеко от курортов.
     @AppStorage("mapResort") private var mapResort = "idre-fjall"
     @State private var distance: Double = MapScreen.overviewDistance
@@ -210,7 +218,9 @@ struct MapScreen: View {
                     scenery: scenery,
                     selectedPlace: $selectedPlace,
                     selectedID: $selectedID,
-                    textureName: model.textureName
+                    textureName: model.textureName,
+                    slopes: slopes,
+                    headerBottom: headerBottom
                 )
                     // Другой курорт — другая сцена: строим её заново.
                     .id(model.id)
@@ -224,7 +234,18 @@ struct MapScreen: View {
             header
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            bottomPanel
+            VStack(spacing: Spacing.s) {
+                if !isPlacingHome { meButton }
+                bottomPanel
+            }
+        }
+        .onChange(of: tracker.here?.latitude) { _, _ in
+            if waitsForMe { showMe() }
+        }
+        .sheet(isPresented: $showsLegend) {
+            MapLegendSheet(summary: mapSummary, source: showsModel ? "Карта: © участники OpenStreetMap. Высоты: Copernicus DEM." : "Трассы: © участники OpenStreetMap.")
+                .preferredColorScheme(.dark)
+                .presentationDetents([.medium, .large])
         }
         .onAppear {
             tracker.requestAccess()
@@ -237,10 +258,6 @@ struct MapScreen: View {
                 await loadFriendPhotos()
                 // Своя точка на карте: без записи трека место узнаём раз в 15 секунд.
                 tracker.locateOnce()
-                // Статус лифтов: сервер обновляет его раз в 10 минут, чаще спрашивать незачем.
-                if idreConditions == nil || Int(Date().timeIntervalSince1970) % 300 < 15 {
-                    idreConditions = await session.conditions(near: nil) ?? idreConditions
-                }
                 try? await Task.sleep(for: .seconds(15))
             }
         }
@@ -290,19 +307,20 @@ struct MapScreen: View {
                     .stroke(Palette.accent.opacity(0.7), style: StrokeStyle(lineWidth: 14, lineCap: .round, lineJoin: .round))
             }
 
-            ForEach(data.outlinedPistes) { piste in
+            ForEach(data.outlinedPistes.filter { slopes.state(of: $0) != .closed }) { piste in
                 MapPolyline(coordinates: piste.coordinates)
                     .stroke(Color.white.opacity(0.9), style: piste.outline)
             }
 
             ForEach(data.pistes) { piste in
                 MapPolyline(coordinates: piste.coordinates)
-                    .stroke(piste.color, style: piste.stroke)
+                    .stroke(piste.color.opacity(isClosed(piste) ? 0.35 : 1), style: piste.stroke)
             }
 
             ForEach(visibleLiftBadges) { lift in
                 Annotation("", coordinate: lift.midCoordinate) {
                     LiftBadge(kind: LiftKind(osm: lift.kind))
+                        .modifier(ClosedMark(isClosed: slopes.state(of: lift) == .closed))
                 }
             }
 
@@ -312,6 +330,9 @@ struct MapScreen: View {
                         selectedID = piste.id
                     } label: {
                         PisteBadge(piste: piste, isSelected: piste.id == selected?.id || (piste.number != nil && piste.number == selected?.number))
+                            .modifier(ClosedMark(isClosed: isClosed(piste)))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -357,7 +378,6 @@ struct MapScreen: View {
             MapCompass()
             MapPitchToggle()
             MapScaleView()
-            MapUserLocationButton()
         }
         .onMapCameraChange { context in
             distance = context.camera.distance
@@ -367,13 +387,8 @@ struct MapScreen: View {
     // MARK: - Шапка
 
     private var header: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(mapOverline)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .font(Typo.overline)
-                    .foregroundStyle(Palette.textSecondary)
                 // Предложение 11: название курорта — кнопка выбора курорта.
                 ResortSwitcher(title: otherResort?.name ?? model.name) { showsPicker = true }
                 if let mapConditions {
@@ -390,10 +405,10 @@ struct MapScreen: View {
         .task(id: "\(currentResortID)|\(session.phase == .signedIn)") {
             // Погода выбранного курорта: сервер обновляет её не чаще раза в 10 минут.
             let id = currentResortID
-            if mapConditions?.resort.id != id { mapConditions = nil }
+            if mapConditions?.resort.id != id { show(conditions: nil) }
             mapResort = id
             while !Task.isCancelled && session.phase == .signedIn {
-                if let fresh = await session.conditions(resort: id) { mapConditions = fresh }
+                if let fresh = await session.conditions(resort: id) { show(conditions: fresh) }
                 try? await Task.sleep(for: .seconds(300))
             }
         }
@@ -415,6 +430,7 @@ struct MapScreen: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 12)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { headerBottom = $0 }
         .background(
             LinearGradient(
                 colors: [Palette.base.opacity(0.95), Palette.base.opacity(0.0)],
@@ -430,36 +446,18 @@ struct MapScreen: View {
         otherResort?.id ?? (model.isIdre ? "idre-fjall" : model.id)
     }
 
-    /// «IDRE FJÄLL · 41 ТРАССА · HIMMELFJÄLL · 25».
-    private var mapOverline: String {
+    /// «41 трасса · Himmelfjäll 25»: для листа «Что на карте».
+    private var mapSummary: String {
         if let other = otherResort {
-            let count = other.trails.count
-            let kind = other.region == "Stockholm" ? "ГОРКА" : "КУРОРТ"
-            return "\(other.region.uppercased()) · \(kind) · \(count) \(Format.plural(count, "ТРАССА", "ТРАССЫ", "ТРАСС"))"
-        }
-        if !model.isIdre {
-            let count = data.labelled.count
-            return "\(model.name.uppercased()) · 3D-МОДЕЛЬ · \(count) \(Format.plural(count, "ТРАССА", "ТРАССЫ", "ТРАСС"))"
+            return "\(other.name): \(other.trails.count) \(Format.plural(other.trails.count, "трасса", "трассы", "трасс"))"
         }
         let neighbour = data.labelled.filter { $0.resort == "himmel" }.count
-        let own = "IDRE FJÄLL · \(pisteCountTitle)"
-        return neighbour > 0 ? "\(own) · HIMMELFJÄLL · \(neighbour)" : "\(own) НА КАРТЕ"
+        let own = data.labelled.count - neighbour
+        let title = "\(model.name): \(own) \(Format.plural(own, "трасса", "трассы", "трасс"))"
+        return neighbour > 0 ? "\(title), Himmelfjäll: \(neighbour)" : title
     }
 
-    /// «41 трасса», «32 трассы», «35 трасс»: трассы самого Idre Fjäll.
-    private var pisteCountTitle: String {
-        let count = data.labelled.filter { $0.resort != "himmel" }.count
-        let word: String
-        if count % 10 == 1 && count % 100 != 11 {
-            word = "ТРАССА"
-        } else if (2...4).contains(count % 10) && !(12...14).contains(count % 100) {
-            word = "ТРАССЫ"
-        } else {
-            word = "ТРАСС"
-        }
-        return "\(count) \(word)"
-    }
-
+    /// Вид карты и «Что на карте». Круг 48 pt: попасть можно и в перчатке.
     private var lookMenu: some View {
         Menu {
             ForEach(MapLook.allCases) { item in
@@ -473,17 +471,22 @@ struct MapScreen: View {
                     }
                 }
             }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "square.3.layers.3d")
-                Text(look.rawValue)
+            Divider()
+            Button {
+                showsLegend = true
+            } label: {
+                Label("Что на карте", systemImage: "info.circle")
             }
-            .font(Typo.caption1)
-            .foregroundStyle(Palette.onAccent)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Palette.accent, in: Capsule())
+        } label: {
+            Image(systemName: "square.3.layers.3d")
+                .font(Typo.headline)
+                .foregroundStyle(Palette.accentText)
+                .frame(width: 48, height: 48)
+                .glassBackground(in: Circle())
+                .overlay(Circle().stroke(Palette.glassStroke, lineWidth: 1))
+                .contentShape(Circle())
         }
+        .accessibilityLabel("Вид карты и обозначения")
     }
 
     // MARK: - Нижняя панель
@@ -492,70 +495,40 @@ struct MapScreen: View {
         VStack(alignment: .leading, spacing: 10) {
             if isPlacingHome {
                 placingBanner
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, Spacing.m)
             } else if let selected {
                 pisteCard(selected)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, Spacing.m)
             } else if let place = selectedPlace, showsModel {
                 placeCard(place)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, Spacing.m)
             }
 
             if let other = otherResort {
                 // Предложение 11: у горки или курорта вместо чипов зон — сегодняшние часы и список трасс.
                 HillInfoSheet(resort: other, conditions: otherConditions)
             } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    if model.isIdre { homeChip }
-                    presetChip(MapScreen.overviewName, model: model.overview) {
-                        MapScreen.overviewCamera(for: data)
-                    }
-                    ForEach(data.zones) { zone in
-                        presetChip(zone.name, model: MapScreen.modelCamera(for: zone, in: data)) {
-                            MapScreen.mapCamera(for: zone)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        if model.isIdre { homeChip }
+                        presetChip(MapScreen.overviewName, model: model.overview) {
+                            MapScreen.overviewCamera(for: data)
+                        }
+                        ForEach(data.zones) { zone in
+                            presetChip(zone.name, model: MapScreen.modelCamera(for: zone, in: data)) {
+                                MapScreen.mapCamera(for: zone)
+                            }
+                        }
+                        // У Idre оба курорта и Städjan разом, у Åre — Åre by и Björnen.
+                        presetChip(MapScreen.areaName, model: model.area) {
+                            model.areaMapCamera
                         }
                     }
-                    // У Idre оба курорта и Städjan разом, у Åre — Åre by и Björnen.
-                    presetChip(MapScreen.areaName, model: model.area) {
-                        model.areaMapCamera
-                    }
+                    .padding(.horizontal, Spacing.m)
                 }
-                .padding(.horizontal, 20)
             }
-            }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    legendItem("green", Palette.pisteGreen, "очень лёгкая")
-                    legendItem("blue", Palette.pisteBlue, "лёгкая")
-                    legendItem("red", Palette.pisteRed, "средняя")
-                    legendItem("black", Palette.pisteBlack, "сложная")
-                    ForEach(LiftKind.allCases, id: \.self) { kind in
-                        HStack(spacing: 5) {
-                            LiftBadge(kind: kind, size: 16)
-                            Text(kind.title)
-                                .font(Typo.caption2)
-                                .foregroundStyle(Palette.textPrimary)
-                        }
-                    }
-                }
-                .padding(.horizontal, 20)
-            }
-
-            HStack {
-                Text(showsModel ? "Карта: © OpenStreetMap · Высоты: Copernicus DEM" : "Трассы: © участники OpenStreetMap")
-                    .font(Typo.caption2)
-                    .foregroundStyle(Palette.textPrimary)
-                Spacer()
-                Text(buildLabel)
-                    .font(Typo.caption2)
-                    .foregroundStyle(Palette.textPrimary)
-            }
-            .padding(.horizontal, 20)
         }
-        .padding(.top, 12)
-        .padding(.bottom, 8)
+        .padding(.vertical, Spacing.m)
         // Предложение 1: панель над картой — стекло, карта видна под ней.
         .glassBackground(in: RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous).stroke(Palette.glassStroke, lineWidth: 1))
@@ -608,11 +581,25 @@ struct MapScreen: View {
                 .font(.system(size: 11, weight: .bold))
             Text(title)
         }
-        .font(Typo.caption1)
+        .font(Typo.subheadline)
         .foregroundStyle(Palette.accentText)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Spacing.l)
+        .frame(minHeight: 44)
         .background(Palette.accentSoft, in: Capsule())
+    }
+
+    /// Крестик карточки: 44 pt.
+    private func closeButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(Typo.subheadline)
+                .foregroundStyle(Palette.textPrimary)
+                .frame(width: 44, height: 44)
+                .background(Palette.raised, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Закрыть карточку")
     }
 
     private var placingBanner: some View {
@@ -635,10 +622,10 @@ struct MapScreen: View {
                         placeHome(here)
                     } label: {
                         Text("Я сейчас в нём")
-                            .font(Typo.caption1)
+                            .font(Typo.subheadline)
                             .foregroundStyle(Palette.onAccent)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, Spacing.l)
+                            .frame(minHeight: 44)
                             .background(Palette.accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
@@ -647,10 +634,10 @@ struct MapScreen: View {
                     isPlacingHome = false
                 } label: {
                     Text("Отмена")
-                        .font(Typo.caption1)
-                        .foregroundStyle(Palette.textSecondary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
+                        .font(Typo.subheadline)
+                        .foregroundStyle(Palette.textPrimary)
+                        .padding(.horizontal, Spacing.l)
+                        .frame(minHeight: 44)
                         .background(Palette.raised, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -676,16 +663,7 @@ struct MapScreen: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             Spacer()
-            Button {
-                selectedPlace = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Palette.textSecondary)
-                    .frame(width: 30, height: 30)
-                    .background(Palette.raised, in: Circle())
-            }
-            .buttonStyle(.plain)
+            closeButton { selectedPlace = nil }
         }
         .padding(12)
         .background(Palette.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
@@ -698,8 +676,11 @@ struct MapScreen: View {
                 Text(piste.name ?? "Трасса без названия")
                     .font(Typo.headline)
                     .foregroundStyle(Palette.textPrimary)
+                if let state = openState(piste) {
+                    OpenStatusLabel(state: state)
+                }
                 Text(pisteDetails(piste))
-                    .font(Typo.caption1)
+                    .font(Typo.footnote)
                     .foregroundStyle(Palette.textSecondary)
                 if let line = crownLine(piste) {
                     HStack(spacing: 5) {
@@ -714,16 +695,7 @@ struct MapScreen: View {
                 }
             }
             Spacer()
-            Button {
-                selectedID = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Palette.textSecondary)
-                    .frame(width: 30, height: 30)
-                    .background(Palette.raised, in: Circle())
-            }
-            .buttonStyle(.plain)
+            closeButton { selectedID = nil }
         }
         .padding(12)
         .background(Palette.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
@@ -757,10 +729,111 @@ struct MapScreen: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Открытый лифт белый, закрытый блёклый красный, без данных как раньше.
+    /// Открытый лифт белый, закрытый едва виден, без данных как раньше.
     private func liftColor(_ lift: Lift) -> Color {
-        guard model.isIdre, let code = lift.code, let status = idreConditions?.lift(code: code) else { return Color.white.opacity(0.75) }
-        return status.isClosed ? Palette.error.opacity(0.45) : Color.white.opacity(status.isOpen ? 0.95 : 0.75)
+        switch slopes.state(of: lift) {
+        case .open: return Color.white.opacity(0.95)
+        case .closed: return Color.white.opacity(0.3)
+        case .unknown: return Color.white.opacity(0.75)
+        }
+    }
+
+    private func isClosed(_ piste: Piste) -> Bool { slopes.state(of: piste) == .closed }
+
+    /// Статус линий открытого курорта. Когда закрыто всё (выходной, не сезон), карту не бледним:
+    /// об этом говорит строка под названием, а трассы ещё хочется рассмотреть.
+    private func show(conditions: ConditionsReply?) {
+        mapConditions = conditions
+        let status = conditions?.status
+        pisteStatus = SlopeStatus(data: data, status: status)
+        slopes = status?.isShut == true ? .unknown : pisteStatus
+    }
+
+    /// Открыта ли выбранная трасса; nil — условия ещё не загружены.
+    private func openState(_ piste: Piste) -> OpenState? {
+        mapConditions == nil ? nil : pisteStatus.state(of: piste)
+    }
+
+    // MARK: - Где я
+
+    /// Одна и та же кнопка на модели и на Apple Maps: камера возвращается ко мне.
+    private var meButton: some View {
+        HStack(spacing: Spacing.s) {
+            if let meNote {
+                Text(meNote)
+                    .font(Typo.subheadline)
+                    .foregroundStyle(Palette.textPrimary)
+                    .padding(.horizontal, Spacing.m)
+                    .frame(minHeight: 44)
+                    .glassBackground(in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                    .transition(.opacity)
+            }
+            Button {
+                showMe()
+            } label: {
+                Image(systemName: "location.fill")
+                    .font(Typo.title3)
+                    .foregroundStyle(Palette.accentText)
+                    .frame(width: 56, height: 56)
+                    .glassBackground(in: Circle())
+                    .overlay(Circle().stroke(Palette.glassStroke, lineWidth: 1))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Показать, где я")
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.horizontal, Spacing.l)
+        .task(id: meNote) {
+            guard meNote != nil else { return }
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { withAnimation { meNote = nil } }
+        }
+    }
+
+    private func showMe() {
+        if tracker.isDenied {
+            withAnimation { meNote = "Нет доступа к геопозиции" }
+            return
+        }
+        guard let here = tracker.here else {
+            // Место ещё неизвестно: спросим и покажем, как только придёт.
+            waitsForMe = true
+            tracker.requestAccess()
+            tracker.locateOnce()
+            withAnimation { meNote = "Ищу тебя…" }
+            return
+        }
+        waitsForMe = false
+        tracker.locateOnce()
+        if showsModel, !isOnModel(here) {
+            // Я на другом курорте, и у него есть своя модель: открываем её.
+            guard let id = ResortModel.nearest(to: here), let next = id == "idre" ? idreModel : ResortModel.load(id), next.id != model.id else {
+                withAnimation { meNote = "Ты далеко от \(model.name)" }
+                return
+            }
+            otherResort = nil
+            selectedID = nil
+            selectedPlace = nil
+            model = next
+            guard isOnModel(here) else {
+                apply(preset: MapScreen.overviewName, model: next.overview, camera: MapScreen.overviewCamera(for: next.data))
+                return
+            }
+        }
+        let place = LocalFrame(origin: data.summitCoordinate).local(here)
+        let heading = (atan2(-place.east, -place.north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+        activePreset = nil
+        meNote = nil
+        modelCamera = ModelCamera(id: modelCamera.id + 1, east: place.east, north: place.north, distance: 1_900, heading: heading, pitch: 56)
+        withAnimation(.easeInOut(duration: 1)) {
+            position = .camera(MapCamera(centerCoordinate: here, distance: 1_800, heading: heading, pitch: 50))
+        }
+    }
+
+    private func isOnModel(_ spot: CLLocationCoordinate2D) -> Bool {
+        let place = LocalFrame(origin: data.summitCoordinate).local(spot)
+        return terrain?.contains(east: place.east, north: place.north) ?? false
     }
 
     /// Выбор в листе курортов: Idre (обзор или Himmelfjäll) или другой курорт из каталога.
@@ -829,35 +902,15 @@ struct MapScreen: View {
             }
         } label: {
             Text(name)
-                .font(Typo.caption1)
-                .foregroundStyle(isActive ? Palette.onAccent : Palette.textSecondary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+                .font(Typo.subheadline)
+                .foregroundStyle(isActive ? Palette.onAccent : Palette.textPrimary)
+                .padding(.horizontal, Spacing.l)
+                .frame(minHeight: 44)
                 .background(isActive ? Palette.accent : Palette.raised, in: Capsule())
         }
         .buttonStyle(.plain)
     }
 
-    /// Пункт легенды: та же форма, что у значка трассы (круг, квадрат, шестиугольник, ромб).
-    private func legendItem(_ difficulty: String, _ color: Color, _ title: String) -> some View {
-        let form = PisteForm(difficulty: difficulty)
-        return HStack(spacing: 5) {
-            PisteShape(form: form)
-                .fill(color)
-                .frame(width: 12, height: 12)
-                .overlay(PisteShape(form: form).stroke(Color.white.opacity(form == .diamond ? 0.85 : 0.5), lineWidth: 1))
-            Text(title)
-                .font(Typo.caption2)
-                .foregroundStyle(Palette.textPrimary)
-        }
-    }
-
-    private var buildLabel: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "v\(version) (\(build))"
-    }
 }
 
 /// Жильё как элемент списка для карты.
