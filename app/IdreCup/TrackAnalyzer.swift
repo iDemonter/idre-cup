@@ -55,6 +55,29 @@ struct TrackRules {
     static let standard = TrackRules()
 }
 
+/// Что не похоже на катание. Те же числа и правила, что на сервере (server/src/analyzer.js).
+private enum Sanity {
+    /// Машина: столько секунд подряд быстро в горку или очень быстро по ровному. На лыжах так не выйдет.
+    static let carSeconds = 30.0
+    static let climbSpeed = 8.0
+    static let climbRise = 4.0
+    /// Круче дороги не бывают: если весь быстрый кусок в среднем круче, это трасса или канатная дорога.
+    static let roadGrade = 0.18
+    static let flatSpeed = 12.0
+    /// Поездка кончилась, если столько секунд никто не двигался быстрее шага.
+    static let parkedSeconds = 60.0
+    static let walkSpeed = 2.5
+    /// Положе и быстрее этого на лыжах вниз не едут: трение.
+    static let coastGrade = 0.05
+    static let coastSpeed = 8.0
+    /// Спуск и подъём занимают место: в домике высота плывёт, а человек сидит.
+    static let clearExtent = 200.0
+    static let minExtent = 60.0
+    static let minProgress = 0.6
+    /// Быстрее этого по вертикали не бывает: сбой датчика, м/с.
+    static let maxSink = 15.0
+}
+
 /// Разбор трека на спуски и подъёмы.
 ///
 /// Высота сглаживается, затем ищутся развороты: вершины и низины, от которых высота ушла
@@ -82,24 +105,32 @@ enum TrackAnalyzer {
             let moved = points[index - 1].meters(to: points[index])
             step[index] = moved
             speed[index] = points[index].speed >= 0 ? points[index].speed : moved / seconds
-            stats.totalDistance += moved
-            if speed[index] >= rules.movingSpeed {
-                stats.movingTime += seconds
-            }
         }
 
         // Сглаженная высота: среднее по соседним точкам в пределах 10 секунд.
+        let altitude = knownAltitudes(points)
         var height = [Double](repeating: 0, count: count)
         for index in 0..<count {
             var sum = 0.0
             var used = 0.0
             for near in max(0, index - 4)...min(count - 1, index + 4) {
                 if abs(points[near].time.timeIntervalSince(points[index].time)) <= 10 {
-                    sum += points[near].altitude
+                    sum += altitude[near]
                     used += 1
                 }
             }
             height[index] = sum / max(used, 1)
+        }
+
+        // Дорога на машине в путь и время дня не входит.
+        let driven = vehicleMask(points, speed: speed, height: height, step: step, breakBefore: breakBefore)
+        for index in 1..<count {
+            if driven[index] != driven[index - 1] { breakBefore[index] = true }
+            if breakBefore[index] || driven[index] { continue }
+            stats.totalDistance += step[index]
+            if speed[index] >= rules.movingSpeed {
+                stats.movingTime += points[index].time.timeIntervalSince(points[index - 1].time)
+            }
         }
 
         // Развороты высоты. Каждый непрерывный кусок записи даёт свою цепочку.
@@ -149,7 +180,7 @@ enum TrackAnalyzer {
 
         // Участки между разворотами.
         var nextID = 0
-        for pivots in chains {
+        for pivots in chains where !driven[pivots[0]] {
             for position in 1..<max(pivots.count, 1) {
                 let from = pivots[position - 1]
                 let to = pivots[position]
@@ -168,6 +199,7 @@ enum TrackAnalyzer {
                 for index in (first + 1)...last {
                     distance += step[index]
                 }
+                guard plausible(points, first: first, last: last, change: change, distance: distance) else { continue }
                 nextID += 1
                 stats.segments.append(TrackSegment(
                     id: nextID,
@@ -188,6 +220,104 @@ enum TrackAnalyzer {
             stats.topSpeed = max(stats.topSpeed, segment.topSpeed)
         }
         return stats
+    }
+
+    /// Высота точек. Ровно 0 — телефон её не знает: берём последнюю известную.
+    private static func knownAltitudes(_ points: [TrackPoint]) -> [Double] {
+        var last = points.first { $0.altitude != 0 }?.altitude ?? 0
+        return points.map { point in
+            if point.altitude != 0 { last = point.altitude }
+            return last
+        }
+    }
+
+    /// Где ехали на машине (или автобусе): true у каждой такой точки.
+    private static func vehicleMask(_ points: [TrackPoint], speed: [Double], height: [Double], step: [Double], breakBefore: [Bool]) -> [Bool] {
+        let count = points.count
+        let time = points.map { $0.time.timeIntervalSinceReferenceDate }
+        var mask = [Bool](repeating: false, count: count)
+        // Уклон каждого быстрого куска целиком, от одной медленной точки до другой.
+        var steep = [Bool](repeating: false, count: count)
+        var begin = 0
+        while begin < count {
+            guard speed[begin] >= Sanity.climbSpeed else {
+                begin += 1
+                continue
+            }
+            var end = begin
+            var length = 0.0
+            while end + 1 < count && !breakBefore[end + 1] && speed[end + 1] >= Sanity.climbSpeed {
+                end += 1
+                length += step[end]
+            }
+            if abs(height[end] - height[begin]) > length * Sanity.roadGrade {
+                for index in begin...end { steep[index] = true }
+            }
+            begin = end + 1
+        }
+
+        var slow = -1      // последняя точка медленнее climbSpeed или разрыв
+        var cruise = -1    // то же для flatSpeed
+        var from = 0
+        var found = false
+        for index in 0..<count {
+            if breakBefore[index] {
+                slow = index - 1
+                cruise = index - 1
+            }
+            if speed[index] < Sanity.climbSpeed { slow = index }
+            if speed[index] < Sanity.flatSpeed { cruise = index }
+            // Окно: самое короткое, в котором набралось carSeconds.
+            while from + 1 < index && time[index] - time[from + 1] >= Sanity.carSeconds {
+                from += 1
+            }
+            if time[index] - time[from] < Sanity.carSeconds || slow >= from || steep[index] { continue }
+            let rise = height[index] - height[from]
+            guard rise >= Sanity.climbRise || (cruise < from && rise >= 0) else { continue }
+            found = true
+            var back = index
+            while back >= from && !mask[back] {
+                mask[back] = true
+                back -= 1
+            }
+        }
+        guard found else { return mask }
+
+        // Вся поездка целиком: в обе стороны, пока не постояли.
+        func spread(_ order: [Int]) {
+            var active = false
+            var lastFast = 0.0
+            for index in order {
+                if mask[index] {
+                    active = true
+                    lastFast = time[index]
+                    continue
+                }
+                guard active else { continue }
+                if speed[index] > Sanity.walkSpeed { lastFast = time[index] }
+                if abs(time[index] - lastFast) > Sanity.parkedSeconds {
+                    active = false
+                } else {
+                    mask[index] = true
+                }
+            }
+        }
+        spread(Array(0..<count))
+        spread(Array((0..<count).reversed()))
+        return mask
+    }
+
+    /// Похож ли участок на спуск или подъём, а не на домик, сбой датчика или спокойную дорогу вниз.
+    private static func plausible(_ points: [TrackPoint], first: Int, last: Int, change: Double, distance: Double) -> Bool {
+        let seconds = points[last].time.timeIntervalSince(points[first].time)
+        if seconds <= 0 || abs(change) / seconds > Sanity.maxSink { return false }
+        var extent = 0.0
+        for index in first...last {
+            extent = max(extent, points[first].meters(to: points[index]))
+        }
+        if extent < Sanity.clearExtent && (extent < Sanity.minExtent || extent / seconds < Sanity.minProgress) { return false }
+        let coasting = change < 0 && -change < distance * Sanity.coastGrade && distance / seconds >= Sanity.coastSpeed
+        return !coasting
     }
 
     /// Наибольшая скорость, которая держалась не меньше `hold` секунд подряд.

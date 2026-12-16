@@ -38,6 +38,7 @@ struct RootView: View {
     @StateObject private var session = Session()
     @State private var section: Screen
     @State private var live = LiveRide()
+    @Environment(\.scenePhase) private var scenePhase
     private let data: PisteData
     private let terrain: TerrainData?
 
@@ -139,6 +140,10 @@ struct RootView: View {
                 PhoneLink.shared.trackerChanged()
                 try? await Task.sleep(for: .seconds(30))
             }
+        }
+        // Достали телефон после долгого обеда: запись просыпается сразу, не дожидаясь движения.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { tracker.wake() }
         }
         // Утренние напоминания включить запись: по датам кубка.
         .onChange(of: "\(session.cup?.startsOn ?? "")|\(session.cup?.days ?? 0)") { _, _ in
