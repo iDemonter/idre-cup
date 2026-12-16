@@ -30,8 +30,7 @@ struct MapLegendSheet: View {
                         }
                     }
                     row("сегодня закрыта") {
-                        ShapedPisteBadge(text: "", difficulty: "blue", color: Palette.pisteBlue, size: 28)
-                            .modifier(ClosedMark(isClosed: true))
+                        ShapedPisteBadge(text: "12", difficulty: "blue", color: Palette.pisteBlue, size: 28, isClosed: true)
                     }
                 }
                 VStack(alignment: .leading, spacing: Spacing.m) {
@@ -75,7 +74,7 @@ struct MapLegendSheet: View {
     }
 }
 
-/// Закрытая сегодня трасса или лифт: бледнее и перечёркнута, чтобы отличать не только по цвету.
+/// Закрытый сегодня лифт: бледнее и перечёркнута, чтобы отличать не только по цвету.
 struct ClosedMark: ViewModifier {
     let isClosed: Bool
 

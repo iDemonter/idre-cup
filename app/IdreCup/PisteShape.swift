@@ -59,23 +59,43 @@ struct ShapedPisteBadge: View {
     let color: Color
     var size: CGFloat = 26
     var isSelected = false
+    /// Сегодня закрыта: тёмный значок с обводкой цвета трассы и чертой под номером. Номер остаётся чётким.
+    var isClosed = false
 
     var body: some View {
         let form = PisteForm(difficulty: difficulty)
-        let outline = isSelected ? Palette.accent : Color.white.opacity(form == .diamond ? 0.95 : 0.6)
+        let closedInk = form == .diamond ? Color.white.opacity(0.6) : color
+        let outline = isSelected ? Palette.accent : isClosed ? closedInk : Color.white.opacity(form == .diamond ? 0.95 : 0.6)
         Text(text)
             .font(.system(size: size * form.fontScale, weight: Typo.weightTitle, design: Typo.design))
             .foregroundStyle(form == .unknown ? Palette.textPrimary : Color.white)
+            .shadow(color: isClosed ? Palette.raised : .clear, radius: 1)
             .minimumScaleFactor(0.6)
             .lineLimit(1)
             .padding(.horizontal, size * 0.12)
             .frame(width: size, height: size)
-            .background(form == .unknown ? Palette.surface : color, in: PisteShape(form: form))
+            .background {
+                if isClosed {
+                    ClosedSlash().stroke(closedInk, style: StrokeStyle(lineWidth: size * 0.08, lineCap: .round))
+                }
+            }
+            .background(isClosed ? Palette.raised : form == .unknown ? Palette.surface : color, in: PisteShape(form: form))
             .overlay(
                 PisteShape(form: form)
-                    .stroke(outline, style: StrokeStyle(lineWidth: isSelected ? 3 : 1.5, dash: form == .unknown ? [3, 2] : []))
+                    .stroke(outline, style: StrokeStyle(lineWidth: isSelected ? 3 : isClosed ? 2 : 1.5, dash: form == .unknown ? [3, 2] : []))
             )
-            .accessibilityLabel("Трасса \(text)")
+            .accessibilityLabel(isClosed ? "Трасса \(text), закрыта" : "Трасса \(text)")
+    }
+}
+
+/// Черта закрытой трассы: наискосок, под номером или именем.
+struct ClosedSlash: Shape {
+    func path(in rect: CGRect) -> Path {
+        let gap = min(rect.width, rect.height) * 0.2
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + gap, y: rect.maxY - gap))
+        path.addLine(to: CGPoint(x: rect.maxX - gap, y: rect.minY + gap))
+        return path
     }
 }
 

@@ -18,6 +18,42 @@ struct DayHero: View {
     }
 
     var body: some View {
+        Group {
+            if state == .off { full } else { compact }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Spacing.l + 2)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous)
+                .stroke(Palette.border, lineWidth: 1)
+        )
+        .animation(.snappy, value: stats.topSpeed)
+        .animation(.snappy, value: stats.vertical)
+        .animation(.snappy, value: stats.runs)
+        .animation(.snappy, value: state)
+    }
+
+    /// На склоне крупная скорость — у последнего спуска (RideCard). Здесь весь день одной строкой,
+    /// чтобы цифры были видны над панелью вкладок без прокрутки.
+    private var compact: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Text(status)
+                .font(Typo.subheadline)
+                .foregroundStyle(Palette.textSecondary)
+            HStack(alignment: .top, spacing: Spacing.m) {
+                figure(hasRuns ? Format.kmh(stats.topSpeed) : "—", "макс. км/ч", value: stats.topSpeed)
+                Spacer(minLength: 0)
+                figure(Format.meters(stats.vertical), "м перепада", value: stats.vertical)
+                Spacer(minLength: 0)
+                figure(String(stats.runs), Format.plural(stats.runs, "спуск", "спуска", "спусков"), value: Double(stats.runs))
+                Spacer(minLength: 0)
+                figure(Format.km(stats.runDistance), "км", value: stats.runDistance)
+            }
+        }
+    }
+
+    private var full: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             Text(status)
                 .font(Typo.subheadline)
@@ -44,17 +80,6 @@ struct DayHero: View {
             }
             .padding(.top, Spacing.s)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Spacing.l + 2)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous)
-                .stroke(Palette.border, lineWidth: 1)
-        )
-        .animation(.snappy, value: stats.topSpeed)
-        .animation(.snappy, value: stats.vertical)
-        .animation(.snappy, value: stats.runs)
-        .animation(.snappy, value: state)
     }
 
     private func figure(_ text: String, _ unit: String, value: Double) -> some View {
@@ -68,6 +93,8 @@ struct DayHero: View {
             Text(unit)
                 .font(Typo.footnote)
                 .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
     }
 }

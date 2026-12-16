@@ -20,12 +20,11 @@ struct MapWeatherChip: View {
     }
 
     /// «лифты до 16:00 · 54/71 трасс» или «сегодня закрыто, откроется завтра в 9:00».
-    private var detail: String? {
-        var parts = [conditions.status?.dayNote, conditions.status?.pisteCount].compactMap { $0 }
-        if parts.isEmpty, let wind = hour?.wind {
-            parts.append("ветер \(Int(wind.rounded())) м/с")
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    private var detail: String {
+        let status = conditions.status
+        // Курорт не пишет, что открыто: так и говорим, иначе обычные цвета на карте читались бы как «открыто».
+        let pistes = status?.pisteCount ?? (status?.isShut == true ? nil : "нет данных о трассах")
+        return [status?.dayNote, pistes].compactMap { $0 }.joined(separator: " · ")
     }
 
     var body: some View {
@@ -40,14 +39,12 @@ struct MapWeatherChip: View {
                         .font(Typo.subheadline)
                         .foregroundStyle(Palette.textPrimary)
                 }
-                if let detail {
-                    Text(detail)
-                        .font(Typo.caption1)
-                        .foregroundStyle(Palette.textPrimary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .minimumScaleFactor(0.8)
-                }
+                Text(detail)
+                    .font(Typo.caption1)
+                    .foregroundStyle(Palette.textPrimary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .minimumScaleFactor(0.8)
                 Image(systemName: "chevron.right")
                     .font(Typo.caption2)
                     .foregroundStyle(Palette.accentText)
