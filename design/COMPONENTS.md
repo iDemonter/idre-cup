@@ -48,11 +48,11 @@
 | StatTile | Вид: Награда / Показатель | `EveningScreen.swift` · `tile()`, `MyDayScreen.swift` · `volumeItem()` | вынести | [28:224](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-224) |
 | SpeedCard | Данные: Есть / Нет | — (заменён DayHero, 17.11.2026) | убран | [28:240](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-240) |
 | VolumeCard | — | — (заменён DayHero, 17.11.2026) | убран | [28:242](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-242) |
-| SegmentRow | Тип: Спуск / Подъём | `MyDayScreen.swift` · `segmentRow()` | вынести | [28:274](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-274) |
-| SegmentListCard | — | `MyDayScreen.swift` · `segmentList` | вынести | [37:409](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-409) |
+| SegmentRow | Тип: Спуск / Подъём | `MyDayScreen.swift` · `segmentRow()` | вынести | [106:628](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-628); прежний вид — [28:274](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-274) |
+| SegmentListCard | — | `MyDayScreen.swift` · `segmentList` | вынести | [106:629](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-629); прежний вид — [37:409](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-409) |
 | RecordingStatusPill | Состояние: Выключена / Идёт / Пауза | — (заменён RecordBar, 16.12.2026) | убран | [37:460](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-460) |
 | RecordingCard | — | — (заменён DayFacts, 16.12.2026) | убран | [37:461](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-461) |
-| PisteCard | Вид: Трасса / Место | `MapScreen.swift` · `pisteCard()`, `placeCard()` | вынести | [28:295](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-295) |
+| PisteCard | Трасса: статус под названием, крестик 44 pt; карточка места — вариант «Место» в прежнем наборе | `MapScreen.swift` · `pisteCard()`, `placeCard()` | вынести | [106:541](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-541); прежний набор — [28:295](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-295) |
 | EmptyState | — | `StateViews.swift` · `EmptyState` (пока в «Дуэлях») | есть | [28:297](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-297) |
 
 ## Вечер и игры
@@ -81,7 +81,7 @@
 | OpponentCell | Выбран: Нет / Да | `DuelsScreen.swift` · `NewDuelSheet.opponentButton()` | вынести | [31:245](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-245) |
 | PickerRow | — | `DuelsScreen.swift` · `trailPicker` | вынести | [31:246](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-246) |
 | MapLegend | — | — (заменён MapLegendSheet, 16.12.2026) | убран | [31:250](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-250) |
-| MapBottomPanel | Вид: Чипы / Карточка трассы; плавающая стеклянная панель над таб-баром | `MapScreen.swift` · `bottomPanel` | есть (функция) | [37:408](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-408) |
+| MapBottomPanel | Вид: Зоны / Карточка трассы; плавающая стеклянная панель над таб-баром | `MapScreen.swift` · `bottomPanel` | есть (функция) | [106:613](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-613); прежний вид — [37:408](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-408) |
 | MapControlButton | Стиль: Сплошной / Стекло × Вид: Где я / Вид | `MapScreen.swift` · `lookMenu`, кнопки карты Apple | вынести; стекло — новое | [31:296](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-296) |
 | HomeBadge | — | `MapScreen.swift` · `HomeBadge` | есть | [31:297](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-297) |
 | SummitMarker | — | `MapScreen.swift` · `SummitMarker`, `TerrainView.swift` | есть | [31:299](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-299) |
@@ -94,7 +94,7 @@
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
 | ConditionsStrip | — | `app/IdreCup/Conditions.swift` · `ConditionsStrip` | есть | [50:501](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-501) |
-| ConditionsDetails | — (лист `.medium` / `.large`) | `Conditions.swift` · `ConditionsDetails` | есть | [50:643](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-643) |
+| ConditionsDetails | — (лист `.medium` / `.large`); списки «ЛИФТЫ» и «ТРАССЫ» | `Conditions.swift` · `ConditionsDetails` | есть | [50:643](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-643) |
 | ConditionLine | — | `Conditions.swift` · `ConditionsDetails.line()` | вынести | [50:623](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-623) |
 | LiftStatusRow | Статус: Открыт / Закрыт / Нет данных | `Conditions.swift` · список «ЛИФТЫ» в `ConditionsDetails` | вынести | [50:638](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-638) |
 | HourForecast | — | `Conditions.swift` · ряд прогноза по часам | вынести | [50:639](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-639) |
@@ -135,7 +135,7 @@
 | ResortSwitcher | — | 11 · `ResortPicker.swift` · `ResortSwitcher` (в `MapScreen.header`) | есть | [57:466](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-466) |
 | PisteBadge (формы) | Сложность: Зелёная / Синяя / Красная / Чёрная / Нет данных × Размер 26 / 40 | 11 · `PisteShape.swift` · `ShapedPisteBadge`, `PisteForm` (карта Apple, 3D-модель, другие курорты) | есть | [57:502](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-502) |
 | ResortRow | Вид: Курорт / Горка / Здесь | 11 · `ResortPicker.swift` · `ResortRow` (вида «Здесь» пока нет: Idre всегда в «Рядом») | есть | [57:531](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-531) |
-| ResortPickerSheet | — (лист .large) | 11 · `ResortPicker.swift` · `ResortPickerSheet` (меню `otherResortsChip` убрано) | есть | [57:532](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-532) |
+| ResortPickerSheet | — (лист .large) | 11 · `ResortPicker.swift` · `ResortPickerSheet` (меню `otherResortsChip` убрано) | есть | [107:614](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=107-614); макет предложения — [57:532](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-532) |
 | HillInfoSheet | — (лист .medium) | 11 · `ResortPicker.swift` · `HillInfoSheet` (встроен в нижнюю панель карты, не отдельный лист) | есть | [57:619](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-619) |
 
 ## Токены
@@ -175,9 +175,17 @@
 
 Переключение: `"style": "strict"` или `"playful"` в `design/tokens.json`, затем `node design/generate-tokens.js`. Сейчас выбран строгий.
 
-## Экраны — сейчас (04.12.2026)
+## Экраны — сейчас (16.12.2026)
 
-Страница «Экраны — сейчас» приведена к приложению в main (сборка 10f8b1a): стеклянный таб-бар на всех экранах, подиум и стрелки в «Неделе», `DayBrief` до записи и `DayHero` во время записи в «Моём дне», на карте — шапка с выбором курорта, `MapWeatherChip`, стеклянная панель и лист `ResortPickerSheet` вместо меню «Другие курорты», в «Вечере» — кнопка «Итоги дня» и экран историй. Стиль рамки переключается режимом коллекции «Размеры».
+Страница «Экраны — сейчас» показывает приложение в main. Три раздела обновлены по снимкам сборки 7d69426 (в main — bd85fe9), в строгом стиле; фон карты — снимок приложения, интерфейс поверх собран из компонентов.
+
+| Раздел Figma | Экраны | Темы |
+|---|---|---|
+| [Карта](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=38-1103) | обзор без данных о трассах; закрытые трассы и друзья; карточка трассы; запись и «где я»; спутник; жильё; «Что на карте»; выбор курорта | тёмная |
+| [Мой день](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=39-2065) | до записи; запись; пауза; итог дня; список спусков; подробности условий; демо-день | тёмная и светлая |
+| [Курорты и горки](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=107-3094) | Idre Himmelfjäll, Åre, Vemdalsskalet, Björnrike, Klövsjö / Storhogna, Duved · Tegefjäll, Edsåsdalen, Hammarbybacken, Flottsbro, Väsjöbacken, Ekebyhovsbacken | тёмная |
+
+Вход, «Рейтинг», «Дуэли», «Профиль» и «Вечер» — на 04.12.2026 (сборка 10f8b1a), в игровом стиле; стиль рамки переключается режимом коллекции «Размеры». Прежние «Карта» и «Мой день» — на странице «Архив»: [Карта · до 16.12.2026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=104-8847), [Мой день · до 16.12.2026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=104-8848).
 
 ## Кататься вместе (декабрь 2026): паровоз, ставки, антипризы
 
@@ -194,7 +202,7 @@
 
 ## На склоне (16.12.2026)
 
-Раздел Figma: [14 · На склоне](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=98-3629): «Мой день» во время записи, итог дня, карта с карточкой трассы. Поведение — `docs/spec-additions-slope-2026-12.md`. `textSecondary` в тёмной теме стал светлее: `#C6CEEF` вместо `#A9B4E0`. «Экраны — сейчас» обновить после сборки из main.
+Раздел Figma: [14 · На склоне](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=98-3629): «Мой день» во время записи, итог дня, карта с карточкой трассы. Поведение — `docs/spec-additions-slope-2026-12.md`. `textSecondary` в тёмной теме стал светлее: `#C6CEEF` вместо `#A9B4E0`.
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
@@ -206,3 +214,5 @@
 | MapControlButton | «Где я» 56 pt, «Вид» 48 pt, стекло | `MapScreen.swift` · `meButton`, `lookMenu` | есть (функции) | [31:296](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-296) |
 | PisteBadge (закрыта) | Сложность: Зелёная / Синяя / Красная / Чёрная | `app/IdreCup/PisteShape.swift` · `ShapedPisteBadge(isClosed:)`; на 3D-модели — `TerrainView.swift` · `badgeImage` | есть | [101:553](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=101-553) |
 | DayHero, «Запись» | одна строка: максимум, перепад, спуски, километры | `app/IdreCup/DayHero.swift` · `compact` | есть | [42:415](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=42-415) |
+| NoStatusNote | — | `app/IdreCup/MapScreen.swift` · `noStatusNote` | вынести | [106:556](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-556) |
+| DemoButton | — | `app/IdreCup/MyDayScreen.swift` · `demoButton` | вынести | [106:668](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-668) |
