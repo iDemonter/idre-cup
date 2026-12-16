@@ -19,15 +19,9 @@ struct MapWeatherChip: View {
         conditions.status?.weather?.top?.temp ?? conditions.status?.weather?.valley?.temp ?? hour?.temp
     }
 
-    /// «лифты до 16:00 · 54/71 трасс».
+    /// «лифты до 16:00 · 54/71 трасс» или «сегодня закрыто, откроется завтра в 9:00».
     private var detail: String? {
-        var parts: [String] = []
-        if let closes = conditions.status?.closes {
-            parts.append("лифты до \(closes.hasPrefix("0") ? String(closes.dropFirst()) : closes)")
-        }
-        if let pistes = conditions.status?.pistes, pistes.total > 0 {
-            parts.append("\(pistes.open)/\(pistes.total) трасс")
-        }
+        var parts = [conditions.status?.dayNote, conditions.status?.pisteCount].compactMap { $0 }
         if parts.isEmpty, let wind = hour?.wind {
             parts.append("ветер \(Int(wind.rounded())) м/с")
         }
@@ -58,7 +52,7 @@ struct MapWeatherChip: View {
                     .foregroundStyle(Palette.accentText)
             }
             .padding(.horizontal, Spacing.m)
-            .frame(minHeight: 36)
+            .frame(minHeight: 44)
             .glassBackground(in: Capsule())
             .overlay(Capsule().stroke(Palette.glassStroke, lineWidth: 1))
             .contentShape(Capsule())

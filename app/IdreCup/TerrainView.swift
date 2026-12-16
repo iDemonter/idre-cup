@@ -43,6 +43,10 @@ struct TerrainView: UIViewRepresentable {
     @Binding var selectedID: Int?
     /// Раскраска горы в бандле: «terrain» у Idre, «terrain-are» у Åre.
     var textureName = "terrain"
+    /// Что сегодня закрыто: эти трассы и лифты бледнеют.
+    var slopes = SlopeStatus.unknown
+    /// Низ шапки в точках экрана: значки под неё не заезжают.
+    var headerBottom: CGFloat = 0
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -72,6 +76,8 @@ struct TerrainView: UIViewRepresentable {
         if UserDefaults.standard.bool(forKey: "flipTest") {
             coordinator.flipForTest()
         }
+        coordinator.headerBottom = Double(headerBottom)
+        coordinator.showSlopes(slopes)
         coordinator.select(selectedID)
         coordinator.showTrack(path, version: pathVersion)
         coordinator.showMe(here ?? path.last)
@@ -83,6 +89,10 @@ struct TerrainView: UIViewRepresentable {
     func updateUIView(_ view: SCNView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
+        coordinator.headerBottom = Double(headerBottom)
+        if slopes != coordinator.slopes {
+            coordinator.showSlopes(slopes)
+        }
         if camera.id != coordinator.cameraID {
             coordinator.apply(camera, to: view, animated: true)
         }
@@ -118,6 +128,11 @@ struct TerrainView: UIViewRepresentable {
         private(set) var home: CLLocationCoordinate2D?
         private(set) var me: CLLocationCoordinate2D?
         private(set) var friends: [FriendMark] = []
+        private(set) var slopes = SlopeStatus.unknown
+        var headerBottom: Double = 0
+        private var liftRibbons: [(id: Int, node: SCNNode)] = []
+        private var liftBadges: [(id: Int, node: SCNNode)] = []
+        private var pisteBadges: [(piste: Piste, node: SCNNode)] = []
         /// Кружки друзей. Меняются с главного потока, читаются при отрисовке: отсюда замок.
         private var friendNodes: [String: (node: SCNNode, photoKey: String)] = [:]
         private var friendList: [SCNNode] = []
@@ -194,7 +209,9 @@ struct TerrainView: UIViewRepresentable {
             for lift in data.lifts {
                 let line = lift.coords.map { frame.local($0) }
                 let geometry = ribbon(line, width: 7, lift: 16, color: UIColor.token(Palette.raised))
-                touchable.addChildNode(SCNNode(geometry: geometry))
+                let node = SCNNode(geometry: geometry)
+                touchable.addChildNode(node)
+                liftRibbons.append((lift.id, node))
             }
 
             let lines = data.pistes.map { piste in piste.coords.map { frame.local($0) } }
@@ -223,16 +240,15 @@ struct TerrainView: UIViewRepresentable {
             }
 
             for piste in data.labelled {
-                let title = piste.badgeText
-                let outline = piste.difficulty == "black" ? UIColor.white : UIColor.white.withAlphaComponent(0.75)
-                let image = Self.badgeImage(text: title, fill: UIColor.token(piste.color), outline: outline, form: PisteForm(difficulty: piste.difficulty))
-                addBadge(image: image, at: frame.local(piste.mid), above: 10, name: "piste-\(piste.id)", size: 26, rank: 100_000 + (piste.show ?? 0), number: piste.number)
+                let node = addBadge(image: Self.badgeImage(for: piste), at: frame.local(piste.mid), above: 10, name: "piste-\(piste.id)", size: 26, rank: 100_000 + (piste.show ?? 0), number: piste.number)
+                pisteBadges.append((piste, node))
             }
 
             for lift in data.codedLifts {
                 guard let mid = lift.mid else { continue }
                 let image = LiftIcon.badge(LiftKind(osm: lift.kind))
-                addBadge(image: image, at: frame.local(mid), above: 16, name: nil, size: 22, rank: lift.show ?? 0, number: nil)
+                let node = addBadge(image: image, at: frame.local(mid), above: 16, name: nil, size: 22, rank: lift.show ?? 0, number: nil)
+                liftBadges.append((lift.id, node))
             }
 
             // Лес и дома.
@@ -262,8 +278,10 @@ struct TerrainView: UIViewRepresentable {
             homeNode = homeMark
 
             // Своя точка: где телефон сейчас.
-            let me = addBadge(image: Self.dotImage(), at: (0, 0), above: 12, name: nil, size: 18, rank: 2_000_000, number: nil, always: true)
+            let me = addBadge(image: Self.dotImage(), at: (0, 0), above: 12, name: nil, size: 34, rank: 2_000_000, number: nil, always: true)
             me.isHidden = true
+            // Поверх значков трасс и друзей: себя ищут первым делом.
+            me.renderingOrder = 120
             meNode = me
 
             // Важные значки занимают место первыми.
@@ -577,6 +595,26 @@ struct TerrainView: UIViewRepresentable {
             }
         }
 
+        /// Закрытые сегодня трассы и лифты: лента почти прозрачная, значок бледный и перечёркнутый.
+        func showSlopes(_ next: SlopeStatus) {
+            let old = slopes
+            slopes = next
+            for level in ribbonLevels {
+                for (piste, node) in zip(data.pistes, level.node.childNodes) {
+                    node.opacity = next.state(of: piste) == .closed ? 0.3 : 1
+                }
+            }
+            for (piste, node) in pisteBadges {
+                let closed = next.state(of: piste) == .closed
+                guard closed != (old.state(of: piste) == .closed) else { continue }
+                node.geometry?.firstMaterial?.diffuse.contents = Self.badgeImage(for: piste, isClosed: closed)
+                node.opacity = closed ? 0.65 : 1
+            }
+            for (id, node) in liftRibbons + liftBadges {
+                node.opacity = next.lifts[id] == .closed ? 0.35 : 1
+            }
+        }
+
         /// Свой трек: лента акцентного цвета и точка в его конце. Куски вне модели не рисуются.
         func showTrack(_ path: [CLLocationCoordinate2D], version: Int) {
             trackVersion = version
@@ -727,7 +765,8 @@ struct TerrainView: UIViewRepresentable {
                 let box = CGRect(x: Double(spot.x) - wide, y: Double(spot.y) - half, width: wide * 2, height: half * 2)
                 var visible = spot.z > 0 && spot.z < 1
                 if visible && !isSelected {
-                    visible = !isBehindTerrain(badge, eye: eye) && !taken.contains { $0.intersects(box) }
+                    // Под шапкой подписи наезжают на название курорта.
+                    visible = Double(box.minY) > headerBottom && !isBehindTerrain(badge, eye: eye) && !taken.contains { $0.intersects(box) }
                 }
                 badge.node.isHidden = !visible
                 if visible {
@@ -761,7 +800,12 @@ struct TerrainView: UIViewRepresentable {
 
         // MARK: - Картинки значков
 
-        private static func badgeImage(text: String, fill: UIColor, outline: UIColor, form: PisteForm) -> UIImage {
+        private static func badgeImage(for piste: Piste, isClosed: Bool = false) -> UIImage {
+            let outline = piste.difficulty == "black" ? UIColor.white : UIColor.white.withAlphaComponent(0.75)
+            return badgeImage(text: piste.badgeText, fill: UIColor.token(piste.color), outline: outline, form: PisteForm(difficulty: piste.difficulty), isClosed: isClosed)
+        }
+
+        private static func badgeImage(text: String, fill: UIColor, outline: UIColor, form: PisteForm, isClosed: Bool) -> UIImage {
             let side: CGFloat = 64
             return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
                 let box = CGRect(x: 3, y: 3, width: side - 6, height: side - 6)
@@ -780,6 +824,15 @@ struct TerrainView: UIViewRepresentable {
                 ])
                 let size = label.size()
                 label.draw(at: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2))
+                if isClosed {
+                    let strike = UIBezierPath()
+                    strike.move(to: CGPoint(x: 10, y: side - 10))
+                    strike.addLine(to: CGPoint(x: side - 10, y: 10))
+                    strike.lineWidth = 6
+                    strike.lineCapStyle = .round
+                    UIColor.white.setStroke()
+                    strike.stroke()
+                }
             }
         }
 
@@ -820,17 +873,14 @@ struct TerrainView: UIViewRepresentable {
             return (image, Double(size.width / size.height))
         }
 
-        /// Своя точка: акцентный кружок в светлой обводке.
+        /// Своя точка: акцентный кружок в белом кольце с тёмным краем — видна и на снегу, и на трассе.
         private static func dotImage() -> UIImage {
             let side: CGFloat = 64
             return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
-                let box = CGRect(x: 6, y: 6, width: side - 12, height: side - 12)
-                let path = UIBezierPath(ovalIn: box)
-                UIColor.token(Palette.accent).setFill()
-                path.fill()
-                UIColor.white.setStroke()
-                path.lineWidth = 8
-                path.stroke()
+                for (inset, color) in [(1, Palette.base), (5, Color.white), (15, Palette.accent)] as [(CGFloat, Color)] {
+                    UIColor.token(color).setFill()
+                    UIBezierPath(ovalIn: CGRect(x: inset, y: inset, width: side - inset * 2, height: side - inset * 2)).fill()
+                }
             }
         }
 

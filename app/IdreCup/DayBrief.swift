@@ -144,10 +144,7 @@ struct DayBrief: View {
         return parts.count == 2 ? parts[0] * 60 + parts[1] : .max
     }
 
-    /// «09:00» → «9:00».
-    private func short(_ time: String) -> String {
-        time.hasPrefix("0") ? String(time.dropFirst()) : time
-    }
+    private func short(_ time: String) -> String { ConditionsReply.Status.short(time) }
 
     private struct Tile: Identifiable {
         let title: String
@@ -160,14 +157,23 @@ struct DayBrief: View {
     private var tileItems: [Tile] {
         guard let status = conditions.status else { return [] }
         var items: [Tile] = []
-        if let closes = status.closes {
+        if status.isShut {
+            // Сегодня не катаются: не «0/41», а когда откроется.
+            items.append(Tile(title: "Лифты", symbol: "clock.fill", value: "закрыты", note: status.day == "preseason" ? "сезон не начался" : "сегодня"))
+        } else if let closes = status.closes {
             let note = [opens.map { "с \($0)" }, status.lifts.map { "\($0.open) из \($0.total)" }].compactMap { $0 }
             items.append(Tile(title: "Лифты", symbol: "clock.fill", value: "до \(short(closes))", note: note.isEmpty ? "работают" : note.joined(separator: " · ")))
         } else if let count = status.lifts, count.total > 0 {
             items.append(Tile(title: "Лифты", symbol: "clock.fill", value: "\(count.open)/\(count.total)", note: "открыто"))
+        } else {
+            items.append(Tile(title: "Лифты", symbol: "clock.fill", value: "—", note: "нет данных"))
         }
-        if let count = status.pistes, count.total > 0 {
-            items.append(Tile(title: "Трассы", symbol: "figure.skiing.downhill", value: "\(count.open)/\(count.total)", note: count.open == 0 ? "ещё закрыты" : "открыто"))
+        if status.isShut {
+            items.append(Tile(title: "Откроется", symbol: "calendar", value: status.opens ?? "—", note: status.opens == nil ? "дата неизвестна" : "по расписанию"))
+        } else if let count = status.pistes, count.total > 0 {
+            items.append(Tile(title: "Трассы", symbol: "figure.skiing.downhill", value: "\(count.open)/\(count.total)", note: "открыто"))
+        } else {
+            items.append(Tile(title: "Трассы", symbol: "figure.skiing.downhill", value: "—", note: "нет данных"))
         }
         // Толщина снега: в трассе, иначе вне трасс; свежий за сутки — подписью.
         let snow = status.snow

@@ -30,6 +30,20 @@ struct ConditionsReply: Decodable {
         var isClosed: Bool { status == "closed" }
     }
 
+    /// Трасса из списка курорта. ref — номер, у горок Стокгольма его нет.
+    struct PisteItem: Decodable {
+        let ref: String?
+        let name: String?
+        let status: String?
+        let comment: String?
+    }
+
+    /// Когда курорт откроется: день «2026-12-18» и время «09:00», если оно известно.
+    struct Opening: Decodable {
+        let date: String
+        let time: String?
+    }
+
     struct Place: Decodable {
         let temp: Double?
         let wind: Double?
@@ -49,9 +63,14 @@ struct ConditionsReply: Decodable {
     }
 
     struct Status: Decodable {
+        /// Сколько работает сегодня. nil — курорт этого не пишет: это «нет данных», а не ноль.
         let lifts: Count?
         let pistes: Count?
         let liftList: [Lift]?
+        let pisteList: [PisteItem]?
+        /// open, closed (сегодня выходной), preseason (сезон не начался) или nil.
+        let day: String?
+        let opensNext: Opening?
         let weather: Weather?
         let snow: Snow?
         let closes: String?
@@ -90,11 +109,6 @@ struct ConditionsReply: Decodable {
     let matched: String?
     let status: Status?
     let forecast: Forecast?
-
-    /// Лифт по коду с карты Idre Fjäll («A», «L»…).
-    func lift(code: String) -> Lift? {
-        status?.liftList?.first { $0.code == code }
-    }
 }
 
 extension ConditionsReply.Day {
@@ -133,12 +147,19 @@ struct ConditionsStrip: View {
                     if let valley = conditions.status?.weather?.valley?.temp {
                         value("\(Format.degrees(valley))°", "внизу")
                     }
-                    if let closes = conditions.status?.closes {
-                        value(closes, "лифты до")
+                    if let status = conditions.status, !status.isShut {
+                        if let closes = status.closes {
+                            value(ConditionsReply.Status.short(closes), "лифты до")
+                        }
+                        if let pistes = status.pistes, pistes.total > 0 {
+                            value("\(pistes.open)/\(pistes.total)", "трасс")
+                        }
                     }
-                    if let pistes = conditions.status?.pistes, pistes.total > 0 {
-                        value("\(pistes.open)/\(pistes.total)", "трасс")
-                    }
+                }
+                if let status = conditions.status, status.isShut, let note = status.dayNote {
+                    Text(note.prefix(1).uppercased() + note.dropFirst())
+                        .font(Typo.subheadline)
+                        .foregroundStyle(Palette.textPrimary)
                 }
                 if let day = conditions.forecast?.day {
                     Text("Днём: \(day.summary)")
@@ -182,6 +203,11 @@ struct ConditionsDetails: View {
                     .font(Typo.title1)
                     .foregroundStyle(Palette.textPrimary)
                 if let status = conditions.status {
+                    if status.isShut, let note = status.dayNote {
+                        Text(note.prefix(1).uppercased() + note.dropFirst())
+                            .font(Typo.headline)
+                            .foregroundStyle(Palette.textPrimary)
+                    }
                     if let top = status.weather?.top {
                         line("Вершина", [top.temp.map { "\(Format.degrees($0))°" }, top.wind.map { "ветер \(Int($0)) м/с" }, top.gust.map { "порывы \(Int($0))" }])
                     }
@@ -191,9 +217,10 @@ struct ConditionsDetails: View {
                     if let snow = status.snow {
                         line("Снег", [snow.piste.map { "в трассе \(Int($0)) см" }, snow.terrain.map { "вне трасс \(Int($0)) см" }, (snow.fresh ?? snow.last24h).map { "свежий \(Int($0)) см" }])
                     }
-                    if let lifts = status.lifts {
-                        line("Открыто", ["лифтов \(lifts.open) из \(lifts.total)", status.pistes.map { "трасс \($0.open) из \($0.total)" }])
-                    }
+                    line("Открыто", [
+                        status.lifts.map { "лифтов \($0.open) из \($0.total)" } ?? "лифты: нет данных",
+                        status.pistes.map { "трасс \($0.open) из \($0.total)" } ?? "трассы: нет данных",
+                    ])
                     if let list = status.liftList, !list.isEmpty {
                         Text("ЛИФТЫ")
                             .font(Typo.overline)
@@ -218,6 +245,27 @@ struct ConditionsDetails: View {
                                     .font(Typo.caption2)
                                     .foregroundStyle(Palette.textSecondary)
                                     .padding(.leading, 16)
+                            }
+                        }
+                    }
+                    if let list = status.pisteList, !list.isEmpty {
+                        Text("ТРАССЫ")
+                            .font(Typo.overline)
+                            .foregroundStyle(Palette.textSecondary)
+                            .padding(.top, 4)
+                        ForEach(Array(list.enumerated()), id: \.offset) { _, piste in
+                            HStack(alignment: .firstTextBaseline) {
+                                Text([piste.ref, piste.name].compactMap { $0 }.joined(separator: " · "))
+                                    .font(Typo.subheadline)
+                                    .foregroundStyle(Palette.textPrimary)
+                                    .lineLimit(1)
+                                Spacer()
+                                OpenStatusLabel(state: OpenState(piste.status))
+                            }
+                            if let comment = piste.comment {
+                                Text(comment)
+                                    .font(Typo.caption2)
+                                    .foregroundStyle(Palette.textSecondary)
                             }
                         }
                     }
