@@ -85,7 +85,7 @@ struct MapScreen: View {
         } else {
             _activePreset = State(initialValue: MapScreen.overviewName)
             _modelCamera = State(initialValue: start.overview)
-            _position = State(initialValue: .camera(MapScreen.overviewCamera(for: loaded)))
+            _position = State(initialValue: .camera(start.overviewMapCamera))
         }
     }
 
@@ -97,10 +97,6 @@ struct MapScreen: View {
     private static func modelCamera(for zone: Zone, in data: PisteData) -> ModelCamera {
         let place = LocalFrame(origin: data.summitCoordinate).local(zone.center)
         return ModelCamera(id: 0, east: place.east, north: place.north, distance: 3_600, heading: zone.heading, pitch: 60)
-    }
-
-    private static func overviewCamera(for data: PisteData) -> MapCamera {
-        MapCamera(centerCoordinate: data.summitCoordinate, distance: overviewDistance, heading: 0, pitch: 45)
     }
 
     /// «Весь район»: у Idre оба курорта и Städjan, у Åre — Åre by и Björnen. Камеры — в ResortModel.
@@ -512,7 +508,7 @@ struct MapScreen: View {
                     HStack(spacing: 8) {
                         if model.isIdre { homeChip }
                         presetChip(MapScreen.overviewName, model: model.overview) {
-                            MapScreen.overviewCamera(for: data)
+                            model.overviewMapCamera
                         }
                         ForEach(data.zones) { zone in
                             presetChip(zone.name, model: MapScreen.modelCamera(for: zone, in: data)) {
@@ -723,10 +719,11 @@ struct MapScreen: View {
         if let zone = piste.zone { parts.append(zone) }
         parts.append(piste.difficultyName)
         let total = selectedSegments.filter { !$0.isAlternative }.reduce(0) { $0 + $1.length }
-        if total > 0 { parts.append(piste.isApproximate ? "около \(total) м" : "\(total) м") }
+        if total > 0 { parts.append(piste.isApproximate ? "около \(total)\u{00A0}м" : "\(total)\u{00A0}м") }
         if piste.lit { parts.append("освещена") }
         if piste.isApproximate { parts.append("линия примерная") }
-        return parts.joined(separator: " · ")
+        // Точка не отрывается от слова перед ней: перенос строки — только после неё.
+        return parts.joined(separator: "\u{00A0}· ")
     }
 
     /// Открытый лифт белый, закрытый едва виден, без данных как раньше.
@@ -818,7 +815,7 @@ struct MapScreen: View {
             selectedPlace = nil
             model = next
             guard isOnModel(here) else {
-                apply(preset: MapScreen.overviewName, model: next.overview, camera: MapScreen.overviewCamera(for: next.data))
+                apply(preset: MapScreen.overviewName, model: next.overview, camera: next.overviewMapCamera)
                 return
             }
         }
@@ -854,7 +851,7 @@ struct MapScreen: View {
             if let zone, let found = data.zones.first(where: { $0.name == zone }) {
                 apply(preset: found.name, model: MapScreen.modelCamera(for: found, in: data), camera: MapScreen.mapCamera(for: found))
             } else {
-                apply(preset: MapScreen.overviewName, model: model.overview, camera: MapScreen.overviewCamera(for: data))
+                apply(preset: MapScreen.overviewName, model: model.overview, camera: model.overviewMapCamera)
             }
         case .other(let summary):
             if let own = ResortModel.load(summary.id) {
@@ -864,7 +861,7 @@ struct MapScreen: View {
                 selectedPlace = nil
                 model = own
                 look = .model
-                apply(preset: MapScreen.overviewName, model: own.overview, camera: MapScreen.overviewCamera(for: own.data))
+                apply(preset: MapScreen.overviewName, model: own.overview, camera: own.overviewMapCamera)
             } else {
                 model = idreModel
                 await openResort(summary)
