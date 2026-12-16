@@ -1,0 +1,253 @@
+Gå direkt till
+Driftrapport
+Temperatur & vind
+Längdspår
+Liftar
+Pister
+Webbkameror
+Driftrapport
+Öppna pister
+11
+/41
+Öppna liftar
+7
+/24
+Öppna skidspår
+5,5
+km
+Belysta skidspår
+5,5
+km
+Snödjup (pist)
+70
+cm
+Snödjup (terräng)
+8
+cm
+Snödjup (nysnö)
+5
+cm
+Skidföre
+Hårt
+Temperatur & vind
+Topp
+Temperatur
+-3
+°C
+Väder
+Vindstyrka & riktning
+1
+(3)
+m/s
+VSV
+Dal
+Temperatur
+-3
+°C
+Väder
+Karta över träning & tävlingsspåret
+Från 23 oktober erbjuder vi upp till 5 km välpreparerade spår för en tidig säsongsstart.
+Karta över träning & tävlingsspåret
+Längdspår
+Visa spårkarta (öppnas i nytt fönster)
+=
+Belyst skidspår
+06.00-22.00
+Namn
+Status
+Kommentar
+Belyst
+Träning & tävlingsspåret
+Öppen
+"röd slinga" reserverad för träningsgrupper o8.00 - 10.30. Intern tävling lördag 12/12 kl. 11-13, inget avstängt.
+Motionärer hänvisas till "blå slinga" den tiden. 11-13/12 erbjuds 1km längdspår och värmestuga vid sydgondolens dalstation.
+Liftar
+Visa liftkarta (öppnas i nytt fönster)
+Namn
+Status
+Kommentar
+A - Nord 6:an
+🕘 09.00-17.00
+Öppen
+Endast öppen till mellanstation
+L - Talliften
+🕘 Mån–tors 09.00-17.00
+Fre–sön 07.00–19.00
+Öppen
+öppen för allmänheten kl.9.00 - 17.00
+B - Nordknappen
+🕘 09.00-16.30
+Stängd
+C - Askeliften
+🕘 09.00-17.00
+Öppen
+D - Ugglans rullband
+🕘 09.00-17.00
+Öppen
+E - Björnens rullband
+🕘 09.00-17.00
+Öppen
+F - Parkliften 1
+🕘 09.00-16.30
+Stängd
+G - Parkliften 2
+🕘 09.00-16.30
+Stängd
+H - Väst 6:an
+🕘 09.00-17.00
+Öppen
+I - Tunnelliften
+🕘 08.45-16.30
+Stängd
+J - Västtransporten
+🕘 09.00-16.30
+Stängd
+K - Familjeliften
+🕘 09.00-16.30
+Öppen
+öppen för allmänheten kl.9.00 - 17.00
+M - Sydgondolen
+🕘 09.00-18.00
+Stängd
+N - Rävens rullband
+🕘 09.00-16.30
+Stängd
+O - Knatteknappen
+🕘 09.00-16.30
+Stängd
+P - Sydknappen
+🕘 09.00-16.30
+Stängd
+Q - Biejjeliften
+🕘 09.00-16.30
+Stängd
+R - Dalsliften
+🕘 09.00-16.30
+Stängd
+S - Ostknappen
+🕘 09.00-16.30
+Stängd
+T - Ost 6:an
+🕘 09.00-16.30
+Stängd
+U - Ost 4:an
+🕘 09.00-16.30
+Stängd
+V - Chockentransporten
+Stängd
+X - Toppliften
+🕘 09.00-18.00
+Stängd
+Nordtransporten
+🕘 09:00-18:00
+Stängd
+Öppnar 19 december
+Pister
+Visa pistkarta (öppnas i nytt fönster)
+=
+mycket lätt
+=
+lätt
+=
+medelsvår
+=
+svår
+Namn
+Status
+Kommentar
+1 - Västbacken
+Öppen
+2 - Familjeparken
+Öppen
+3 - Askes skidområde
+Öppen
+4 - Ostpassagen (natursnöbacke)
+Stängd
+5 - Toppbacken
+Stängd
+6 - Tunnelbacken
+Stängd
+7 - Snowpark röd
+Stängd
+8 - Snowpark grön/blå
+Stängd
+9 - Askestigen
+Öppen
+10 - Stugbybacken
+Öppen
+11 - Dalsbranten
+Stängd
+12 - Skicenter Syd
+Stängd
+13 - Dalarnas längsta
+Öppen
+Nedre delen öppen
+14 - Dalen 1 (natursnöbacke)
+Stängd
+15 - Dalen 2 (natursnöbacke)
+Stängd
+16 - Ostbacken
+Stängd
+17 - Ostkroken
+Stängd
+18 - Lämmeln (natursnöbacke)
+Stängd
+19 - Solbacken
+Stängd
+20 - Rödingen
+Stängd
+21 - Snobbrännan
+Stängd
+22 - Djärven
+Stängd
+23 - Tävlingsbacken
+Stängd
+24 - Chocken (extrem nedfart)
+Stängd
+25 - Svarten 1
+Stängd
+26 - Svarten 2
+Öppen
+27 - Specialen
+Öppen
+28 - Carvingsvängen
+Stängd
+29 - Mellanbacken
+Stängd
+Endast för träning- & tävlingsgrupper
+30 - Palmbacken
+Stängd
+31 - Turisten 1
+Öppen
+32 - Turisten 2
+Stängd
+33 - Gröngölingen 1 (natursnöbacke)
+Stängd
+34 - Gröngölingen 2 (natursnöbacke)
+Stängd
+35 - Blåbärsslingan
+Öppen
+36 - Fäbodsvängen
+Stängd
+37 - Ravinen (skicross)
+Stängd
+38 - Tallbacken
+Stängd
+Endast för träning- & tävlingsgrupper
+39 - Glidaren (natursnöbacke)
+Stängd
+40 - Gondolsvängen
+Stängd
+41 - Pernillabacken
+Öppen
+5 % på Skipass när du köper eller laddar online
+10 % på Skipass när du köper mer än 40 dagar före ankomst.
+Webbkameror
+Här kan du se backarna, liftarna och Skidstadion på Idre Fjäll i realtid.
+Dalstation Väst 6:an
+Västbacken
+Dalstation Sydgondolen
+Dalstation Ost 6:an
+Toppstation Ost 6:an
+Dalstation Nord 6:an
+Skidstadion

@@ -1,5 +1,5 @@
 {
-  "_": "Откуда сервер берёт состояние курортов (лифты, трассы, часы, погода, снег). kind: idre — страница Idre Fjäll, skistar — зоны SkiStar (SimpleView), skistockholm — горки Ski Stockholm (счётчики и часы по дням). Прогноз погоды для всех курортов из каталога берётся у MET Norway по координатам.",
+  "_": "Откуда сервер берёт состояние курортов (лифты, трассы, часы, погода, снег). kind: idre — страница Idre Fjäll, skistar — зоны SkiStar (SimpleView), skistockholm — горки Ski Stockholm (счётчики и часы по дням), edsasdalen — таблицы лифтов и трасс Edsåsdalen, flottsbro — только «сезон ещё не начался» (что открыто, сайт не пишет). Прогноз погоды для всех курортов из каталога берётся у MET Norway по координатам.",
   "refreshMinutes": 10,
   "forecastMinutes": 30,
   "sources": [
@@ -54,6 +54,23 @@
       "resort": "ekebyhovsbacken",
       "kind": "skistockholm",
       "url": "https://www.skistockholm.se/ekebyhovsbacken"
+    },
+    {
+      "resort": "hammarbybacken",
+      "kind": "skistar",
+      "urls": [
+        "https://www.skistar.com/sv/hammarbybacken/vinter-i-hammarbybacken/liftar-pister/"
+      ]
+    },
+    {
+      "resort": "edsasdalen",
+      "kind": "edsasdalen",
+      "url": "https://edsasdalen.se/aktiviteter/oppna-backar-och-spar/"
+    },
+    {
+      "resort": "flottsbro",
+      "kind": "flottsbro",
+      "url": "https://www.flottsbro.se/om-oss/oppettider/"
     }
   ]
 }

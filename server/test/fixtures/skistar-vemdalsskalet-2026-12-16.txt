@@ -1,0 +1,231 @@
+Visa hela bilden
+5 av 13 liftar öppna för säsongen
+Stolliftar
+(0/4)
+Skalet Express, D
+D
+Skalet Express
+Stängd
+Hovde Express, G
+G
+Hovde Express
+Stängd
+Väst Express, H
+H
+Väst Express
+Stängd
+Pass Express, J
+J
+Pass Express
+Stängd
+Bygelliftar
+(0/4)
+Mellanliften, F
+F
+Mellanliften
+Stängd
+Västliften, I
+I
+Västliften
+Stängd
+Granliften, K
+K
+Granliften
+Stängd
+Sydliften, M
+M
+Sydliften
+Stängd
+Knappliftar
+(0/3)
+Mini, B
+B
+Mini
+Stängd
+Barnliften, C
+C
+Barnliften
+Stängd
+Toppliften, E
+E
+Toppliften
+Stängd
+Rullband
+(0/2)
+Rullband Barnområdet 1, A
+A
+Rullband Barnområdet 1
+Stängd
+Rullband Barnområdet 2, L
+L
+Rullband Barnområdet 2
+Stängd
+Interaktiv pistkarta Vemdalsskalet
+Ett fel uppstod
+Kunde inte hämta innehåll. Vänligen försök igen.
+8 av 25 pister öppna för säsongen
+Mycket lätt
+(0/4)
+Barnbackarna, 1
+1
+Barnbackarna
+Stängd
+Nedre blåbär, 2
+2
+Nedre blåbär
+Stängd
+Tunneln, 3
+3
+Tunneln
+Stängd
+Lätta Blåbär, 4
+4
+Lätta Blåbär
+Stängd
+Lätt
+(0/7)
+Övre Blåbär, 5
+5
+Övre Blåbär
+Stängd
+Slingan, 15
+15
+Slingan
+Stängd
+Pers, 17
+17
+Pers
+Stängd
+Smygaren, 18
+18
+Smygaren
+Stängd
+Hildings, 21
+21
+Hildings
+Stängd
+Ingen skidväg tillbaka till Skalspasset
+Solgläntan, 23
+23
+Solgläntan
+Stängd
+Klockars, 25
+25
+Klockars
+Stängd
+Medelsvår
+(0/7)
+Sörbacken, 6
+6
+Sörbacken
+Stängd
+Turisten, 8
+8
+Turisten
+Stängd
+Svåra Turisten, 9
+9
+Svåra Turisten
+Stängd
+Väst, 12
+12
+Väst
+Stängd
+Nääs, 14
+14
+Nääs
+Stängd
+Passet, 19
+19
+Passet
+Stängd
+Träningsbacken, 22
+22
+Träningsbacken
+Stängd
+Svår
+(0/6)
+Toppbranten, 7
+7
+Toppbranten
+Stängd
+Hovde, 10
+10
+Hovde
+Stängd
+Stugbranten, 11
+11
+Stugbranten
+Stängd
+Nääsbranten, 13
+13
+Nääsbranten
+Stängd
+Gamla Puckeln, 16
+16
+Gamla Puckeln
+Stängd
+Skals, 20
+20
+Skals
+Stängd
+Övriga
+Minipark Tunneln, 3
+3
+Minipark Tunneln
+Stängd
+Familjeparken, 24
+24
+Familjeparken
+Stängd
+Interaktiv pistkarta Vemdalsskalet
+Ett fel uppstod
+Kunde inte hämta innehåll. Vänligen försök igen.
+Öppettider Vemdalsskalet
+27 november-17 december
+Tor-sön
+09:00-15:00
+Mån-ons
+Stängt
+Med reservation för ändringar och skrivfel.
+Hela säsongens öppettider
+Ett fel uppstod
+Kunde inte hämta innehåll. Vänligen försök igen.
+Snö
+Topp
+1 °C
+5
+m/s
+Vindbyar 10
+m/s
+Dal
+-3 °C
+1
+m/s
+Vindbyar 9
+m/s
+Väderinformation
+Ett fel uppstod
+Kunde inte hämta innehåll. Vänligen försök igen.
+Visa detaljer
+, Väderinformation
+Aktuellt snödjup
+Terräng
+9
+cm
+Mäts digitalt vid platån mellan Turisten och Sörbacken
+Pist
+80
+cm
+Genomsnittligt snödjup i pist med snökanoner (Turisten)
+Snö senaste 24h
+0
+cm
+Snö senaste 72h
+2
+cm
+Aktuellt snödjup
+Ett fel uppstod
+Kunde inte hämta innehåll. Vänligen försök igen.
+Visa detaljer
+, Aktuellt snödjup
