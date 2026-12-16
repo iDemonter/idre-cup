@@ -202,5 +202,7 @@
 | RideCard | Сейчас: Подъём / Спуск | `app/IdreCup/RideCard.swift` | есть | [97:595](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-595) |
 | DayFacts | — | `app/IdreCup/RideCard.swift` · `DayFacts` (вместо RecordingCard) | есть | [97:596](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-596) |
 | PisteStatus | Статус: Открыта / Закрыта / Нет данных | `app/IdreCup/SlopeStatus.swift` · `OpenStatusLabel` | есть | [97:618](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-618) |
-| MapLegendSheet | — | `app/IdreCup/MapLegendSheet.swift`; перечёркнутый значок — `ClosedMark` (вместо MapLegend внизу карты) | есть | [97:619](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-619) |
+| MapLegendSheet | — | `app/IdreCup/MapLegendSheet.swift`; перечёркнутый лифт — `ClosedMark` (вместо MapLegend внизу карты) | есть | [97:619](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-619) |
 | MapControlButton | «Где я» 56 pt, «Вид» 48 pt, стекло | `MapScreen.swift` · `meButton`, `lookMenu` | есть (функции) | [31:296](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-296) |
+| PisteBadge (закрыта) | Сложность: Зелёная / Синяя / Красная / Чёрная | `app/IdreCup/PisteShape.swift` · `ShapedPisteBadge(isClosed:)`; на 3D-модели — `TerrainView.swift` · `badgeImage` | есть | [101:553](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=101-553) |
+| DayHero, «Запись» | одна строка: максимум, перепад, спуски, километры | `app/IdreCup/DayHero.swift` · `compact` | есть | [42:415](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=42-415) |
