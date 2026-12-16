@@ -18,28 +18,34 @@ struct MyDayScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
+                if tracker.isDenied {
+                    // Без геопозиции записи не будет: об этом первым делом.
+                    deniedNote
+                }
                 if tracker.isDemo {
                     demoBanner
                 }
                 if isActive {
-                    // Запись или пауза: наверху скорость и объём (предложение 3), сводка свёрнута в полосу.
-                    DayHero(state: tracker.isRecording ? .recording : .paused, stats: tracker.stats)
-                    recordButton
+                    // На склоне: запись, что сейчас и последний спуск, потом итоги. Погода — полосой ниже.
+                    RecordBar(tracker: tracker)
+                    alwaysNote
+                    RideCard(tracker: tracker)
+                    if hasDay {
+                        DayHero(state: tracker.isRecording ? .recording : .paused, stats: tracker.stats)
+                    }
                     if let conditions {
                         ConditionsStrip(conditions: conditions)
                     }
                 } else {
-                    // До записи: сводка дня — погода, лифты, трассы, снег, прогноз (решено 17.11.2026).
-                    if let conditions {
+                    // Кнопка записи всегда первая: утром её не надо искать под погодой.
+                    recordButton
+                    alwaysNote
+                    if hasDay || tracker.isDemo {
+                        // День накатан: весь итог на одном экране.
+                        DayHero(state: .off, stats: tracker.stats)
+                    } else if let conditions {
                         DayBrief(conditions: conditions)
                     }
-                    recordButton
-                    if tracker.stats.pointCount > 0 || tracker.isDemo {
-                        DayHero(state: .off, stats: tracker.stats)
-                    }
-                }
-                if tracker.isDenied {
-                    deniedNote
                 }
                 if let note = tracker.autoStopNote, !tracker.isRecording {
                     Text(note)
@@ -49,8 +55,13 @@ struct MyDayScreen: View {
                         .padding(12)
                         .background(Palette.accentSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                 }
-                recordingCard
+                if tracker.stats.pointCount > 0 {
+                    DayFacts(tracker: tracker)
+                }
                 segmentList
+                if hasDay, !isActive, !tracker.isDemo, let conditions {
+                    ConditionsStrip(conditions: conditions)
+                }
                 if !tracker.isDemo {
                     demoButton
                 }
@@ -99,8 +110,8 @@ struct MyDayScreen: View {
         reply.matched == nil || reply.matched == "near"
     }
 
-    /// Идёт запись или пауза: тогда наверху DayHero, а не сводка дня.
-    private var isActive: Bool { tracker.isRecording || tracker.isPaused }
+    /// Идёт запись или пауза: тогда наверху запись и последний спуск, а не сводка дня.
+    private var isActive: Bool { tracker.isRecording || (tracker.isPaused && !tracker.isDemo) }
 
     /// Трасса, пройденная на этом спуске: её отрезок лежит внутри спуска (с запасом на сглаживание).
     private func trail(for segment: TrackSegment) -> MyTrail? {
@@ -141,23 +152,20 @@ struct MyDayScreen: View {
 
     // MARK: - Запись
 
+    /// Сегодня уже катались: есть хоть один спуск или подъём.
+    private var hasDay: Bool { !tracker.stats.segments.isEmpty }
+
     @ViewBuilder
     private var recordButton: some View {
         if tracker.isDemo {
             bigButton("Вернуться к своему дню", symbol: "arrow.uturn.backward", filled: false) { tracker.leaveDemo() }
-        } else if tracker.isRecording {
-            HStack(spacing: 10) {
-                bigButton("Пауза", symbol: "pause.fill", filled: false) { tracker.pause() }
-                bigButton("Стоп", symbol: "stop.fill", filled: false) { tracker.stop() }
-            }
-        } else if tracker.isPaused {
-            HStack(spacing: 10) {
-                bigButton("Продолжить", symbol: "play.fill", filled: true) { tracker.start() }
-                bigButton("Стоп", symbol: "stop.fill", filled: false) { tracker.stop() }
-            }
         } else {
-            bigButton("Начать запись", symbol: "record.circle", filled: true) { tracker.start() }
+            bigButton(hasDay ? "Продолжить запись" : "Начать запись", symbol: "record.circle", filled: true) { tracker.start() }
         }
+    }
+
+    @ViewBuilder
+    private var alwaysNote: some View {
         if link.hasWatchApp && !tracker.isAlways && !tracker.isDemo {
             Button {
                 tracker.requestAlways()
@@ -167,7 +175,7 @@ struct MyDayScreen: View {
                     Text("Чтобы включать запись с часов, когда телефон в кармане, разреши геопозицию «Всегда». Нажми здесь.")
                         .multilineTextAlignment(.leading)
                 }
-                .font(Typo.caption1)
+                .font(Typo.footnote)
                 .foregroundStyle(Palette.accentText)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
@@ -185,8 +193,7 @@ struct MyDayScreen: View {
             }
             .font(Typo.headline)
             .foregroundStyle(filled ? Palette.onAccent : Palette.textPrimary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, minHeight: 60)
             .background(filled ? Palette.accent : Palette.raised, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
@@ -205,7 +212,7 @@ struct MyDayScreen: View {
             HStack(spacing: 10) {
                 Image(systemName: "location.slash.fill")
                 Text("Нет доступа к геопозиции. Открыть настройки")
-                    .font(Typo.caption1)
+                    .font(Typo.subheadline)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
@@ -215,21 +222,6 @@ struct MyDayScreen: View {
             .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         }
         .buttonStyle(.plain)
-    }
-
-    /// Всё, что записано, включая дорогу без спусков: по этой строке видно, что запись работает.
-    private var recordingCard: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("ЗАПИСАНО ЗА ДЕНЬ")
-                .font(Typo.overline)
-                .foregroundStyle(Palette.textSecondary)
-            Text("\(Format.km(tracker.stats.totalDistance)) км · в движении \(Format.duration(tracker.stats.movingTime)) · \(Format.count(tracker.stats.pointCount)) \(Format.plural(tracker.stats.pointCount, "точка", "точки", "точек"))")
-                .font(Typo.footnote)
-                .foregroundStyle(Palette.textPrimary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
     // MARK: - Спуски и подъёмы
@@ -254,6 +246,7 @@ struct MyDayScreen: View {
 
     private func segmentRow(_ segment: TrackSegment) -> some View {
         let isRun = segment.kind == .run
+        let name = tracker.name(of: segment)?.title ?? trail(for: segment).map { "\(Format.trail($0.number)) \($0.name)" }
         return HStack(spacing: 12) {
             Image(systemName: isRun ? "arrow.down.right" : "arrow.up.right")
                 .font(.system(size: 13, weight: .heavy))
@@ -261,23 +254,24 @@ struct MyDayScreen: View {
                 .frame(width: 30, height: 30)
                 .background(isRun ? Palette.accent : Palette.raised, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(isRun ? "Спуск" : "Подъём") · \(Format.clock(segment.start))")
-                    .font(Typo.subheadline)
+                Text(name ?? (isRun ? "Спуск" : "Подъём"))
+                    .font(Typo.headline)
                     .foregroundStyle(Palette.textPrimary)
-                if let trail = trail(for: segment) {
-                    Text("\(Format.trail(trail.number)) \(trail.name) · \(Format.lap(trail.seconds))")
-                        .font(Typo.caption1)
-                        .foregroundStyle(Palette.accentText)
-                        .lineLimit(1)
-                }
+                    .lineLimit(1)
                 Text(segmentDetails(segment))
-                    .font(Typo.caption1)
+                    .font(Typo.footnote)
                     .foregroundStyle(Palette.textSecondary)
+                if let trail = trail(for: segment) {
+                    // Зачётное время по створам: его же видит рейтинг.
+                    Text("в зачёт \(Format.lap(trail.seconds))")
+                        .font(Typo.footnote)
+                        .foregroundStyle(Palette.accentText)
+                }
             }
             Spacer(minLength: 0)
             if isRun {
                 Text(Format.kmh(segment.topSpeed))
-                    .font(Typo.headline)
+                    .font(Typo.numberM)
                     .foregroundStyle(Palette.accentText)
             }
         }
@@ -286,7 +280,7 @@ struct MyDayScreen: View {
 
     private func segmentDetails(_ segment: TrackSegment) -> String {
         let sign = segment.kind == .run ? "−" : "+"
-        return "\(sign)\(Format.meters(segment.vertical)) м · \(Format.km(segment.distance)) км · \(Format.duration(segment.duration))"
+        return "\(Format.clock(segment.start)) · \(sign)\(Format.meters(segment.vertical)) м · \(Format.duration(segment.duration))"
     }
 
     // MARK: - Демо
@@ -296,10 +290,9 @@ struct MyDayScreen: View {
             startDemo()
         } label: {
             Text("Показать демо-день")
-                .font(Typo.caption1)
+                .font(Typo.subheadline)
                 .foregroundStyle(Palette.textSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .overlay(
                     RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
                         .stroke(Palette.border, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))

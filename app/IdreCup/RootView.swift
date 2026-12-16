@@ -167,6 +167,9 @@ struct RootView: View {
             if UserDefaults.standard.bool(forKey: "demo") {
                 showDemo()
             }
+            if UserDefaults.standard.bool(forKey: "demoLive"), let terrain {
+                tracker.showLiveDemo(DemoTrack.make(data: data, terrain: terrain))
+            }
         }
     }
 
@@ -226,5 +229,13 @@ struct RootView: View {
         .shadow(color: Color.black.opacity(0.25), radius: 12, y: 4)
         .padding(.horizontal, Spacing.l)
         .padding(.bottom, 4)
+        .background(alignment: .bottom) {
+            // Список уходит под панель в темноту, а не просвечивает сквозь подписи. На карте фон не нужен.
+            if section != .map {
+                LinearGradient(colors: [Palette.base.opacity(0), Palette.base], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
