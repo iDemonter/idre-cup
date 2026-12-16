@@ -722,12 +722,14 @@ test("условия: лифты, часы, погода и снег Idre Fjäll
   assert.equal(sydgondolen.status, "closed");
   assert.equal(reply.status.liftList.find((lift) => lift.code === "A").today.closes, "16:00");
   assert.ok(["16:00", "16:30"].includes(reply.status.closes), reply.status.closes);
+  assert.equal(reply.status.day, "open");
+  assert.equal(reply.status.opensNext, null);
   assert.equal(typeof reply.forecast.day.min, "number");
   assert.ok(reply.forecast.hours.length > 0);
 
   await call("GET", "/v1/conditions?resort=idre-fjall", { token: me.token });
   assert.equal(fetched.filter((url) => url.includes("idrefjall.se")).length, 1, "второй раз из кеша");
-  // Где нет страницы курорта, всё равно есть прогноз.
+  // Сайт курорта не ответил: status = null, прогноз всё равно есть.
   const hill = (await call("GET", "/v1/conditions?resort=hammarbybacken", { token: me.token })).body;
   assert.equal(hill.resort.name, "Hammarbybacken");
   assert.equal(hill.matched, "asked");

@@ -11,7 +11,7 @@ import { antiprizes, betScores, findTrains, trainScores } from "./social.js";
 import { loadTrails, matchRun, toMeters, trailLabel } from "./trails.js";
 import { TV_PAGE } from "./tv.js";
 import { loadResorts, resortOf, seasonDay, seasonTable } from "./season.js";
-import { closingTime, htmlLines, mergeSkistar, parseIdre, parseSkiStockholm, parseSkistar, summarizeForecast } from "./conditions.js";
+import { closingTime, dayState, htmlLines, mergeSkistar, parseEdsasdalen, parseFlottsbro, parseIdre, parseSkiStockholm, parseSkistar, summarizeForecast } from "./conditions.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // без похожих O/0 и I/1
 const MAX_BATCH = 5000;
@@ -1959,8 +1959,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const source = conditionsConfig.sources.find((item) => item.resort === resortId);
     if (!source) return null;
     return cached(`status|${resortId}`, conditionsConfig.refreshMinutes, async () => {
-      if (source.kind === "idre") return { ...parseIdre(htmlLines(await getText(source.url))), source: source.url, fetchedAt: new Date().toISOString() };
-      if (source.kind === "skistockholm") return { ...parseSkiStockholm(htmlLines(await getText(source.url))), source: source.url, fetchedAt: new Date().toISOString() };
+      const parse = { idre: parseIdre, skistockholm: parseSkiStockholm, edsasdalen: parseEdsasdalen, flottsbro: parseFlottsbro }[source.kind];
+      if (parse) return { ...parse(htmlLines(await getText(source.url))), source: source.url, fetchedAt: new Date().toISOString() };
       const parts = [];
       for (const url of source.urls) parts.push(parseSkistar(htmlLines(await getText(url))));
       return { ...mergeSkistar(parts), source: source.urls[0].replace(/[^/]+\/SimpleView\/$/, ""), fetchedAt: new Date().toISOString() };
@@ -1999,14 +1999,22 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       resortStatus(resort.id).catch(() => null),
       resortForecast(resort, cup.timezone).catch(() => null),
     ]);
-    const weekday = new Date(new Date().toLocaleString("en-US", { timeZone: cup.timezone })).getDay();
+    // Сегодня на курорте: день недели и дата по его часам.
+    const local = new Date(new Date().toLocaleString("en-US", { timeZone: cup.timezone }));
+    const weekday = local.getDay();
+    const date = { year: local.getFullYear(), month: local.getMonth() + 1, day: local.getDate() };
+    const state = status ? dayState(status, weekday, date) : null;
+    const two = (value) => String(value).padStart(2, "0");
     res.json({
       resort: { id: resort.id, name: resort.name, region: resort.region },
       matched,
       status: status
         ? {
             ...status,
-            closes: closingTime(status, weekday),
+            closes: closingTime(status, weekday, date),
+            // day: open — что-то работает, closed — сегодня закрыт, preseason — сезон не начался, null — сайт не говорит.
+            day: state.day,
+            opensNext: state.next ? { date: `${state.next.year}-${two(state.next.month)}-${two(state.next.day)}`, time: state.next.opens } : null,
             liftList: (status.liftList ?? []).map((lift) => ({ ...lift, today: lift.hours ? hoursToday(lift.hours, weekday) : null })),
           }
         : null,
