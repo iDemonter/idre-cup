@@ -6,6 +6,14 @@ struct RideCard: View {
     @ObservedObject var tracker: Tracker
 
     var body: some View {
+        if !tracker.stats.segments.isEmpty {
+            // Пропал GPS — новых точек нет, а «сейчас» должно погаснуть само.
+            TimelineView(.periodic(from: .now, by: 15)) { _ in card }
+        }
+    }
+
+    @ViewBuilder
+    private var card: some View {
         let segments = tracker.stats.segments
         let current = tracker.currentSegment
         let runs = segments.filter { $0.kind == .run && $0.id != current?.id }

@@ -169,7 +169,9 @@ struct DayBrief: View {
             items.append(Tile(title: "Лифты", symbol: "clock.fill", value: "—", note: "нет данных"))
         }
         if status.isShut {
-            items.append(Tile(title: "Откроется", symbol: "calendar", value: status.opens ?? "—", note: status.opens == nil ? "дата неизвестна" : "по расписанию"))
+            let next = status.opening
+            let note = [next?.weekday, next?.time.map { "в \($0)" }].compactMap { $0 }.joined(separator: " ")
+            items.append(Tile(title: "Откроется", symbol: "calendar", value: next?.day ?? "—", note: next == nil ? "дата неизвестна" : note.isEmpty ? "по расписанию" : note))
         } else if let count = status.pistes, count.total > 0 {
             items.append(Tile(title: "Трассы", symbol: "figure.skiing.downhill", value: "\(count.open)/\(count.total)", note: "открыто"))
         } else {

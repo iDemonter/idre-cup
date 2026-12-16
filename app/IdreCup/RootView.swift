@@ -143,7 +143,10 @@ struct RootView: View {
         }
         // Достали телефон после долгого обеда: запись просыпается сразу, не дожидаясь движения.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { tracker.wake() }
+            if phase == .active {
+                tracker.refreshDay()
+                tracker.wake()
+            }
         }
         // Утренние напоминания включить запись: по датам кубка.
         .onChange(of: "\(session.cup?.startsOn ?? "")|\(session.cup?.days ?? 0)") { _, _ in
