@@ -40,6 +40,19 @@ enum Format {
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 
+    /// Разница времени словами: «8 с», «1 мин 12 с».
+    static func seconds(_ value: Double) -> String {
+        let total = Int(value.rounded())
+        guard total >= 60 else { return "\(total) с" }
+        return total % 60 == 0 ? "\(total / 60) мин" : "\(total / 60) мин \(total % 60) с"
+    }
+
+    /// Длительность словами: «41 мин», «2 ч 05 мин».
+    static func span(_ seconds: TimeInterval) -> String {
+        let minutes = Int((seconds / 60).rounded())
+        return minutes >= 60 ? String(format: "%d ч %02d мин", minutes / 60, minutes % 60) : "\(minutes) мин"
+    }
+
     /// Время на трассе: «1:23,4».
     static func lap(_ seconds: Double) -> String {
         let tenths = Int((seconds * 10).rounded())

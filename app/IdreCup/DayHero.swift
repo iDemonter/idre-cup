@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Главный блок «Моего дня» (предложение 3, Figma DayHero 42:451): скорость крупно, под ней перепад, спуски и километры.
-/// Цифры меняются плавно (numericText), рамка акцентом, пока идёт запись.
+/// Цифры меняются плавно (numericText).
 struct DayHero: View {
     enum Mode {
         case recording, paused, off
@@ -13,25 +13,15 @@ struct DayHero: View {
     private var hasRuns: Bool { stats.runs > 0 }
 
     private var status: String {
-        let time = stats.movingTime > 0 ? " · \(Format.duration(stats.movingTime))" : ""
-        switch state {
-        case .recording: return "ЗАПИСЬ ИДЁТ" + time
-        case .paused: return "ПАУЗА" + time
-        case .off: return "ЗАПИСЬ ВЫКЛЮЧЕНА"
-        }
+        // Идёт ли запись, крупно пишет RecordBar: здесь только о чём цифры.
+        state == .off ? "Итог дня" : "Сегодня"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack(spacing: Spacing.s) {
-                Circle()
-                    .fill(state == .recording ? Palette.error : Palette.textSecondary)
-                    .frame(width: 8, height: 8)
-                Text(status)
-                    .font(Typo.overline)
-                    .foregroundStyle(state == .recording ? Palette.accentText : Palette.textSecondary)
-                    .contentTransition(.numericText())
-            }
+            Text(status)
+                .font(Typo.subheadline)
+                .foregroundStyle(Palette.textSecondary)
             HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                 Text(Format.kmh(hasRuns ? stats.topSpeed : 0))
                     .font(.system(size: 96, weight: Typo.weightNumber, design: Typo.design).monospacedDigit())
@@ -45,7 +35,7 @@ struct DayHero: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             Text(hasRuns ? "максимум за день, держал 3 секунды" : "скорость появится после первого спуска")
-                .font(Typo.caption1)
+                .font(Typo.footnote)
                 .foregroundStyle(Palette.textSecondary)
             HStack(alignment: .top, spacing: Spacing.xl) {
                 figure(Format.meters(stats.vertical), "м перепада", value: stats.vertical)
@@ -59,7 +49,7 @@ struct DayHero: View {
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous)
-                .stroke(state == .recording ? Palette.accent : Palette.border, lineWidth: state == .recording ? 2 : 1)
+                .stroke(Palette.border, lineWidth: 1)
         )
         .animation(.snappy, value: stats.topSpeed)
         .animation(.snappy, value: stats.vertical)
@@ -76,7 +66,7 @@ struct DayHero: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(unit)
-                .font(Typo.caption1)
+                .font(Typo.footnote)
                 .foregroundStyle(Palette.textSecondary)
         }
     }

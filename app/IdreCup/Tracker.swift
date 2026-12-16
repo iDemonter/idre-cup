@@ -37,6 +37,8 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// точки не пишутся. Сдвинулся — просыпается сама. Продремала четыре часа — день кончился, выключаем.
     private var anchor: TrackPoint?
     @Published private(set) var isDozing = false
+    /// Когда запись включили или разбудили: по нему видно, пришла ли хоть одна новая точка.
+    private(set) var recordingSince: Date?
     static let idleLimit: TimeInterval = 60 * 60
     static let dozeLimit: TimeInterval = 4 * 60 * 60
     /// Прошлые дни, которые не успели уйти на сервер: читаются с диска один раз.
@@ -145,6 +147,7 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         if isAlways {
             manager.startMonitoringSignificantLocationChanges()
         }
+        recordingSince = Date()
         isRecording = true
         notify()
     }
@@ -190,6 +193,38 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         return Array(source[first..<min(first + limit, source.count)])
     }
 
+    // MARK: - Для экрана «Мой день»
+
+    var firstPoint: Date? { points.first?.time }
+    var lastPoint: Date? { points.last?.time }
+
+    /// Спуск или подъём, который идёт прямо сейчас. Постояли минуту — участок кончился.
+    var currentSegment: TrackSegment? {
+        guard isRecording, !isDozing, let last = stats.segments.last, Date().timeIntervalSince(last.end) < 60 else { return nil }
+        return last
+    }
+
+    /// Трасса или лифт этого участка по линиям карты.
+    func name(of segment: TrackSegment) -> SlopeName? {
+        let from = index(of: segment.start)
+        let to = index(of: segment.end)
+        guard from < points.count, to >= from else { return nil }
+        // Последний участок ещё может вырасти.
+        let isFinished = segment.id != stats.segments.last?.id
+        return SlopeNames.shared.name(kind: segment.kind, points: points[from...min(to, points.count - 1)], isFinished: isFinished)
+    }
+
+    /// Первая точка не раньше этого времени: точки идут по возрастанию.
+    private func index(of time: Date) -> Int {
+        var low = 0
+        var high = points.count
+        while low < high {
+            let middle = (low + high) / 2
+            if points[middle].time < time { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+
     // MARK: - Демо-день
 
     /// Показывает готовый трек вместо настоящего. Настоящая запись при этом не теряется.
@@ -202,8 +237,28 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         rebuild()
     }
 
+    /// Для снимков экрана (-demoLive YES): тот же выдуманный день, будто запись идёт, а человек едет на подъёмнике.
+    func showLiveDemo(_ demo: [TrackPoint]) {
+        guard let lift = TrackAnalyzer.analyze(demo).segments.last(where: { $0.kind == .lift }) else { return }
+        let cut = lift.start.addingTimeInterval(190)
+        let shift = Date().timeIntervalSince(cut)
+        showDemo(demo.filter { $0.time <= cut }.map { point in
+            TrackPoint(
+                time: point.time.addingTimeInterval(shift),
+                latitude: point.latitude,
+                longitude: point.longitude,
+                altitude: point.altitude,
+                speed: point.speed,
+                accuracy: point.accuracy
+            )
+        })
+        recordingSince = points.first?.time
+        isRecording = true
+    }
+
     func leaveDemo() {
         guard isDemo else { return }
+        isRecording = false
         isDemo = false
         points = savedPoints
         savedPoints = []
