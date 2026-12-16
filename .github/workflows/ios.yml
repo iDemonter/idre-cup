@@ -160,6 +160,13 @@ jobs:
           }
           echo "::notice::Симулятор запущен, приложение установлено"
           shoot model-overview 25 -section map -look Модель
+          # Друзей сервер показывает 15 минут после последней точки: снимаем, пока демо-кубок свежий.
+          if [ -f demo.json ]; then
+            SERVER=http://127.0.0.1:8080
+            TOKEN=$(python3 -c "import json; print(json.load(open('demo.json'))['tokens']['Иван'])")
+            shoot model-friends 25 -section map -look Модель -preset Ost -serverURL $SERVER -token "$TOKEN"
+            shoot satellite-friends 30 -section map -look Спутник -preset Ost -serverURL $SERVER -token "$TOKEN"
+          fi
           shoot model-nord-demo 12 -section map -look Модель -preset Nord -demo YES
           shoot model-area 20 -section map -look Модель -preset "Весь район"
           shoot model-himmel 20 -section map -look Модель -preset Himmelfjäll
@@ -214,8 +221,6 @@ jobs:
             limit 60 xcrun simctl terminate "$DEVICE" com.apple.mobilesafari || true
             shoot duels-new 12 -section duels -newDuel YES -serverURL $SERVER -token "$TOKEN"
             shoot model-trail 25 -section map -look Модель -preset Nord -selectTrail 28 -serverURL $SERVER -token "$TOKEN"
-            shoot model-friends 25 -section map -look Модель -preset Ost -serverURL $SERVER -token "$TOKEN"
-            shoot satellite-friends 30 -section map -look Спутник -preset Ost -serverURL $SERVER -token "$TOKEN"
             shoot map-resorts 15 -section map -look Модель -resortPicker YES -serverURL $SERVER -token "$TOKEN"
           fi
 

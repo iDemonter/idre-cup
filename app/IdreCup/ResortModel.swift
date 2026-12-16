@@ -106,26 +106,15 @@ struct ResortModel {
                 areaMapDistance: 17_000
             )
         }
-        // Небольшие курорты: камера с юга на середину трасс, расстояние — по разбросу трасс.
+        // Небольшие курорты: от подножия в гору, расстояние — чтобы вошли все трассы (ResortOverview).
+        // Курорт вытянут с запада на восток, а склоны смотрят в разные стороны: смотрим вдоль, с востока.
         let frame = LocalFrame(origin: data.summitCoordinate)
         let mids = data.pistes.map { frame.local($0.mid) }
         let east = mids.map(\.east), north = mids.map(\.north)
-        let middle = (
-            east: ((east.min() ?? 0) + (east.max() ?? 0)) / 2,
-            north: ((north.min() ?? 0) + (north.max() ?? 0)) / 2
-        )
         let wide = (east.max() ?? 0) - (east.min() ?? 0)
         let tall = (north.max() ?? 0) - (north.min() ?? 0)
-        // Курорт вытянут с запада на восток (Klövsjö — Storhogna): смотрим вдоль, с востока,
-        // чтобы на высоком экране он вошёл целиком, как «Весь район» у Idre.
-        let along = wide > tall * 1.5
-        // Горка (трассы умещаются в километр): камера ближе, иначе склон в 300 м теряется на экране.
-        let span = max(wide, tall)
-        let size = span < 1_000
-            ? span * 2.2 + 600
-            // Экран высокий: чтобы широкий курорт (Duved — Tegefjäll) вошёл по ширине, камера дальше.
-            : (along ? max(wide * 1.1 + 1_500, 2_500) : max(span * 1.5 + 1_500, wide * 2.2 + 1_000, 2_500))
-        let heading: Double = along ? 270 : 0
+        let overview = ResortOverview.camera(for: data, terrain: terrain, usual: wide > tall * 1.5 ? 270 : 0)
+            ?? ModelCamera(id: 0, east: 0, north: 0, distance: 2_500, heading: 0, pitch: 50)
         return ResortModel(
             id: id,
             name: name,
@@ -133,10 +122,23 @@ struct ResortModel {
             terrain: terrain,
             scenery: scenery,
             textureName: "terrain-\(id)",
-            overview: ModelCamera(id: 0, east: middle.east, north: middle.north, distance: size, heading: heading, pitch: 52),
-            area: ModelCamera(id: 0, east: middle.east, north: middle.north, distance: size * 1.5, heading: heading + 20, pitch: 46),
-            areaMapCenter: middle,
-            areaMapDistance: size * 1.6
+            overview: overview,
+            area: ModelCamera(id: 0, east: overview.east, north: overview.north, distance: overview.distance * 1.5, heading: overview.heading + 20, pitch: 46),
+            areaMapCenter: (overview.east, overview.north),
+            areaMapDistance: overview.distance * 2
+        )
+    }
+
+    /// «Обзор» на Apple Maps: у Idre от вершины, у остальных то же место и тот же курс, что у модели.
+    var overviewMapCamera: MapCamera {
+        if isIdre {
+            return MapCamera(centerCoordinate: data.summitCoordinate, distance: 9_500, heading: 0, pitch: 45)
+        }
+        return MapCamera(
+            centerCoordinate: LocalFrame(origin: data.summitCoordinate).coordinate(east: overview.east, north: overview.north),
+            distance: overview.distance * 1.4,
+            heading: overview.heading,
+            pitch: 45
         )
     }
 
