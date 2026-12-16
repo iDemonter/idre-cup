@@ -26,7 +26,8 @@ struct TrackPoint: Equatable {
         time = location.timestamp
         latitude = location.coordinate.latitude
         longitude = location.coordinate.longitude
-        altitude = location.altitude
+        // Без высоты (в помещении, по Wi-Fi) телефон отдаёт любое число: 0 значит «неизвестна», разбор возьмёт последнюю.
+        altitude = location.verticalAccuracy > 0 ? location.altitude : 0
         speed = location.speed
         accuracy = location.horizontalAccuracy
     }
@@ -81,11 +82,24 @@ final class TrackStore {
 
     /// Имя дня по местному времени: 2027-01-03.
     static func dayName(_ date: Date) -> String {
+        formatter.string(from: date)
+    }
+
+    /// Один на всех: имя дня спрашивают у каждой точки, дважды в секунду.
+    private static let formatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .autoupdatingCurrent
         formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    /// Точки нескольких дней перед указанным, по возрастанию времени.
+    func loadRecent(before date: Date, days: Int) -> [TrackPoint] {
+        (1...days).reversed().flatMap { back in
+            Calendar.current.date(byAdding: .day, value: -back, to: date).map { load(day: $0) } ?? []
+        }
     }
 
     func load(day: Date) -> [TrackPoint] {

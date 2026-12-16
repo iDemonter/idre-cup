@@ -12,10 +12,14 @@ on:
     branches: [main, "dev/**"]
     paths:
       - "app/**"
+      - "server/src/analyzer.js"
+      - "tools/check-analyzer/**"
       - ".github/workflows/ios.yml"
   pull_request:
     paths:
       - "app/**"
+      - "server/src/analyzer.js"
+      - "tools/check-analyzer/**"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
   # Workflow «3D-модель курорта» коммитит данные моделей от имени github-actions, а такой коммит
@@ -65,6 +69,12 @@ jobs:
                 | sed -E -e "s#^$PWD/##" -e "s#^([^:]+):([0-9]+):([0-9]+): error: (.*)\$#::error file=\1,line=\2::\4#" -e t -e "s#^#::error::#"
               exit 1
             }
+
+      # Телефон показывает спуски сам, очки считает сервер: разбор трека обязан совпадать.
+      - name: Разбор трека одинаков на телефоне и на сервере
+        run: |
+          swiftc -O app/IdreCup/TrackAnalyzer.swift app/IdreCup/TrackPoint.swift tools/check-analyzer/main.swift -o "$RUNNER_TEMP/analyzer"
+          node tools/check-analyzer/compare.mjs "$RUNNER_TEMP/analyzer"
 
   screenshots:
     name: Снимки экрана
