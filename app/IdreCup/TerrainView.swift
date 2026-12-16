@@ -240,7 +240,8 @@ struct TerrainView: UIViewRepresentable {
             }
 
             for piste in data.labelled {
-                let node = addBadge(image: Self.badgeImage(for: piste), at: frame.local(piste.mid), above: 10, name: "piste-\(piste.id)", size: 26, rank: 100_000 + (piste.show ?? 0), number: piste.number)
+                let badge = Self.badgeImage(for: piste)
+                let node = addBadge(image: badge, at: frame.local(piste.mid), above: 10, name: "piste-\(piste.id)", size: 26, rank: 100_000 + (piste.show ?? 0), number: piste.number, aspect: Double(badge.size.width / badge.size.height))
                 pisteBadges.append((piste, node))
             }
 
@@ -802,6 +803,9 @@ struct TerrainView: UIViewRepresentable {
 
         private static func badgeImage(for piste: Piste, isClosed: Bool = false) -> UIImage {
             let outline = piste.difficulty == "black" ? UIColor.white : UIColor.white.withAlphaComponent(0.75)
+            if let name = piste.nameOnly {
+                return plateImage(text: name, fill: UIColor.token(piste.difficulty == "unknown" ? Palette.raised : piste.color), outline: outline, isClosed: isClosed)
+            }
             return badgeImage(text: piste.badgeText, fill: UIColor.token(piste.color), outline: outline, form: PisteForm(difficulty: piste.difficulty), isClosed: isClosed)
         }
 
@@ -832,6 +836,27 @@ struct TerrainView: UIViewRepresentable {
                     strike.lineCapStyle = .round
                     UIColor.white.setStroke()
                     strike.stroke()
+                }
+            }
+        }
+
+        /// Трасса без номера: имя на плашке цвета сложности. Ширина — по тексту.
+        private static func plateImage(text: String, fill: UIColor, outline: UIColor, isClosed: Bool) -> UIImage {
+            let height: CGFloat = 64
+            let label = NSAttributedString(string: text, attributes: [.font: roundedFont(size: 30), .foregroundColor: UIColor.white])
+            let textSize = label.size()
+            let size = CGSize(width: ceil(textSize.width) + 44, height: height)
+            return UIGraphicsImageRenderer(size: size).image { _ in
+                let plate = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3), cornerRadius: height / 2 - 3)
+                fill.setFill()
+                plate.fill()
+                outline.setStroke()
+                plate.lineWidth = 4
+                plate.stroke()
+                label.draw(at: CGPoint(x: (size.width - textSize.width) / 2, y: (height - textSize.height) / 2))
+                if isClosed {
+                    UIColor.white.setFill()
+                    UIRectFill(CGRect(x: 18, y: height / 2 - 2, width: size.width - 36, height: 4))
                 }
             }
         }

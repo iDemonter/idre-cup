@@ -96,6 +96,8 @@ struct Piste: Decodable, Identifiable {
     var midCoordinate: CLLocationCoordinate2D { PisteData.coordinate(mid) }
     var isAlternative: Bool { alt ?? false }
     var badgeText: String { display ?? number.map { String($0) } ?? "•" }
+    /// На горках трассы без номеров: на карте пишем имя, а не «•».
+    var nameOnly: String? { display == nil && number == nil ? name : nil }
     var isApproximate: Bool { approx ?? false }
 
     /// Нарисованные от руки трассы показываем пунктиром.

@@ -844,64 +844,74 @@
    ]
   },
   "vasjobacken": {
-   "source": "https://www.skistockholm.se/vasjobacken (цветов на сайте нет)",
-   "checked": "2026-11-16",
+   "source": "https://www.skistockholm.se/vasjobacken",
+   "checked": "2026-12-16",
    "trails": [
     {
      "ref": null,
      "name": "Familjebacken",
-     "level": "?"
+     "level": "g"
     },
     {
      "ref": null,
      "name": "Slingan",
-     "level": "?"
+     "level": "b"
     },
     {
      "ref": null,
      "name": "Huvudbacken",
-     "level": "?"
+     "level": "r"
     },
     {
      "ref": null,
      "name": "Klubbacken",
-     "level": "?"
+     "level": "r"
+    },
+    {
+     "ref": null,
+     "name": "Stora parken",
+     "level": "r"
+    },
+    {
+     "ref": null,
+     "name": "Lilla parken",
+     "level": "b"
     }
    ]
   },
   "ekebyhovsbacken": {
-   "source": "https://www.skistockholm.se/ekebyhovsbacken (цветов на сайте нет)",
-   "checked": "2026-11-16",
+   "source": "https://www.skistockholm.se/ekebyhovsbacken",
+   "checked": "2026-12-16",
    "trails": [
     {
      "ref": null,
      "name": "Barnbacken",
-     "level": "?"
+     "level": "g"
     },
     {
      "ref": null,
      "name": "Knattebacken",
-     "level": "?"
+     "level": "g"
     },
     {
      "ref": null,
      "name": "Långsvängen",
-     "level": "?"
+     "level": "b"
     },
     {
      "ref": null,
      "name": "Träningsbacken",
-     "level": "?"
+     "level": "r"
     },
     {
      "ref": null,
      "name": "Café-stigen",
-     "level": "?"
+     "level": "b"
     },
     {
      "ref": null,
      "name": "Tävlingsbacken",
-     "level": "?"
+     "level": "r"
     }
    ]
   }

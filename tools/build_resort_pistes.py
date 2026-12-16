@@ -145,7 +145,7 @@ def main() -> None:
             "lit": False,
             "length": length(coords),
             "label": False,
-            "approx": True,
+            "approx": not trail.get("exact", False),
             "mid": middle(coords),
             "coords": coords,
         })
@@ -211,7 +211,7 @@ def main() -> None:
         "peaks": peaks,
     }
     OUT.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"{MODEL['name']}: трасс {len(pistes)}, из них примерных {len(approx)} (значков {sum(p['label'] for p in pistes)}), "
+    print(f"{MODEL['name']}: трасс {len(pistes)}, из них примерных {sum(p.get('approx', False) for p in pistes)} (значков {sum(p['label'] for p in pistes)}), "
           f"подъёмников {len(lifts)}, вершин {len(peaks)} → {OUT}")
 
 

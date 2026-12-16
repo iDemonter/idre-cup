@@ -671,7 +671,7 @@ struct MapScreen: View {
 
     private func pisteCard(_ piste: Piste) -> some View {
         HStack(spacing: 12) {
-            PisteBadge(piste: piste, isSelected: false, size: 40)
+            PisteBadge(piste: piste, isSelected: false, size: 40, showsName: false)
             VStack(alignment: .leading, spacing: 2) {
                 Text(piste.name ?? "Трасса без названия")
                     .font(Typo.headline)
@@ -942,8 +942,24 @@ private struct PisteBadge: View {
     let piste: Piste
     let isSelected: Bool
     var size: CGFloat = 26
+    /// На карте трасса без номера подписана именем; в карточке имя и так рядом.
+    var showsName = true
 
     var body: some View {
+        if showsName, let name = piste.nameOnly {
+            Text(name)
+                .font(Typo.footnote)
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, Spacing.s)
+                .frame(minHeight: size)
+                .background(piste.difficulty == "unknown" ? Palette.raised : piste.color, in: Capsule())
+                .overlay(Capsule().stroke(isSelected ? Palette.accent : Color.white.opacity(0.75), lineWidth: isSelected ? 3 : 1.5))
+        } else {
+            shaped
+        }
+    }
+
+    private var shaped: some View {
         // Предложение 11: форма по сложности (круг, квадрат, шестиугольник, ромб).
         ShapedPisteBadge(text: piste.badgeText, difficulty: piste.difficulty, color: piste.color, size: size, isSelected: isSelected)
     }
