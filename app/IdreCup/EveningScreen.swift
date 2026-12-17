@@ -202,7 +202,6 @@ struct EveningScreen: View {
                         }
                     }
                     .disabled(busy)
-                    .opacity(busy ? 0.4 : 1)
                 }
             }
             if let path = games?.tv, let link = session.tvLink(path) {
@@ -560,13 +559,8 @@ struct EveningScreen: View {
                 Image(systemName: symbol)
                 Text(title)
             }
-            .font(Typo.headline)
-            .foregroundStyle(Palette.onAccent)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(Palette.accent, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IdreButtonStyle(verticalPadding: 14))
     }
 
     private func note(_ text: String) -> some View {

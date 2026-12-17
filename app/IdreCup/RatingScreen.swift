@@ -711,15 +711,9 @@ private struct JoinView: View {
                     }
                 } label: {
                     Text(way == .create ? "Создать кубок" : (isRestore ? "Вернуться в кубок" : "Войти в кубок"))
-                        .font(Typo.headline)
-                        .foregroundStyle(Palette.onAccent)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(Palette.accent, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IdreButtonStyle())
                 .disabled(!isReady || session.isBusy)
-                .opacity(isReady && !session.isBusy ? 1 : 0.4)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)

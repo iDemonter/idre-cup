@@ -26,7 +26,7 @@
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
-| IdreButton | Стиль: Основная / Вторичная / Удаление × Состояние: Обычная / Нажата / Неактивна × Размер: Большая / Обычная | `MyDayScreen.swift` · `bigButton()`, `DuelsScreen.swift` · `actionLabel()`, `EveningScreen.swift` · `actionButton()` | вынести (одна вьюха или `ButtonStyle`) | [25:60](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-60) |
+| IdreButton | Стиль: Основная / Вторичная / Удаление × Состояние: Обычная / Нажата / Неактивна × Размер: Большая / Обычная | «Основная · Большая» — `IdreButtonStyle.swift` (`RatingScreen` вход, `DuelsScreen` вызов, `EveningScreen` · `actionButton()`); остальное — `MyDayScreen.swift` · `bigButton()`, `DuelsScreen.swift` · `actionLabel()` | «Основная · Большая» — есть; остальное — вынести в тот же стиль | [25:60](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-60) |
 | RecordButton | Состояние: Старт / Запись / Пауза / Демо | `MyDayScreen.swift` · `recordButton` | вынести | [25:84](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-84) |
 | SegmentedPicker | Выбрано: 1 / 2 / 3 / 4; свойства «Сегмент 3 виден», «Сегмент 4 виден» | системный `Picker(.segmented)` (`RatingScreen.swift` · `Mode`: Сегодня / Неделя / Короны / Сезон, `NewDuelSheet`, `JoinView`) | есть | [121:710](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-710) |
 | TabItem | Активна: Да / Нет | `RootView.swift` · `sectionBar` | вынести | [25:119](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-119) |
@@ -199,7 +199,6 @@
 
 Известные расхождения макета и приложения:
 
-- Неактивная кнопка (`IdreButton`, «Неактивна») в приложении темнее макета, надпись почти не видна: `.disabled` у стиля `.plain` приглушает кнопку ещё раз поверх `.opacity(0.4)`. Места: `RatingScreen.swift` (вход), `DuelsScreen.swift` (`challengeButton`, `sendButton`). В макете — как задумано, непрозрачность 0,4.
 - Код кубка в макете набран JetBrains Mono: системного моноширинного шрифта SF Mono в Figma нет.
 - Таб-бар в макете чуть выше (66 pt против ~57), часы — всегда 9:41.
 
