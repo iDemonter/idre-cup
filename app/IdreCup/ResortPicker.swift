@@ -47,6 +47,12 @@ struct ResortPickerSheet: View {
 
     private var others: [ResortSummary] { resorts.filter { !$0.isIdre } }
 
+    /// Трассы на карте приложения; у курорта без своей карты — из каталога сервера.
+    private func trailCount(_ resort: ResortSummary) -> Int {
+        guard let drawn = ResortModel.trailCounts[resort.id], drawn > 0 else { return resort.trails }
+        return drawn
+    }
+
     private func distanceKm(_ resort: ResortSummary) -> Double? {
         guard let here else { return nil }
         let a = CLLocation(latitude: here.latitude, longitude: here.longitude)
@@ -84,10 +90,10 @@ struct ResortPickerSheet: View {
                         }
                     }
                     Section("Åre и Vemdalen") {
-                        ForEach(others.filter { $0.region != "Stockholm" }.sorted { $0.trails > $1.trails }) { row($0) }
+                        ForEach(others.filter { $0.region != "Stockholm" }.sorted { trailCount($0) > trailCount($1) }) { row($0) }
                     }
                     Section("Горки Стокгольма") {
-                        ForEach(others.filter { $0.region == "Stockholm" }.sorted { $0.trails > $1.trails }) { row($0, hill: true) }
+                        ForEach(others.filter { $0.region == "Stockholm" }.sorted { trailCount($0) > trailCount($1) }) { row($0, hill: true) }
                     }
                 } else {
                     let found = others.filter { $0.name.localizedCaseInsensitiveContains(query) || $0.region.localizedCaseInsensitiveContains(query) }
@@ -127,7 +133,8 @@ struct ResortPickerSheet: View {
             choose(.other(resort))
             dismiss()
         } label: {
-            var parts = ["\(resort.trails) \(Format.plural(resort.trails, "трасса", "трассы", "трасс"))"]
+            let trails = trailCount(resort)
+            var parts = ["\(trails) \(Format.plural(trails, "трасса", "трассы", "трасс"))"]
             if ResortModel.bundled.contains(resort.id) { parts.insert("своя 3D-модель", at: 0) }
             if let km = distanceKm(resort) {
                 parts.append(km < 10 ? String(format: "%.1f км", km) : "\(Int(km)) км")
