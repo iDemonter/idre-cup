@@ -82,6 +82,13 @@ struct ResortModel {
         return gaps.min { $0.gap < $1.gap }.flatMap { $0.gap < 1_500 ? $0.id : nil }
     }
 
+    /// Сколько трасс нарисовано на карте курорта: то же число, что в листе «Что на карте».
+    /// В каталоге сервера только зачётные трассы, без нарисованных от руки, поэтому у Åre там меньше.
+    /// Читается из бандла один раз. Курорта на чужой модели (aliases) здесь нет: у модели трассы соседа.
+    static let trailCounts: [String: Int] = Dictionary(
+        uniqueKeysWithValues: names.keys.map { ($0, PisteData.load("pistes-\($0)").labelled.count) }
+    )
+
     static var bundled: [String] { Array(names.keys) + Array(aliases.keys) }
 
     static func load(_ asked: String) -> ResortModel? {
