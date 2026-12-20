@@ -204,11 +204,14 @@ jobs:
             CODE=$(python3 -c "import json; print(json.load(open('demo.json'))['code'])")
             SOLO=$(curl -fsS -X POST -H "Content-Type: application/json" -d '{"name":"Иван","device":"iPhone"}' $SERVER/v1/profile | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])" || true)
             if [ -n "$SOLO" ]; then
-              shoot rating-nogroup 12 -section rating -serverURL $SERVER -token "$SOLO"
+              shoot rating-nogroup 25 -section rating -serverURL $SERVER -token "$SOLO"
               shoot day-nogroup 15 -section day -serverURL $SERVER -token "$SOLO"
               shoot profile-nogroup 12 -section rating -showProfile YES -serverURL $SERVER -token "$SOLO"
               shoot group-new 12 -section rating -showProfile YES -profileRoute newGroup -serverURL $SERVER -token "$SOLO"
               shoot group-join-name-taken 14 -section rating -showProfile YES -profileRoute newGroup -joinCode "$CODE" -serverURL $SERVER -token "$SOLO"
+              # Временная проверка (убрать): без ключа и с ключом, который начинается с «-».
+              shoot diag-guest 8 -section rating
+              shoot diag-dash-token 10 -section rating -serverURL $SERVER -token "-bogus"
             else
               echo "::warning::Профиль без группы не создан: снимки без группы пропущены"
             fi
