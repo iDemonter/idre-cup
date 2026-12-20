@@ -85,6 +85,7 @@ struct TerrainView: UIViewRepresentable {
         coordinator.showMe(here ?? path.last)
         coordinator.showHome(home)
         coordinator.showFriends(friends)
+        coordinator.showFamily(familyPlaces)
         return view
     }
 
@@ -114,6 +115,9 @@ struct TerrainView: UIViewRepresentable {
         if friends != coordinator.friends {
             coordinator.showFriends(friends)
         }
+        if familyPlaces != coordinator.familyPlaces {
+            coordinator.showFamily(familyPlaces)
+        }
     }
 
     // MARK: - Сцена
@@ -138,6 +142,9 @@ struct TerrainView: UIViewRepresentable {
         /// Кружки друзей. Меняются с главного потока, читаются при отрисовке: отсюда замок.
         private var friendNodes: [String: (node: SCNNode, photoKey: String)] = [:]
         private var friendList: [SCNNode] = []
+        /// Свои места из личного плана (домик, сбор школы). Как друзья: меняются с главного потока, читаются при отрисовке.
+        private(set) var familyPlaces: [SceneryData.Place] = []
+        private var familyList: [SCNNode] = []
         private let friendLock = NSLock()
 
         /// Одна единица сцены = 100 м.
@@ -282,12 +289,6 @@ struct TerrainView: UIViewRepresentable {
                     let label = Self.labelImage(area.name)
                     addBadge(image: label.image, at: (area.east, area.north), above: 45, name: nil, size: 15, rank: 2_000 - Double(index), number: nil, aspect: label.aspect)
                 }
-            }
-
-            // Свои места (домик, сбор школы): яркий кружок, виден всегда.
-            for (index, place) in parent.familyPlaces.enumerated() {
-                let image = Self.symbolImage(place.symbol, fill: UIColor.token(Palette.accent), tint: UIColor.token(Palette.onAccent))
-                addBadge(image: image, at: (place.east, place.north), above: 20, name: "family-\(index)", size: 28, rank: 2_500_000, number: nil, always: true)
             }
 
             // Жильё: звёздочка, видна всегда.
@@ -494,6 +495,29 @@ struct TerrainView: UIViewRepresentable {
             friendLock.lock()
             friendNodes = next
             friendList = next.values.map { $0.node }
+            friendLock.unlock()
+        }
+
+        /// Свои места: яркий кружок, виден всегда. План приходит с сервера позже сцены —
+        /// значки добавляются в готовую сцену, саму сцену не перестраиваем.
+        func showFamily(_ places: [SceneryData.Place]) {
+            familyPlaces = places
+            friendLock.lock()
+            let old = familyList
+            friendLock.unlock()
+            old.forEach { $0.removeFromParentNode() }
+            var next: [SCNNode] = []
+            for (index, place) in places.enumerated() where terrain.contains(east: place.east, north: place.north) {
+                let image = Self.symbolImage(place.symbol, fill: UIColor.token(Palette.accent), tint: UIColor.token(Palette.onAccent))
+                let node = Self.badgeNode(image: image)
+                node.name = "family-\(index)"
+                node.renderingOrder = 105
+                node.position = point(place.east, place.north, lift: 20)
+                touchable.addChildNode(node)
+                next.append(node)
+            }
+            friendLock.lock()
+            familyList = next
             friendLock.unlock()
         }
 
@@ -732,9 +756,9 @@ struct TerrainView: UIViewRepresentable {
                     parent.selectedID = id
                     return
                 }
-                if name.hasPrefix("family-"), let index = Int(name.dropFirst(7)), parent.familyPlaces.indices.contains(index) {
+                if name.hasPrefix("family-"), let index = Int(name.dropFirst(7)), familyPlaces.indices.contains(index) {
                     parent.selectedID = nil
-                    parent.selectedPlace = parent.familyPlaces[index]
+                    parent.selectedPlace = familyPlaces[index]
                     return
                 }
                 if name.hasPrefix("place-"), let index = Int(name.dropFirst(6)), let places = parent.scenery?.places, places.indices.contains(index) {
@@ -776,7 +800,18 @@ struct TerrainView: UIViewRepresentable {
             // Друзья: всегда видны, значки трасс под ними прячутся.
             friendLock.lock()
             let friendsNow = friendList
+            let familyNow = familyList
             friendLock.unlock()
+
+            // Свои места: постоянный размер на экране, видны всегда и никого не вытесняют.
+            for node in familyNow {
+                let dx = Double(node.position.x - eye.x)
+                let dy = Double(node.position.y - eye.y)
+                let dz = Double(node.position.z - eye.z)
+                let away = max((dx * dx + dy * dy + dz * dz).squareRoot(), 0.01)
+                let scale = Float(28 * away * spread / heightPoints)
+                node.scale = SCNVector3(scale, scale, scale)
+            }
             for node in friendsNow {
                 let dx = Double(node.position.x - eye.x)
                 let dy = Double(node.position.y - eye.y)
@@ -797,8 +832,8 @@ struct TerrainView: UIViewRepresentable {
                 badge.node.scale = SCNVector3(scale * Float(badge.aspect), scale, scale)
 
                 if badge.always {
-                    // Своя точка, жильё и свои места (домик, сбор школы): ничем не заслоняются и никого не вытесняют.
-                    badge.node.isHidden = badge.node === homeNode ? !isHomeShown : badge.node === meNode ? !isMeShown : false
+                    // Своя точка и жильё: ничем не заслоняются и никого не вытесняют.
+                    badge.node.isHidden = badge.node === homeNode ? !isHomeShown : !isMeShown
                     continue
                 }
 

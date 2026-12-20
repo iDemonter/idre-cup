@@ -267,8 +267,8 @@ struct MapScreen: View {
                     slopes: slopes,
                     headerBottom: headerBottom
                 )
-                    // Другой курорт — другая сцена: строим её заново. Пришёл или поменялся личный план — тоже.
-                    .id("\(model.id)|\(session.plan?.key ?? "")")
+                    // Другой курорт — другая сцена: строим её заново. Значки личного плана добавляются в готовую сцену.
+                    .id(model.id)
                     .ignoresSafeArea()
             } else {
                 appleMap

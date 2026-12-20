@@ -110,11 +110,6 @@ struct FamilyPlan: Codable, Equatable {
         }
         return result
     }
-
-    /// Меняется вместе с планом: по нему модель понимает, что свои значки пора перерисовать.
-    var key: String {
-        (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-    }
 }
 
 // MARK: - Значок своего места
