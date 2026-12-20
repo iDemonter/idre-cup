@@ -517,14 +517,36 @@ final class Session: ObservableObject {
         }
     }
 
-    /// Запасной путь без Apple ID: вход по коду возврата, который владелец выдал себе на прежнем телефоне.
-    /// Прежние телефоны продолжают работать.
+    /// Запасной путь без Apple ID: вход по коду возврата.
+    /// Код, который владелец выдал себе сам, добавляет этот телефон: прежние продолжают работать.
+    /// Код от админа кубка сервер принимает только прежним запросом: он заменяет телефон, прежние отключаются.
     func restore(code: String) async {
         guard token == nil else { return }
         await attempt { api in
-            let entry: ProfileEntryReply = try await api.send("POST", "/v1/profile/restore", body: ["code": code, "device": deviceName])
-            await enter(entry)
+            do {
+                let entry: ProfileEntryReply = try await api.send("POST", "/v1/profile/restore", body: ["code": code, "device": deviceName])
+                await enter(entry)
+            } catch let failure as ApiFailure where ["no_restore", "not_found", "http_404"].contains(failure.code) {
+                // Код от админа или сервер, который ещё не знает о профилях. Неудачная попытка код не тратит.
+                let entry: EntryReply = try await api.send("POST", "/v1/restore", body: ["code": code])
+                await enter(cup: entry)
+            }
         }
+    }
+
+    /// Ключ, выданный прежним запросом кубка: профиль и группы придут следом с сервера.
+    private func enter(cup entry: EntryReply) async {
+        token = entry.token
+        isTokenTemporary = false
+        Keychain.saveToken(entry.token)
+        hasKey = true
+        isKeychainLocked = false
+        uploadedUntil = nil
+        pendingApple = nil
+        awaitsName = false
+        apply(MeReply(cup: entry.cup, me: entry.me, participants: [entry.me]))
+        phase = .signedIn
+        await refresh()
     }
 
     /// Одноразовый код возврата для участника (свой может получить каждый, чужой только админ).
