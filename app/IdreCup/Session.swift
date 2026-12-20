@@ -118,7 +118,11 @@ final class Session: ObservableObject {
     }
 
     init() {
-        if let given = defaults.volatileDomain(forName: UserDefaults.argumentDomain)["token"] as? String {
+        // Ключ из параметра запуска читаем сам по месту в списке: он может начинаться с «-»,
+        // а такое значение UserDefaults принимает за имя следующего параметра и теряет.
+        let arguments = ProcessInfo.processInfo.arguments
+        if let place = arguments.firstIndex(of: "-token"), arguments.indices.contains(place + 1), !arguments[place + 1].isEmpty {
+            let given = arguments[place + 1]
             token = given
             isTokenTemporary = true
             hasKey = true

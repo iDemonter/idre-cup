@@ -251,7 +251,7 @@ struct ProfileScreen: View {
             NavRow(
                 symbol: "apple.logo",
                 title: "Привязать Apple ID",
-                caption: "Чтобы профиль и история не потерялись при смене телефона"
+                caption: "Профиль сохранится при смене телефона"
             )
         }
         .buttonStyle(.plain)
