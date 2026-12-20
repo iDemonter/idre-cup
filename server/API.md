@@ -9,7 +9,7 @@
 | `GET /v1/config` | все | Правила и очки (`config/rules.json`) |
 | `POST /v1/cups` `{cupName, name, startsOn?, prize?, geofence?}` | все | Создаёт кубок и его админа. Ответ: `cup`, `me`, `token` |
 | `POST /v1/join` `{code, name}` | все | Вход по коду приглашения. Ответ: `cup`, `me`, `token` |
-| `GET /v1/me` | участник | Кубок, я, список участников |
+| `GET /v1/me` | участник | Кубок, я, список участников. `plan`: мой личный план (жильё, занятия) или `null`, другим участникам не виден |
 | `PATCH /v1/cup` `{home}` | участник | Общее жильё: `{lat, lon}` или `null` |
 | `PATCH /v1/cup` `{name?, startsOn?, prize?, geofence?}` | админ | Настройки кубка |
 | `POST /v1/cup/code` | админ | Новый код приглашения, старый перестаёт работать |

@@ -37,6 +37,8 @@ struct RootView: View {
     @StateObject private var homeStore = HomeStore()
     @StateObject private var session = Session()
     @State private var section: Screen
+    /// «Карта» в карточке лыжной школы: какое своё место показать на карте.
+    @State private var mapFocus: MapFocus?
     @State private var live = LiveRide()
     @Environment(\.scenePhase) private var scenePhase
     private let data: PisteData
@@ -54,11 +56,14 @@ struct RootView: View {
     var body: some View {
         ZStack {
             // Карта остаётся в памяти, чтобы 3D-сцена не строилась заново при каждом переключении.
-            MapScreen(data: data, terrain: terrain)
+            MapScreen(data: data, terrain: terrain, focus: mapFocus)
                 .opacity(section == .map ? 1 : 0)
                 .allowsHitTesting(section == .map)
             if section == .day {
-                MyDayScreen(startDemo: showDemo)
+                MyDayScreen(startDemo: showDemo, showOnMap: { place in
+                    mapFocus = MapFocus(id: (mapFocus?.id ?? 0) + 1, name: place.name)
+                    section = .map
+                })
             }
             if section == .rating {
                 RatingScreen()

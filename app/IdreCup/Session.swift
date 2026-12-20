@@ -16,6 +16,8 @@ final class Session: ObservableObject {
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var cup: CupInfo?
     @Published private(set) var me: Person?
+    /// Личный план: свой домик и лыжная школа детей. Приходит только своему участнику (GET /v1/me).
+    @Published private(set) var plan: FamilyPlan?
     @Published private(set) var people: [Person] = []
     /// Где сейчас остальные участники (без меня).
     @Published private(set) var friends: [LivePosition] = []
@@ -121,6 +123,7 @@ final class Session: ObservableObject {
         cup = reply.cup
         me = reply.me
         people = reply.participants
+        plan = reply.plan
     }
 
     private func remember(_ reply: MeReply) {
@@ -220,6 +223,7 @@ final class Session: ObservableObject {
         token = nil
         cup = nil
         me = nil
+        plan = nil
         people = []
         friends = []
         duelCalls = 0

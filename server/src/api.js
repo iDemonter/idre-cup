@@ -225,8 +225,13 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
 
   // --- Я, мой кубок и участники.
   app.get("/v1/me", auth, async (req, res) => {
-    const [cup, people] = await Promise.all([loadCup(req.me.cup_id), loadPeople(req.me.cup_id)]);
-    res.json({ cup: cupJson(cup), me: personJson(req.me), participants: people.map(personJson) });
+    const [cup, people, plan] = await Promise.all([
+      loadCup(req.me.cup_id),
+      loadPeople(req.me.cup_id),
+      db.query("select plan from participant_plans where participant_id = $1", [req.me.id]),
+    ]);
+    // plan — только свой: другие участники его не видят ни здесь, ни где-либо ещё.
+    res.json({ cup: cupJson(cup), me: personJson(req.me), participants: people.map(personJson), plan: plan.rows[0]?.plan ?? null });
   });
 
   // --- Настройки кубка. Жильё может поставить любой участник, остальное меняет админ.

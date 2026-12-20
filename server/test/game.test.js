@@ -132,6 +132,18 @@ test("кубок: создать, войти по коду, увидеть уч�
   assert.deepEqual(me.body.participants.map((person) => person.name), ["Иван", "Олег"]);
 });
 
+test("личный план: виден только своему участнику", options, async () => {
+  const created = await call("POST", "/v1/cups", { body: { cupName: "План", name: "Иван" } });
+  const joined = await call("POST", "/v1/join", { body: { code: created.body.cup.code, name: "Олег" } });
+  assert.equal((await call("GET", "/v1/me", { token: created.body.token })).body.plan, null);
+
+  const plan = { stay: { title: "Наш домик", lat: 61.88, lon: 12.84, from: "2027-02-14", to: "2027-02-21" }, lessons: [] };
+  await db.query("insert into participant_plans (participant_id, plan) values ($1, $2)", [created.body.me.id, plan]);
+  assert.deepEqual((await call("GET", "/v1/me", { token: created.body.token })).body.plan, plan);
+  // Другой участник того же кубка чужого плана не видит.
+  assert.equal((await call("GET", "/v1/me", { token: joined.body.token })).body.plan, null);
+});
+
 test("кубок: права админа, жильё, удаление", options, async () => {
   const admin = (await call("POST", "/v1/cups", { body: { cupName: "Права", name: "Админ" } })).body;
   const guest = (await call("POST", "/v1/join", { body: { code: admin.cup.code, name: "Гость" } })).body;

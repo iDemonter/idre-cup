@@ -41,6 +41,8 @@ struct TerrainView: UIViewRepresentable {
     let scenery: SceneryData?
     @Binding var selectedPlace: SceneryData.Place?
     @Binding var selectedID: Int?
+    /// Свои места из личного плана: домик и сбор лыжной школы. Видны всегда, нажатие открывает карточку.
+    var familyPlaces: [SceneryData.Place] = []
     /// Раскраска горы в бандле: «terrain» у Idre, «terrain-are» у Åre.
     var textureName = "terrain"
     /// Что сегодня закрыто: эти трассы и лифты бледнеют.
@@ -280,6 +282,12 @@ struct TerrainView: UIViewRepresentable {
                     let label = Self.labelImage(area.name)
                     addBadge(image: label.image, at: (area.east, area.north), above: 45, name: nil, size: 15, rank: 2_000 - Double(index), number: nil, aspect: label.aspect)
                 }
+            }
+
+            // Свои места (домик, сбор школы): яркий кружок, виден всегда.
+            for (index, place) in parent.familyPlaces.enumerated() {
+                let image = Self.symbolImage(place.symbol, fill: UIColor.token(Palette.accent), tint: UIColor.token(Palette.onAccent))
+                addBadge(image: image, at: (place.east, place.north), above: 20, name: "family-\(index)", size: 28, rank: 2_500_000, number: nil, always: true)
             }
 
             // Жильё: звёздочка, видна всегда.
@@ -724,6 +732,11 @@ struct TerrainView: UIViewRepresentable {
                     parent.selectedID = id
                     return
                 }
+                if name.hasPrefix("family-"), let index = Int(name.dropFirst(7)), parent.familyPlaces.indices.contains(index) {
+                    parent.selectedID = nil
+                    parent.selectedPlace = parent.familyPlaces[index]
+                    return
+                }
                 if name.hasPrefix("place-"), let index = Int(name.dropFirst(6)), let places = parent.scenery?.places, places.indices.contains(index) {
                     parent.selectedID = nil
                     parent.selectedPlace = places[index]
@@ -784,8 +797,8 @@ struct TerrainView: UIViewRepresentable {
                 badge.node.scale = SCNVector3(scale * Float(badge.aspect), scale, scale)
 
                 if badge.always {
-                    // Своя точка и жильё: ничем не заслоняются и никого не вытесняют.
-                    badge.node.isHidden = badge.node === homeNode ? !isHomeShown : !isMeShown
+                    // Своя точка, жильё и свои места (домик, сбор школы): ничем не заслоняются и никого не вытесняют.
+                    badge.node.isHidden = badge.node === homeNode ? !isHomeShown : badge.node === meNode ? !isMeShown : false
                     continue
                 }
 

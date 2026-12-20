@@ -37,6 +37,8 @@ struct MeReply: Codable {
     var cup: CupInfo
     var me: Person
     var participants: [Person]
+    /// Мой личный план (жильё, занятия детей): есть только у тех, кому его положили на сервере.
+    var plan: FamilyPlan? = nil
 }
 
 struct CupReply: Decodable {

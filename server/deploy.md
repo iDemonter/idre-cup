@@ -60,6 +60,20 @@ docker compose up -d --build
 gunzip -c ~/idre-cup-backups/idrecup_ДАТА.sql.gz | docker compose exec -T db psql -U idrecup -d idrecup
 ```
 
+## Личный план участника
+
+Своё жильё и занятия детей (лыжная школа) — `docs/spec-additions-family-2026-12.md`. План видит только тот участник, кому он положен. Файл с планом в репозиторий не кладём: в нём адрес и расписание семьи.
+
+```bash
+cd ~/idre-cup/server
+docker compose exec -T api node src/plan-cli.js people                       # id участников; у кого план — [план]
+docker compose exec -T api node src/plan-cli.js set <id> <id> < ~/plan.json   # один план обоим родителям
+docker compose exec -T api node src/plan-cli.js show <id>
+docker compose exec -T api node src/plan-cli.js clear <id> <id>
+```
+
+План лежит в базе (таблица `participant_plans`) и попадает в ночную копию. Телефон получит его при следующем открытии приложения.
+
 ## Адрес в интернете
 
 Телефонам нужен постоянный HTTPS-адрес. Его даёт свой туннель Cloudflare: контейнер `cloudflared` в этом же стеке ходит к API по сети стека (`http://api:8080`). С другими туннелями на машине он не пересекается. Адрес приложение берёт из настроек, поэтому сервер можно переносить без новой сборки.
