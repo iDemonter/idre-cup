@@ -152,8 +152,9 @@ jobs:
           limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           shoot() {
             # $1 = имя файла, $2 = сколько секунд ждать, остальное = параметры запуска
+            # -guest YES: без ключа профиля приложение показало бы экран входа, а здесь снимаются разделы.
             name="$1"; pause="$2"; shift 2
-            limit 60 xcrun simctl launch "$DEVICE" com.idemonter.idrecup "$@" || echo "::warning::Снимок $name: приложение не запустилось"
+            limit 60 xcrun simctl launch "$DEVICE" com.idemonter.idrecup "$@" -guest YES || echo "::warning::Снимок $name: приложение не запустилось"
             sleep "$pause"
             limit 60 xcrun simctl io "$DEVICE" screenshot "shots/$name.png" || echo "::warning::Снимок $name: не снят"
             limit 60 xcrun simctl terminate "$DEVICE" com.idemonter.idrecup || true
@@ -184,6 +185,9 @@ jobs:
           shoot model-vast-home 12 -section map -look Модель -preset Väst -homeLat 61.88634 -homeLon 12.83393
           # Камера нарочно поставлена вверх ногами: на снимке модель должна стоять как обычно.
           shoot model-flip 12 -section map -look Модель -preset Nord -flipTest YES
+          # Первый запуск: экран входа и шаг «имя и аватар». Сам вход через Apple в симуляторе не пройти.
+          shoot signin 8 -onboarding welcome
+          shoot signin-name 8 -onboarding name -onboardingName Иван
           shoot day-demo 10 -section day -demo YES
           # Запись идёт, человек на подъёмнике: главный экран на склоне.
           shoot day-live 10 -section day -demoLive YES
@@ -194,7 +198,20 @@ jobs:
           if [ -f demo.json ]; then
             SERVER=http://127.0.0.1:8080
             TOKEN=$(python3 -c "import json; print(json.load(open('demo.json'))['tokens']['Иван'])")
-            shoot join 10 -section rating -serverURL $SERVER
+            # Профиль без группы. Вход через Apple в симуляторе не пройти, поэтому профиль создаётся запросом
+            # «без Apple», а ключ передаётся параметром запуска. Имя нарочно совпадает с участником демо-кубка:
+            # вход по коду покажет состояние «такое имя в группе уже есть».
+            CODE=$(python3 -c "import json; print(json.load(open('demo.json'))['code'])")
+            SOLO=$(curl -fsS -X POST -H "Content-Type: application/json" -d '{"name":"Иван","device":"iPhone"}' $SERVER/v1/profile | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])" || true)
+            if [ -n "$SOLO" ]; then
+              shoot rating-nogroup 12 -section rating -serverURL $SERVER -token "$SOLO"
+              shoot day-nogroup 15 -section day -serverURL $SERVER -token "$SOLO"
+              shoot profile-nogroup 12 -section rating -showProfile YES -serverURL $SERVER -token "$SOLO"
+              shoot group-new 12 -section rating -showProfile YES -profileRoute newGroup -serverURL $SERVER -token "$SOLO"
+              shoot group-join-name-taken 14 -section rating -showProfile YES -profileRoute newGroup -joinCode "$CODE" -serverURL $SERVER -token "$SOLO"
+            else
+              echo "::warning::Профиль без группы не создан: снимки без группы пропущены"
+            fi
             shoot rating-day 12 -section rating -serverURL $SERVER -token "$TOKEN"
             shoot rating-offline 12 -section rating -offlineTest YES -serverURL $SERVER -token "$TOKEN"
             shoot rating-week 12 -section rating -ratingTab week -serverURL $SERVER -token "$TOKEN"
@@ -202,6 +219,14 @@ jobs:
             shoot rating-season 12 -section rating -ratingTab season -serverURL $SERVER -token "$TOKEN"
             shoot day-conditions 15 -section day -serverURL $SERVER -token "$TOKEN"
             shoot profile 12 -section rating -showProfile YES -serverURL $SERVER -token "$TOKEN"
+            shoot profile-group 12 -section rating -showProfile YES -profileRoute group -serverURL $SERVER -token "$TOKEN"
+            # Второй телефон того же профиля (вход по коду возврата), чтобы в списке было что отключать.
+            RESTORE=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/profile/restore-code | python3 -c "import json,sys; print(json.load(sys.stdin)['code'])" || true)
+            if [ -n "$RESTORE" ]; then
+              curl -fsS -X POST -H "Content-Type: application/json" -d "{\"code\":\"$RESTORE\",\"device\":\"iPhone 14\"}" $SERVER/v1/profile/restore > /dev/null || true
+            fi
+            shoot profile-devices 12 -section rating -showProfile YES -profileRoute devices -serverURL $SERVER -token "$TOKEN"
+            shoot profile-delete 12 -section rating -showProfile YES -profileRoute delete -serverURL $SERVER -token "$TOKEN"
             shoot duels 12 -section duels -serverURL $SERVER -token "$TOKEN"
             # Глазами зрителя: Олег видит вызов Юли Ивану, приём ставок на него ещё открыт.
             VIEWER=$(python3 -c "import json; print(json.load(open('demo.json'))['tokens']['Олег'])")

@@ -80,9 +80,10 @@ struct MyDayScreen: View {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
-        .task(id: session.phase == .signedIn) {
-            // Условия меняются медленно: раз в 5 минут хватает (сервер сам ходит на сайты не чаще раза в 10 минут).
-            while !Task.isCancelled && session.phase == .signedIn {
+        .task(id: session.hasProfile) {
+            // Условия на курорте нужны и без группы: хватает профиля.
+            // Меняются они медленно: раз в 5 минут хватает (сервер сам ходит на сайты не чаще раза в 10 минут).
+            while !Task.isCancelled && session.hasProfile {
                 var reply = await session.conditions(near: tracker.here)
                 // Телефон далеко от курортов: показываем курорт, последний открытый на карте, а не Idre по умолчанию.
                 if reply?.matched == "default",
