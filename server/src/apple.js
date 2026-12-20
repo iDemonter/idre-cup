@@ -54,7 +54,7 @@ export function appleVerifier({ fetcher, audience, now = Date.now }) {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       json = await response.json();
     } catch {
-      // Старые ключи, если они есть, остаются в силе до конца срока: Apple мог не ответить на минуту.
+      // Ключи, которым меньше суток, остаются в силе: Apple мог не ответить на минуту.
       if (keys.size > 0 && now() - loadedAt < KEYS_TTL_MS) return;
       throw new AppleError("apple_unavailable", "Не удалось получить ключи Apple, попробуйте ещё раз");
     }
@@ -83,6 +83,8 @@ export function appleVerifier({ fetcher, audience, now = Date.now }) {
       lastAttempt = now();
       await loadKeys();
     }
+    // Ключи старше суток, а новые получить не удалось: не входим, пока Apple не ответит.
+    if (now() - loadedAt > KEYS_TTL_MS) throw new AppleError("apple_unavailable", "Не удалось получить ключи Apple, попробуйте ещё раз");
     return keys.get(kid) ?? null;
   }
 

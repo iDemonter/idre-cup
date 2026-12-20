@@ -5,7 +5,9 @@
 --
 -- Файл можно выполнить повторно: второй запуск ничего не меняет. Данные не удаляются.
 -- Старые колонки participants (device_token_hash, avatar, avatar_version, restore_code_hash, restore_expires)
--- и track_points.participant_id остаются на месте, сервер их больше не читает.
+-- и track_points.participant_id остаются на месте, сервер их больше не читает. В device_token_hash он продолжает
+-- писать ключ, выданный прежними запросами (/v1/cups, /v1/join, /v1/restore): если сервер придётся вернуть
+-- на прежний код, тот узнает каждого и до скрипта отката.
 -- Откат: db/rollback/011-profiles.sql.
 
 -- 1. Профиль: один человек.
@@ -18,6 +20,9 @@ create table if not exists riders (
   -- Код возврата: одноразовый, живёт сутки. В базе только хеш.
   restore_code_hash text,
   restore_expires   timestamptz,
+  -- Код выдал себе сам владелец (а не админ кубка за него): только такой код добавляет телефон,
+  -- не отключая прежние. Перенесённые коды считаются выданными админом.
+  restore_by_owner  boolean not null default false,
   created_at        timestamptz not null default now(),
   -- Профиль удалён владельцем: имя, аватар, ключи, входы и треки стёрты, строка остаётся ради истории кубков.
   deleted_at        timestamptz
@@ -67,10 +72,13 @@ create table if not exists rider_keys (
 create index if not exists rider_keys_rider_idx on rider_keys (rider_id);
 
 -- Ключи нынешних телефонов переносятся как есть: заново никто не входит.
-insert into rider_keys (rider_id, key_hash, active_participant_id, created_at)
-select p.rider_id, p.device_token_hash, p.id, p.joined_at
+-- Ключ участника, которого уже удалили из кубка, переносится отключённым: он не работал и не начинает работать.
+insert into rider_keys (rider_id, key_hash, active_participant_id, created_at, revoked_at)
+select p.rider_id, p.device_token_hash, p.id, p.joined_at, p.removed_at
 from participants p
 where p.device_token_hash is not null
+  -- заглушки, которые ставит скрипт отката: это не ключи
+  and p.device_token_hash not like 'rollback-%'
 on conflict (key_hash) do nothing;
 
 -- 5. Внешние способы входа. subject — постоянный идентификатор человека у поставщика. Почта не хранится.
@@ -94,13 +102,24 @@ create table if not exists login_nonces (
 );
 
 -- 7. Трек принадлежит профилю: день виден во всех кубках человека.
-alter table track_points add column if not exists rider_id uuid references riders (id) on delete cascade;
+-- Внешний ключ добавляется после заполнения: так он проверяется один раз на всю таблицу, а не на каждую строку.
+alter table track_points add column if not exists rider_id uuid;
 
 update track_points t set rider_id = p.rider_id
 from participants p
 where p.id = t.participant_id and t.rider_id is null;
 
 alter table track_points alter column rider_id set not null;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conrelid = 'track_points'::regclass and conname = 'track_points_rider_id_fkey'
+  ) then
+    alter table track_points add constraint track_points_rider_id_fkey
+      foreign key (rider_id) references riders (id) on delete cascade;
+  end if;
+end $$;
 
 -- Первичный ключ (participant_id, ts) → (rider_id, ts): одна точка времени у человека одна,
 -- в скольких бы кубках он ни состоял. Его индекс и есть индекс по профилю и времени.

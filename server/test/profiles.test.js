@@ -237,6 +237,20 @@ test("устройства и код возврата: второй телефо
   assert.equal(replaced.body.cup.id, cupB.cup.id);
   assert.equal((await call("GET", "/v1/me", { token: second.body.token })).status, 401);
 
+  // Код, который админ кубка выдал за участника, телефон к чужому профилю тихо не добавляет:
+  // он годится только для прежнего входа, который отключает телефоны владельца.
+  const admin = (await call("POST", "/v1/cups", { body: { cupName: "Чужой код", name: "Админ" } })).body;
+  const member = (await call("POST", "/v1/join", { body: { code: admin.cup.code, name: "Участник" } })).body;
+  const byAdmin = (await call("POST", `/v1/participants/${member.me.id}/restore`, { token: admin.token })).body.code;
+  assert.equal((await call("POST", "/v1/profile/restore", { body: { code: byAdmin } })).status, 404);
+  assert.equal((await call("GET", "/v1/profile/devices", { token: member.token })).body.devices.length, 1);
+  const taken = await call("POST", "/v1/restore", { body: { code: byAdmin } });
+  assert.equal(taken.status, 200);
+  assert.equal((await call("GET", "/v1/me", { token: member.token })).status, 401, "владелец это видит: его телефон отключён");
+  // Свой код, выданный прежним запросом самому себе, второй телефон добавляет.
+  const byOwner = (await call("POST", `/v1/participants/${member.me.id}/restore`, { token: taken.body.token })).body.code;
+  assert.equal((await call("POST", "/v1/profile/restore", { body: { code: byOwner } })).status, 200);
+
   // Профилю без кубка прежний запрос ответить не может: код при этом не тратится.
   const code = (await call("POST", "/v1/profile/restore-code", { token: stranger.token })).body.code;
   assert.equal((await call("POST", "/v1/restore", { body: { code } })).status, 404);
@@ -423,6 +437,24 @@ test("удаление профиля: владелец стирает проф�
   await call("POST", "/v1/tracks", { token, body: { points: track } });
   await fetch(`${server.base}/v1/profile/avatar`, { method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "image/png" }, body: tinyPng });
   assert.equal((await call("GET", "/v1/day", { token: guest.token })).body.rows[0].name, "Лена");
+  // Сохранённые итоги события и викторины с её именем (сервер хранит их готовым JSON).
+  const entry = (id, name) => ({ id, name, value: 12, goal: null, done: true });
+  await db.query("insert into events (cup_id, day, kind, status, starts_at, results) values ($1, current_date, 'best', 'finished', now(), $2)", [
+    cup.cup.id,
+    JSON.stringify({ awards: [{ id: cup.me.id, points: 3 }], entries: [entry(cup.me.id, "Лена"), entry(guest.me.id, "Гость")] }),
+  ]);
+  await db.query(
+    `insert into games (cup_id, day, kind, status, closes_at, delays, questions, results)
+     values ($1, current_date, 'quiz', 'finished', now(), '[]', $2, $3)`,
+    [
+      cup.cup.id,
+      JSON.stringify([
+        { text: "Кто сегодня был быстрее всех?", options: ["Гость", "Лена"], correct: 1 },
+        { text: "Сколько метров перепада сегодня у Лена?", options: ["200 м", "120 м"], correct: 0 },
+      ]),
+      JSON.stringify([{ id: cup.me.id, name: "Лена", place: 1, points: 6, score: 900 }, { id: guest.me.id, name: "Гость", place: 2, points: 4, score: 500 }]),
+    ],
+  );
 
   // Кубок с другими людьми не остаётся без админа.
   const blocked = await call("DELETE", "/v1/profile", { token });
@@ -442,6 +474,13 @@ test("удаление профиля: владелец стирает проф�
   assert.equal(rider.avatar, null);
   assert.ok(rider.deleted_at);
   assert.equal(await count("participants", "rider_id = $1 and (removed_at is null or name = 'Лена')", [riderId]), 0);
+  // Имя стёрто и из сохранённых итогов; очки, места и чужие имена остались.
+  const saved = JSON.stringify([
+    (await db.query("select results from events where cup_id = $1", [cup.cup.id])).rows,
+    (await db.query("select results, questions from games where cup_id = $1", [cup.cup.id])).rows,
+  ]);
+  assert.ok(!saved.includes("Лена"), saved);
+  assert.ok(saved.includes("Гость") && saved.includes('"points":6') && saved.includes("у Удалён?"));
 
   // Из кубка и зачёта она пропала, остальные продолжают.
   const rest = await call("GET", "/v1/me", { token: guest.token });

@@ -36,6 +36,8 @@ async function insertPoints(participantId, points) {
   );
 }
 
+// Так входил прежний сервер (до профилей).
+const oldAuth = (key) => db.query("select id from participants where device_token_hash = $1 and removed_at is null", [hash(key)]);
 const count = async (table) => (await db.query(`select count(*)::int as count from ${table}`)).rows[0].count;
 const primaryKey = async () =>
   (
@@ -109,7 +111,8 @@ test("миграция 011: у каждого участника профиль,
     assert.equal(row.rider_name, row.name);
     assert.equal(row.key_hash, row.device_token_hash, "ключ перенесён как есть");
     assert.equal(row.active_participant_id, row.id);
-    assert.equal(row.revoked_at, null);
+    // Ключ участника, удалённого из кубка ещё до миграции, не работал и переносится отключённым.
+    assert.equal(row.revoked_at === null, row.id !== ids.anna);
     assert.equal(row.deleted_at, null);
   }
   const ivan = people.rows.find((row) => row.id === ids.ivan);
@@ -172,6 +175,8 @@ test("старый клиент: прежние ключи работают по
   assert.equal((await call("POST", "/v1/join", { body: { code: "oldcup", name: "олег" } })).body.error, "name_taken");
   const guest = await call("POST", "/v1/join", { body: { code: "oldcup", name: "Гость" } });
   assert.equal(guest.status, 201);
+  // Ключ вошедшего после миграции лежит и в старой колонке: прежний код сервера узнал бы его и до скрипта отката.
+  assert.equal((await oldAuth(guest.body.token)).rows[0]?.id, guest.body.me.id);
   assert.equal((await call("GET", "/v1/me", { token: guest.body.token })).body.participants.length, 3);
   assert.equal((await call("DELETE", `/v1/participants/${guest.body.me.id}`, { token: keys.ivan })).status, 200);
   assert.equal((await call("GET", "/v1/me", { token: guest.body.token })).body.error, "bad_token");
@@ -181,6 +186,8 @@ test("старый клиент: прежние ключи работают по
   assert.equal(back.status, 200);
   assert.equal(back.body.me.id, ids.oleg);
   assert.equal((await call("GET", "/v1/me", { token: keys.oleg })).status, 401, "старый телефон отключён");
+  assert.equal((await oldAuth(keys.oleg)).rows.length, 0, "и в старой колонке отключённого ключа нет");
+  assert.equal((await oldAuth(back.body.token)).rows[0]?.id, ids.oleg);
   keys.oleg = back.body.token;
   const issued = await call("POST", `/v1/participants/${ids.oleg}/restore`, { token: keys.ivan });
   assert.match(issued.body.code, /^[A-Z2-9]{8}$/);
@@ -216,8 +223,6 @@ test("откат 011: прежняя схема, прежний вход по pa
   const points = await count("track_points");
   await db.query(rollbackSql);
 
-  // Так входил прежний сервер.
-  const oldAuth = (key) => db.query("select id from participants where device_token_hash = $1 and removed_at is null", [hash(key)]);
   assert.equal((await oldAuth(keys.ivan)).rows[0]?.id, ids.ivan);
   assert.equal((await oldAuth(keys.oleg)).rows[0]?.id, ids.oleg, "ключ, выданный уже после миграции, вернулся участнику");
   assert.equal((await oldAuth("old-key-oleg")).rows.length, 0);
@@ -234,6 +239,8 @@ test("откат 011: прежняя схема, прежний вход по pa
   await migrate(db, () => {});
   assert.deepEqual(await primaryKey(), ["rider_id", "ts"]);
   assert.equal(await count("track_points"), points + 1);
+  const stubs = await db.query("select count(*)::int as count from rider_keys where key_hash like 'rollback-%'");
+  assert.equal(stubs.rows[0].count, 0, "заглушки отката не стали ключами");
   const me = await call("GET", "/v1/me", { token: keys.ivan });
   assert.equal(me.status, 200);
   assert.equal(me.body.me.id, ids.ivan);

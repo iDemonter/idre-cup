@@ -98,10 +98,12 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   const onTerritory = (point) => areas.some((area) => meters(area, point) <= area.radiusKm * 1000);
 
   // --- Защита от перебора кодов: не больше attemptLimit (30) попыток создать или войти за 10 минут с одного адреса.
+  // bucket — отдельный счётчик: вход через Apple (два-три запроса на человека) не съедает попытки входа по коду
+  // у остальных за тем же Wi-Fi.
   const attempts = new Map();
-  function limit(req) {
+  function limit(req, bucket = "") {
     const forwarded = req.headers["cf-connecting-ip"] ?? req.headers["x-forwarded-for"];
-    const address = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0].trim() ?? req.socket.remoteAddress ?? "?";
+    const address = bucket + ((Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0].trim() ?? req.socket.remoteAddress ?? "?");
     const now = Date.now();
     const recent = (attempts.get(address) ?? []).filter((time) => now - time < 600_000);
     if (recent.length >= attemptLimit) throw new ApiError(429, "too_many_requests", "Слишком много попыток, подождите 10 минут");
@@ -197,16 +199,27 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     return token;
   }
 
+  /**
+   * Ключ, выданный прежним запросом, пишется и в старую колонку участника. Новый код её не читает: она нужна,
+   * чтобы прежний код сервера (если на него придётся вернуться) узнал этот телефон и до скрипта отката.
+   */
+  async function mirrorKey(client, riderId, participantId, token) {
+    await client.query("update participants set device_token_hash = null where rider_id = $1 and device_token_hash is not null", [riderId]);
+    await client.query("update participants set device_token_hash = $2 where id = $1", [participantId, hashToken(token)]);
+  }
+
   async function createCup(client, fields) {
     const cup = await client.query(
       `insert into cups (name, invite_code, starts_on, days, prize, geofence) values ($1, $2, $3, $4, $5, $6) returning ${CUP_COLUMNS}`,
-      [fields.cupName, await uniqueCode(), fields.startsOn, rules.days, fields.prize, fields.geofence],
+      [fields.cupName, fields.code, fields.startsOn, rules.days, fields.prize, fields.geofence],
     );
     return cup.rows[0];
   }
 
-  function cupFields(body) {
+  /** Поля нового кубка из тела запроса и свободный код приглашения. Вызывается до транзакции: код подбирается своим соединением. */
+  async function cupFields(body) {
     return {
+      code: await uniqueCode(),
       cupName: cleanName(body?.cupName, "cupName"),
       startsOn: cleanDate(body?.startsOn),
       prize: typeof body?.prize === "string" ? body.prize.trim().slice(0, 120) || null : null,
@@ -268,13 +281,14 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   // С уже имеющимся ключом кубок создаёт POST /v1/profile/cups.
   app.post("/v1/cups", async (req, res) => {
     limit(req);
-    const fields = cupFields(req.body);
     const name = cleanName(req.body?.name);
+    const fields = await cupFields(req.body);
     const entry = await inTransaction(async (client) => {
       const rider = await createRider(client, name);
       const cup = await createCup(client, fields);
       const me = await addParticipant(client, { cupId: cup.id, riderId: rider.id, name, isAdmin: true });
       const token = await issueKey(client, rider.id, { participantId: me.id });
+      await mirrorKey(client, rider.id, me.id, token);
       return { cup: cupJson(cup), me: personJson(me), token };
     });
     res.status(201).json(entry);
@@ -290,6 +304,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       const rider = await createRider(client, name);
       const me = await addParticipant(client, { cupId: cup.id, riderId: rider.id, name });
       const token = await issueKey(client, rider.id, { participantId: me.id });
+      await mirrorKey(client, rider.id, me.id, token);
       return { cup: cupJson(cup), me: personJson(me), token };
     });
     res.status(201).json(entry);
@@ -297,43 +312,49 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
 
   // --- Код возврата: участник (или админ за него) получает одноразовый код на сутки. Код принадлежит профилю.
   const newRestoreCode = () => Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
-  async function issueRestoreCode(riderId) {
+  // byOwner: код выдал себе сам владелец. Код, выданный админом кубка, годится только для прежнего /v1/restore,
+  // который отключает телефоны владельца, — тихо добавить свой телефон к чужому профилю админ не может.
+  async function issueRestoreCode(riderId, byOwner) {
     const code = newRestoreCode();
-    await db.query("update riders set restore_code_hash = $1, restore_expires = now() + interval '24 hours' where id = $2", [
-      hashToken(code),
-      riderId,
-    ]);
+    await db.query(
+      "update riders set restore_code_hash = $1, restore_expires = now() + interval '24 hours', restore_by_owner = $3 where id = $2",
+      [hashToken(code), riderId, byOwner],
+    );
     return code;
   }
 
   app.post("/v1/participants/:id/restore", auth, async (req, res) => {
     const person = await findPerson(req);
     if (person.id !== req.me.id) adminOnly(req);
-    res.json({ code: await issueRestoreCode(person.rider_id), name: person.name, hours: 24 });
+    res.json({ code: await issueRestoreCode(person.rider_id, person.id === req.me.id), name: person.name, hours: 24 });
   });
 
   /**
    * Вход по коду возврата: профиль получает новый ключ, код гаснет.
    * replace: прежние ключи профиля отключаются (так работает нынешнее приложение: «старый телефон отключается»).
    * needCup: профилю без кубка код не подходит (прежний запрос отдаёт кубок, без него ответить нечем).
+   * ownerOnly: подходит только код, который владелец выдал себе сам.
    */
-  async function enterByRestoreCode(value, { replace, needCup, label = null }) {
+  async function enterByRestoreCode(value, { replace, needCup, ownerOnly = false, label = null }) {
     const code = typeof value === "string" ? value.trim().toUpperCase() : "";
     return inTransaction(async (client) => {
       const found = await client.query(
         `select id, name, case when avatar is null then null else avatar_version end as avatar,
                 extract(epoch from created_at)::float8 as created_at
          from riders
-         where restore_code_hash = $1 and restore_expires > now() and deleted_at is null
+         where restore_code_hash = $1 and restore_expires > now() and deleted_at is null and (restore_by_owner or not $2)
          for update`,
-        [code.length === 8 ? hashToken(code) : ""],
+        [code.length === 8 ? hashToken(code) : "", ownerOnly],
       );
       const rider = found.rows[0];
       const me = rider ? await activeParticipant(client, rider.id, null) : null;
       if (!rider || (needCup && !me)) throw new ApiError(404, "no_restore", "Код возврата не подошёл или истёк");
-      await client.query("update riders set restore_code_hash = null, restore_expires = null where id = $1", [rider.id]);
+      await client.query("update riders set restore_code_hash = null, restore_expires = null, restore_by_owner = false where id = $1", [
+        rider.id,
+      ]);
       if (replace) await client.query("update rider_keys set revoked_at = now() where rider_id = $1 and revoked_at is null", [rider.id]);
       const token = await issueKey(client, rider.id, { participantId: me?.id ?? null, label });
+      if (replace && me) await mirrorKey(client, rider.id, me.id, token);
       return { rider, me, token };
     });
   }
@@ -460,6 +481,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     return null;
   };
 
+  // Прежняя копия картинки в participants (до миграции 011) не должна пережить замену или удаление аватара.
+  const dropOldAvatar = (riderId) => db.query("update participants set avatar = null where rider_id = $1 and avatar is not null", [riderId]);
+
   // Аватар принадлежит профилю: он один во всех кубках. /v1/me/avatar — прежний адрес, /v1/profile/avatar — новый.
   const avatarBody = express.raw({ type: ["image/jpeg", "image/png"], limit: "300kb" });
   app.put(["/v1/me/avatar", "/v1/profile/avatar"], riderAuth, avatarBody, async (req, res) => {
@@ -468,11 +492,13 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       "update riders set avatar = $1, avatar_version = avatar_version + 1 where id = $2 returning avatar_version",
       [req.body, req.rider.id],
     );
+    await dropOldAvatar(req.rider.id);
     res.json({ avatar: updated.rows[0].avatar_version });
   });
 
   app.delete(["/v1/me/avatar", "/v1/profile/avatar"], riderAuth, async (req, res) => {
     await db.query("update riders set avatar = null, avatar_version = avatar_version + 1 where id = $1", [req.rider.id]);
+    await dropOldAvatar(req.rider.id);
     res.json({ avatar: null });
   });
 
@@ -530,9 +556,12 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     let saved = 0;
     if (columns.t.length > 0) {
       const inserted = await db.query(
-        `insert into track_points (rider_id, participant_id, ts, lat, lon, altitude_m, speed_mps, h_accuracy_m)
-         select $1, $8, to_timestamp(u.t), u.lat, u.lon, u.alt, u.speed, u.acc
-         from unnest($2::double precision[], $3::double precision[], $4::double precision[], $5::real[], $6::real[], $7::real[])
+        // Строка профиля запирается на чтение: удаление профиля (оно берёт её на запись) дождётся вставки,
+        // а вставка после удаления не найдёт владельца и ничего не запишет.
+        `with owner as (select id from riders where id = $1 and deleted_at is null for share)
+         insert into track_points (rider_id, participant_id, ts, lat, lon, altitude_m, speed_mps, h_accuracy_m)
+         select owner.id, $8, to_timestamp(u.t), u.lat, u.lon, u.alt, u.speed, u.acc
+         from owner, unnest($2::double precision[], $3::double precision[], $4::double precision[], $5::real[], $6::real[], $7::real[])
            as u(t, lat, lon, alt, speed, acc)
          on conflict do nothing`,
         // participant_id — справка, через какой кубок пришла точка (нужна только для отката миграции 011).

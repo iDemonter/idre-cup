@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { AppleError, appleVerifier, sameText, sha256Hex } from "./apple.js";
 
 const NONCE_TTL_SECONDS = 600;
+const GONE = "Удалён"; // что остаётся вместо имени после удаления профиля
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function mountProfiles(app, deps) {
@@ -109,8 +110,8 @@ export function mountProfiles(app, deps) {
   // --- Создать кубок с уже имеющимся ключом: тот же профиль становится его админом.
   app.post("/v1/profile/cups", riderAuth, async (req, res) => {
     limit(req);
-    const fields = cupFields(req.body);
     const name = req.body?.name === undefined ? req.rider.name : cleanName(req.body.name);
+    const fields = await cupFields(req.body);
     const entry = await inTransaction(async (client) => {
       const cup = await createCup(client, fields);
       const me = await addParticipant(client, { cupId: cup.id, riderId: req.rider.id, name, isAdmin: true });
@@ -197,32 +198,86 @@ export function mountProfiles(app, deps) {
     const id = UUID.test(req.params.device) ? req.params.device : null;
     if (id === req.key.id) throw new ApiError(409, "current_device", "Это устройство, с которого вы вошли: его отключить нельзя");
     const revoked = id
-      ? await db.query("update rider_keys set revoked_at = now() where id = $1 and rider_id = $2 and revoked_at is null", [id, req.rider.id])
-      : { rowCount: 0 };
-    if (revoked.rowCount === 0) throw new ApiError(404, "no_device", "Такого устройства у профиля нет");
+      ? await db.query(
+          "update rider_keys set revoked_at = now() where id = $1 and rider_id = $2 and revoked_at is null returning key_hash",
+          [id, req.rider.id],
+        )
+      : { rows: [] };
+    if (revoked.rows.length === 0) throw new ApiError(404, "no_device", "Такого устройства у профиля нет");
+    // Отключённый ключ не остаётся и в старой колонке участника (см. mirrorKey в api.js).
+    await db.query("update participants set device_token_hash = null where device_token_hash = $1", [revoked.rows[0].key_hash]);
     res.json({ ok: true });
   });
 
   // --- Код возврата: владелец выдаёт сам себе. Одноразовый, на сутки.
   app.post("/v1/profile/restore-code", riderAuth, async (req, res) => {
-    res.json({ code: await issueRestoreCode(req.rider.id), hours: 24 });
+    res.json({ code: await issueRestoreCode(req.rider.id, true), hours: 24 });
   });
 
   // --- Вход по коду возврата на новом телефоне: добавляется ещё одно устройство профиля, прежние продолжают работать.
+  // Подходит только код, который владелец выдал себе сам: код от админа кубка сюда не годится.
   app.post("/v1/profile/restore", async (req, res) => {
     limit(req);
     const { rider, me, token } = await enterByRestoreCode(req.body?.code, {
       replace: false,
       needCup: false,
+      ownerOnly: true,
       label: cleanLabel(req.body?.device),
     });
     res.json({ ...(await overview(rider, me)), token });
   });
 
+  /**
+   * Имя человека в сохранённых итогах событий и игр его кубков: итог хранится готовым JSON вместе с именами
+   * (и в вопросах викторины про день). Очки и места остаются, имя заменяется.
+   */
+  async function forgetNames(client, riderId) {
+    const mine = await client.query("select id, cup_id, name from participants where rider_id = $1", [riderId]);
+    if (mine.rows.length === 0) return;
+    const ids = new Set(mine.rows.map((row) => row.id));
+    const cups = [...new Set(mine.rows.map((row) => row.cup_id))];
+    const scrub = (value, names) => {
+      if (typeof value === "string") {
+        if (names.includes(value)) return GONE;
+        return names.reduce((text, name) => text.replaceAll(` ${name}?`, ` ${GONE}?`), value);
+      }
+      if (Array.isArray(value)) return value.map((item) => scrub(item, names));
+      if (value && typeof value === "object") {
+        const copy = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, scrub(item, names)]));
+        if (typeof copy.id === "string" && ids.has(copy.id) && "name" in copy) copy.name = GONE;
+        return copy;
+      }
+      return value;
+    };
+    const namesIn = (cupId) => mine.rows.filter((row) => row.cup_id === cupId).map((row) => row.name);
+    const events = await client.query("select id, cup_id, results from events where cup_id = any($1::uuid[]) and results is not null", [cups]);
+    for (const event of events.rows) {
+      const cleaned = scrub(event.results, namesIn(event.cup_id));
+      if (JSON.stringify(cleaned) !== JSON.stringify(event.results)) {
+        await client.query("update events set results = $2 where id = $1", [event.id, JSON.stringify(cleaned)]);
+      }
+    }
+    const games = await client.query("select id, cup_id, results, questions from games where cup_id = any($1::uuid[])", [cups]);
+    for (const game of games.rows) {
+      const names = namesIn(game.cup_id);
+      const results = scrub(game.results, names);
+      const questions = scrub(game.questions, names);
+      if (JSON.stringify([results, questions]) !== JSON.stringify([game.results, game.questions])) {
+        await client.query("update games set results = $2, questions = $3 where id = $1", [
+          game.id,
+          results === null ? null : JSON.stringify(results),
+          questions === null ? null : JSON.stringify(questions),
+        ]);
+      }
+    }
+  }
+
   // --- Удалить профиль вместе с треками. Делает только владелец; вернуть нельзя.
   app.delete("/v1/profile", riderAuth, async (req, res) => {
     const riderId = req.rider.id;
     await inTransaction(async (client) => {
+      // Строка профиля запирается: приём точек с другого телефона дождётся конца удаления и ничего не запишет.
+      await client.query("select 1 from riders where id = $1 for update", [riderId]);
       // Как и при удалении участника: кубок с другими людьми не остаётся без админа.
       const led = await client.query(
         `select c.name from participants p join cups c on c.id = p.cup_id
@@ -234,12 +289,13 @@ export function mountProfiles(app, deps) {
       if (led.rows.length > 0) {
         throw new ApiError(409, "admin_first", `Сначала передайте права админа в кубке «${led.rows[0].name}»`);
       }
+      await forgetNames(client, riderId);
       await client.query("delete from track_points where rider_id = $1", [riderId]);
       await client.query("delete from rider_keys where rider_id = $1", [riderId]);
       await client.query("delete from rider_logins where rider_id = $1", [riderId]);
       // Участия остаются строками ради истории кубков (дуэли, события), но без имени, ключа и картинки.
       await client.query(
-        `update participants set removed_at = coalesce(removed_at, now()), name = 'Удалён', is_admin = false,
+        `update participants set removed_at = coalesce(removed_at, now()), name = '${GONE}', is_admin = false,
                 device_token_hash = null, avatar = null, restore_code_hash = null, restore_expires = null
          where rider_id = $1`,
         [riderId],
@@ -253,7 +309,7 @@ export function mountProfiles(app, deps) {
         [riderId],
       );
       await client.query(
-        `update riders set name = 'Удалён', avatar = null, avatar_version = avatar_version + 1,
+        `update riders set name = '${GONE}', avatar = null, avatar_version = avatar_version + 1,
                 restore_code_hash = null, restore_expires = null, deleted_at = now()
          where id = $1`,
         [riderId],
@@ -266,7 +322,7 @@ export function mountProfiles(app, deps) {
   // --- Вход через Apple, шаг 1: одноразовое значение. Сервер помнит только его хеш.
   // Телефон кладёт requestNonce в запрос к Apple (ASAuthorizationAppleIDRequest.nonce), а nonce присылает на шаге 2.
   app.post("/v1/auth/apple/nonce", async (req, res) => {
-    limit(req);
+    limit(req, "apple-nonce|");
     const nonce = randomBytes(32).toString("base64url");
     const requestNonce = sha256Hex(nonce);
     await db.query("delete from login_nonces where expires_at < now()");
@@ -282,7 +338,7 @@ export function mountProfiles(app, deps) {
   //   запрос пришёл с действующим ключом → Apple ID привязывается к этому профилю (linked);
   //   иначе → создаётся новый профиль с привязкой (created); имя вводит человек, от Apple оно не берётся.
   app.post("/v1/auth/apple", async (req, res) => {
-    limit(req);
+    limit(req, "apple|");
     if (bearer(req)) await identify(req);
     const current = req.rider ?? null;
 
