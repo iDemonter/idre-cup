@@ -28,6 +28,8 @@ services:
       PORT: 8080
       APP_VERSION: ${APP_VERSION:-dev}
       DATABASE_URL: postgres://idrecup:${POSTGRES_PASSWORD}@db:5432/idrecup
+      # Вход через Apple: идентификатор приложения, для которого Apple выдаёт токен.
+      APPLE_AUDIENCE: ${APPLE_AUDIENCE:-com.idemonter.idrecup}
     ports:
       # Только на самой машине. Наружу сервер выходит через туннель, порт на роутере не открываем.
       - "127.0.0.1:${API_PORT:-8080}:8080"

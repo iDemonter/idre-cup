@@ -24,8 +24,8 @@ const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await db.connect();
 
 const people = await db.query(
-  `select p.id, p.name, c.name as cup, c.geofence from participants p join cups c on c.id = p.cup_id
-   where exists (select 1 from track_points t where t.participant_id = p.id
+  `select p.rider_id, p.name, c.name as cup, c.geofence from participants p join cups c on c.id = p.cup_id
+   where exists (select 1 from track_points t where t.rider_id = p.rider_id
                  and t.ts >= ($1::date::timestamp at time zone $2) and t.ts < (($1::date + 1)::timestamp at time zone $2))
    order by c.name, p.name`,
   [date, timezone],
@@ -36,10 +36,10 @@ for (const person of people.rows) {
   const found = await db.query(
     `select extract(epoch from ts)::float8 as t, lat, lon, coalesce(altitude_m, 0)::float8 as alt,
             coalesce(speed_mps, -1)::float8 as speed, h_accuracy_m::float8 as accuracy
-     from track_points where participant_id = $1
+     from track_points where rider_id = $1
        and ts >= ($2::date::timestamp at time zone $3) and ts < (($2::date + 1)::timestamp at time zone $3)
      order by ts`,
-    [person.id, date, timezone],
+    [person.rider_id, date, timezone],
   );
   const points = found.rows;
   const first = points[0];
