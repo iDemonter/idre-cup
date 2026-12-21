@@ -769,6 +769,12 @@ final class Session: ObservableObject {
     /// Личный запрос профиля (архив дней, Archive.swift): группа не нужна. Ошибку отдаёт вызвавшему:
     /// экрану нужно отличать «нет связи» от «пусто».
     func personal<Reply: Decodable>(_ path: String) async throws -> Reply {
+        // Экран мог открыться раньше, чем сервер ответил на запуск: ждём входа, а не сообщаем «нет связи».
+        var waits = 0
+        while phase == .loading, waits < 150, !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            waits += 1
+        }
         guard let api, hasProfile else { throw ApiFailure.offline }
         return try await api.send("GET", path)
     }

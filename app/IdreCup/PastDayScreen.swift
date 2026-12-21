@@ -49,7 +49,8 @@ struct PastDayScreen: View {
                     data: model.data,
                     terrain: terrain,
                     day: ReplayReply(date: day.day.date, tracks: [ReplayReply.Track(id: "me", name: "Вы", points: track.points)]),
-                    model: model
+                    model: model,
+                    zone: day.day.timeZone
                 )
                 .environmentObject(session)
             }

@@ -8,7 +8,7 @@ struct StatChartTile: View {
         case none
         /// Значения по дням от старых к новым: последний столбик — самый свежий день.
         case bars([Double])
-        /// По точке на день на склоне.
+        /// По яркой точке на день на склоне; до восьми в ряд, остальные места бледные.
         case dots(Int)
         /// Подпись под числом: «в движении 9 ч 40 мин».
         case note(String)
@@ -53,10 +53,11 @@ struct StatChartTile: View {
         case .bars(let values):
             bars(Array(values.suffix(Self.capacity)))
         case .dots(let count):
+            // Ряд всегда полный: дни на склоне яркие, остальные места бледные.
             HStack(spacing: 6) {
-                ForEach(0..<min(count, Self.capacity), id: \.self) { _ in
+                ForEach(0..<Self.capacity, id: \.self) { index in
                     Circle()
-                        .fill(Palette.accent)
+                        .fill(Palette.accent.opacity(index < count ? 1 : 0.28))
                         .frame(width: 11, height: 11)
                 }
             }
