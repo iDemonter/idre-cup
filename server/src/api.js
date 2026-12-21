@@ -14,6 +14,8 @@ import { TV_PAGE } from "./tv.js";
 import { loadResorts, resortOf, seasonDay, seasonTable } from "./season.js";
 import { mountProfiles } from "./profiles.js";
 import { mountMySeasons } from "./my-seasons.js";
+import { CUP_COLUMNS, PERSON_COLUMNS, createGroupStore, currentCupSql } from "./group-store.js";
+import { mountGroups } from "./groups.js";
 import { closingTime, dayState, htmlLines, mergeSkistar, parseEdsasdalen, parseFlottsbro, parseIdre, parseSkiStockholm, parseSkistar, summarizeForecast } from "./conditions.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // без похожих O/0 и I/1
@@ -22,16 +24,17 @@ const DEFAULT_TIMEZONE = "Europe/Stockholm";
 const MAX_BATCH = 5000;
 
 class ApiError extends Error {
-  constructor(status, code, message) {
+  /** details: добавочные поля ответа рядом с error и message (например, название группы при name_taken). */
+  constructor(status, code, message, details) {
     super(message ?? code);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
 const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 const newToken = () => randomBytes(32).toString("base64url");
-const newCode = () => Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
 
 function cleanName(value, field = "name") {
   if (typeof value !== "string") throw new ApiError(400, "bad_request", `Нужно поле ${field}`);
@@ -66,15 +69,10 @@ function cupJson(row) {
 
 // avatar: номер версии картинки или null, если аватара нет. Сама картинка: GET /v1/participants/:id/avatar.
 const personJson = (row) => ({ id: row.id, name: row.name, isAdmin: row.is_admin, avatar: row.avatar ?? null });
-// Аватар лежит в профиле (riders), участник кубка берёт его оттуда.
-const PERSON_COLUMNS =
-  "id, name, is_admin, rider_id, (select case when r.avatar is null then null else r.avatar_version end from riders r where r.id = participants.rider_id) as avatar";
+// Колонки участника и кубка (PERSON_COLUMNS, CUP_COLUMNS) — в group-store.js: участник принадлежит группе,
+// «кубок» прежних запросов — текущий кубок его группы.
 // Точки трека принадлежат профилю. Условие «точки участника $1» в запросах к track_points.
 const TRACK_OF = "rider_id = (select rider_id from participants where id = $1)";
-
-// Даты из Postgres приходят строками 2027-01-03, а не объектами Date: так не съезжает часовой пояс.
-const CUP_COLUMNS =
-  "id, name, invite_code, to_char(starts_on, 'YYYY-MM-DD') as starts_on, days, prize, timezone, geofence, home_lat, home_lon, to_char(season_from, 'YYYY-MM-DD') as season_from, to_char(season_to, 'YYYY-MM-DD') as season_to";
 
 /**
  * @param {import("express").Express} app
@@ -96,6 +94,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     ...(rules.resort.extraAreas ?? []),
   ];
   const resorts = loadResorts(rules);
+  // Группы, кубки в них, состав и сохранённые итоги (миграция 014).
+  const groups = createGroupStore({ db, rules, ApiError });
+  app.locals.groups = groups;
   const onTerritory = (point) => areas.some((area) => meters(area, point) <= area.radiusKm * 1000);
 
   // --- Защита от перебора кодов: не больше attemptLimit (30) попыток создать или войти за 10 минут с одного адреса.
@@ -141,10 +142,13 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     if (stale) await db.query("update rider_keys set last_used_at = now() where id = $1", [keyId]);
   }
 
-  /** Участие в кубке, выбранном на этом телефоне; если оно удалено или не выбрано — последнее участие профиля. */
+  /**
+   * Участие в группе, выбранной на этом телефоне; если оно удалено или не выбрано — последнее участие профиля.
+   * cup_id — текущий кубок этой группы: в него идут прежние запросы кубка.
+   */
   async function activeParticipant(client, riderId, preferredId) {
     const found = await client.query(
-      `select cup_id, ${PERSON_COLUMNS} from participants
+      `select ${currentCupSql("participants.group_id")} as cup_id, ${PERSON_COLUMNS} from participants
        where rider_id = $1 and removed_at is null
        order by (id = $2::uuid) desc nulls last, joined_at desc, id limit 1`,
       [riderId, preferredId ?? null],
@@ -209,13 +213,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     await client.query("update participants set device_token_hash = $2 where id = $1", [participantId, hashToken(token)]);
   }
 
-  async function createCup(client, fields) {
-    const cup = await client.query(
-      `insert into cups (name, invite_code, starts_on, days, prize, geofence) values ($1, $2, $3, $4, $5, $6) returning ${CUP_COLUMNS}`,
-      [fields.cupName, fields.code, fields.startsOn, rules.days, fields.prize, fields.geofence],
-    );
-    return cup.rows[0];
-  }
+  // Прежнее создание кубка: группа и кубок в ней с тем же названием.
+  const createCup = (client, fields) => groups.createLegacyCup(client, fields);
 
   /** Поля нового кубка из тела запроса и свободный код приглашения. Вызывается до транзакции: код подбирается своим соединением. */
   async function cupFields(body) {
@@ -228,26 +227,25 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     };
   }
 
+  const groupOfCup = async (client, cupId) => (await client.query("select group_id from cups where id = $1", [cupId])).rows[0].group_id;
+
+  // Прежний вход: человек становится участником группы и сразу попадает в состав её текущего кубка.
   async function addParticipant(client, { cupId, riderId, name, isAdmin = false }) {
-    const person = await client.query(
-      `insert into participants (cup_id, rider_id, name, is_admin) values ($1, $2, $3, $4) returning ${PERSON_COLUMNS}`,
-      [cupId, riderId, name, isAdmin],
-    );
-    return person.rows[0];
+    return groups.addMember(client, { groupId: await groupOfCup(client, cupId), riderId, name, isAdmin, joinCup: true });
   }
 
-  /** Есть ли в кубке место и свободно ли имя. Профиль, который уже в кубке, проверять не нужно. */
+  /** Есть ли в группе этого кубка место и свободно ли имя. Профиль, который уже в группе, проверять не нужно. */
   async function checkSeat(cupId, name) {
-    const people = await loadPeople(cupId);
-    if (people.length >= rules.maxParticipants) throw new ApiError(409, "cup_full", "В кубке уже нет мест");
-    if (people.some((person) => person.name.toLowerCase() === name.toLowerCase())) {
-      throw new ApiError(409, "name_taken", "Такое имя в кубке уже есть");
-    }
+    await groups.checkSeat(await groupOfCup(db, cupId), name, { legacy: true });
   }
 
+  /** Код приглашения принадлежит группе; прежним запросам отдаётся её текущий кубок. */
   async function findCupByCode(value) {
     const code = typeof value === "string" ? value.trim().toUpperCase() : "";
-    const cup = await db.query(`select ${CUP_COLUMNS} from cups where invite_code = $1`, [code]);
+    const cup = await db.query(
+      `select ${CUP_COLUMNS} from cups where id = (select ${currentCupSql("found.id")} from groups found where found.invite_code = $1)`,
+      [code],
+    );
     if (cup.rows.length === 0) throw new ApiError(404, "no_cup", "Кубка с таким кодом нет");
     return cup.rows[0];
   }
@@ -256,26 +254,18 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     if (!req.me.is_admin) throw new ApiError(403, "admin_only", "Это может только админ кубка");
   }
 
-  async function loadCup(cupId) {
-    const cup = await db.query(`select ${CUP_COLUMNS} from cups where id = $1`, [cupId]);
-    return cup.rows[0];
-  }
+  const loadCup = (cupId) => groups.loadCup(cupId);
+  // Состав кубка: кто идёт в таблицу, пары, события, дуэли и игры. У кубка без дат это вся группа.
+  const loadPeople = (cupId) => groups.roster(cupId);
+  // Все участники группы: список людей, «кто где», зачёт сезона.
+  const loadMembers = (groupId) => groups.members(groupId);
+  const uniqueCode = () => groups.uniqueCode();
 
-  async function loadPeople(cupId) {
-    const people = await db.query(
-      `select ${PERSON_COLUMNS} from participants where cup_id = $1 and removed_at is null order by joined_at`,
-      [cupId],
-    );
-    return people.rows;
-  }
-
-  async function uniqueCode() {
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      const code = newCode();
-      const taken = await db.query("select 1 from cups where invite_code = $1", [code]);
-      if (taken.rows.length === 0) return code;
-    }
-    throw new ApiError(500, "no_code", "Не удалось подобрать код");
+  /** Дуэли, ставки и игры — только для состава кубка. У прежних кубков в составе все, кто вошёл по коду. */
+  async function inCupOnly(req) {
+    const people = await loadPeople(req.me.cup_id);
+    if (!people.some((person) => person.id === req.me.id)) throw new ApiError(403, "not_in_cup", "Вы не в составе этого кубка");
+    return people;
   }
 
   // --- Кубок: создать. Прежний запрос нынешнего приложения: каждый раз новый профиль, ключ в заголовке не читается.
@@ -373,7 +363,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   // понимает, что участника убрали из кубка. Новое приложение спрашивает GET /v1/profile.
   app.get("/v1/me", riderAuth, async (req, res) => {
     if (!req.me) throw new ApiError(401, "bad_token", "Участник не найден или удалён");
-    const [cup, people] = await Promise.all([loadCup(req.me.cup_id), loadPeople(req.me.cup_id)]);
+    const [cup, people] = await Promise.all([loadCup(req.me.cup_id), loadMembers(req.me.group_id)]);
     res.json({ cup: cupJson(cup), me: personJson(req.me), participants: people.map(personJson) });
   });
 
@@ -403,31 +393,32 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const adminFields = ["name", "startsOn", "prize", "geofence", "seasonFrom", "seasonTo"].filter((field) => field in body);
     if (adminFields.length > 0) adminOnly(req);
     if ("name" in body) set("name", cleanName(body.name));
-    if ("startsOn" in body) set("starts_on", cleanDate(body.startsOn));
+    const startsOn = "startsOn" in body ? { value: cleanDate(body.startsOn) } : null;
     if ("prize" in body) set("prize", typeof body.prize === "string" ? body.prize.trim().slice(0, 120) || null : null);
     if ("geofence" in body) set("geofence", body.geofence !== false);
-    if ("seasonFrom" in body) set("season_from", cleanDate(body.seasonFrom));
-    if ("seasonTo" in body) set("season_to", cleanDate(body.seasonTo));
-    if (sets.length === 0) throw new ApiError(400, "bad_request", "Нечего менять");
+    // Даты сезона принадлежат группе, остальное — её текущему кубку.
+    const group = {};
+    if ("seasonFrom" in body) group.season_from = cleanDate(body.seasonFrom);
+    if ("seasonTo" in body) group.season_to = cleanDate(body.seasonTo);
+    if (sets.length === 0 && !startsOn && Object.keys(group).length === 0) throw new ApiError(400, "bad_request", "Нечего менять");
 
-    values.push(req.me.cup_id);
-    const cup = await db.query(`update cups set ${sets.join(", ")} where id = $${values.length} returning ${CUP_COLUMNS}`, values);
+    // Дата начала у прошедшего кубка с очками заводит новый кубок в группе: ответ — уже про него.
+    const cupId = await groups.patchLegacyCup(req.me, { sets, values, group, startsOn });
     statsCache.clear(); // могла смениться территория или дата начала
-    res.json({ cup: cupJson(cup.rows[0]) });
+    res.json({ cup: cupJson(await loadCup(cupId)) });
   });
 
   // --- Новый код приглашения (старый перестаёт работать).
   app.post("/v1/cup/code", auth, async (req, res) => {
     adminOnly(req);
-    const code = await uniqueCode();
-    const cup = await db.query(`update cups set invite_code = $1 where id = $2 returning ${CUP_COLUMNS}`, [code, req.me.cup_id]);
-    res.json({ cup: cupJson(cup.rows[0]) });
+    await groups.newCode(req.me.group_id);
+    res.json({ cup: cupJson(await loadCup(req.me.cup_id)) });
   });
 
   async function findPerson(req) {
     const person = await db.query(
-      `select ${PERSON_COLUMNS} from participants where id = $1 and cup_id = $2 and removed_at is null`,
-      [req.params.id, req.me.cup_id],
+      `select ${PERSON_COLUMNS} from participants where id = $1 and group_id = $2 and removed_at is null`,
+      [req.params.id, req.me.group_id],
     );
     if (person.rows.length === 0) throw new ApiError(404, "no_participant", "Такого участника в кубке нет");
     return person.rows[0];
@@ -443,7 +434,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const person = await findPerson(req);
     if (person.id !== req.me.id) adminOnly(req);
     const name = cleanName(req.body?.name);
-    const people = await loadPeople(req.me.cup_id);
+    const people = await loadMembers(req.me.group_id);
     if (people.some((other) => other.id !== person.id && other.name.toLowerCase() === name.toLowerCase())) {
       throw new ApiError(409, "name_taken", "Такое имя в кубке уже есть");
     }
@@ -469,7 +460,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     adminOnly(req);
     const person = await findPerson(req);
     await inTransaction(async (client) => {
-      await client.query("update participants set is_admin = false where cup_id = $1", [req.me.cup_id]);
+      await client.query("update participants set is_admin = false where group_id = $1", [req.me.group_id]);
       await client.query("update participants set is_admin = true where id = $1", [person.id]);
     });
     res.json({ ok: true });
@@ -509,12 +500,12 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     res.send(bytes);
   }
 
-  // Картинку видят только участники того же кубка. Адрес с ?v=версия можно кешировать навсегда.
+  // Картинку видят только участники той же группы. Адрес с ?v=версия можно кешировать навсегда.
   app.get("/v1/participants/:id/avatar", auth, async (req, res) => {
     const found = await db.query(
       `select r.avatar from participants p join riders r on r.id = p.rider_id
-       where p.id = $1 and p.cup_id = $2 and p.removed_at is null and r.avatar is not null`,
-      [req.params.id, req.me.cup_id],
+       where p.id = $1 and p.group_id = $2 and p.removed_at is null and r.avatar is not null`,
+      [req.params.id, req.me.group_id],
     );
     if (found.rows.length === 0) throw new ApiError(404, "no_avatar", "Аватара нет");
     sendAvatar(res, found.rows[0].avatar);
@@ -875,7 +866,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
 
   async function duelNames(cupId) {
     // С удалёнными участниками: их имена остаются в истории дуэлей.
-    const found = await db.query("select id, name from participants where cup_id = $1", [cupId]);
+    const found = await db.query("select id, name from participants where group_id = (select group_id from cups where id = $1)", [cupId]);
     return new Map(found.rows.map((row) => [row.id, row.name]));
   }
 
@@ -938,12 +929,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     if (typeof body.opponent !== "string" || !isUuid(body.opponent) || body.opponent === req.me.id) {
       throw new ApiError(400, "bad_duel", "Нужен соперник из кубка");
     }
-    const opponent = await db.query(
-      `select ${PERSON_COLUMNS} from participants where id = $1 and cup_id = $2 and removed_at is null`,
-      [body.opponent, cup.id],
-    );
-    if (opponent.rows.length === 0) throw new ApiError(404, "no_participant", "Такого участника в кубке нет");
-    const other = opponent.rows[0];
+    // И тот, кто вызывает, и соперник — из состава кубка.
+    const other = (await inCupOnly(req)).find((person) => person.id === body.opponent);
+    if (!other) throw new ApiError(404, "no_participant", "Такого участника в кубке нет");
 
     await refreshDuels(cup);
     const busy = await db.query(
@@ -976,6 +964,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const found = await db.query(`select ${DUEL_COLUMNS} from duels where id = $1 and cup_id = $2`, [id, cup.id]);
     const duel = found.rows[0];
     if (!duel) throw new ApiError(404, "no_duel", "Такой дуэли нет");
+    await inCupOnly(req);
     if (duel.challenger_id === req.me.id || duel.opponent_id === req.me.id) {
       throw new ApiError(403, "bet_own", "На свою дуэль ставить нельзя");
     }
@@ -1612,6 +1601,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     if (!Array.isArray(times) || times.length !== reaction.rounds || !times.every((time) => time === null || (Number.isFinite(time) && time >= 50 && time <= 5000))) {
       throw new ApiError(400, "bad_result", `Нужно ${reaction.rounds} времени в мс (null за фальстарт)`);
     }
+    await inCupOnly(req);
     const score = Math.round(times.reduce((sum, time) => sum + (time ?? reaction.falseStartMs), 0) / times.length);
     const updated = await db.query(
       `update games set entries = entries || jsonb_build_object($3::text, $4::jsonb)
@@ -1635,6 +1625,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const found = await db.query(`select ${GAME_COLUMNS} from games where id = $1 and cup_id = $2 and kind = 'quiz'`, [id, cup.id]);
     const game = found.rows[0];
     if (!game) throw new ApiError(404, "no_game", "Такой игры нет");
+    await inCupOnly(req);
     const { question, choice } = req.body ?? {};
     const step = quizPhase(game, await serverNow());
     if (step.phase !== "question" || step.index !== question) throw new ApiError(409, "quiz_closed", "Время на этот вопрос вышло");
@@ -1657,9 +1648,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   });
 
   app.get("/tv/:code/state", async (req, res) => {
-    const found = await db.query("select id from cups where invite_code = $1", [String(req.params.code).toUpperCase()]);
-    if (found.rows.length === 0) throw new ApiError(404, "no_cup", "Нет кубка с таким кодом");
-    const cup = await loadCup(found.rows[0].id);
+    const cup = await findCupByCode(req.params.code).catch(() => null);
+    if (!cup) throw new ApiError(404, "no_cup", "Нет кубка с таким кодом");
     const people = await loadPeople(cup.id);
     await refreshGames(cup, people);
     const names = new Map(people.map((person) => [person.id, person.name]));
@@ -1940,7 +1930,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const people = await loadPeople(cup.id);
     await refreshDuels(cup);
     await refreshEvents(cup, people);
-    const day = await scoredDay(cup, people, date);
+    // День прошедшего кубка с сохранённым итогом отдаётся как сохранён и больше не пересчитывается.
+    const saved = (await groups.resultsOf(cup))?.dayTables.find((table) => table.date === date);
+    const day = saved ?? (await scoredDay(cup, people, date));
     // Мои пройденные трассы за день: «Мой день» подписывает ими спуски.
     const mine = await dayStats(req.me.id, date, cup);
     const names = new Map(trails.map((trail) => [trail.number, trail.name]));
@@ -1965,6 +1957,14 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const now = await today(cup);
     await refreshDuels(cup);
     await refreshEvents(cup, people);
+    // Итог прошедшего кубка сохранён и больше не пересчитывается. Поля строки — прежние: то, что итог хранит
+    // сверх них (спуски, путь, скорость), отдаёт запрос прошедшего кубка в groups.js.
+    const saved = await groups.resultsOf(cup);
+    if (saved) {
+      const rows = saved.rows.map(({ ridden: _ridden, runs: _runs, distance: _distance, topSpeed: _topSpeed, ...row }) => row);
+      res.json({ today: now, dates: saved.dates, rows, jerseys: saved.jerseys });
+      return;
+    }
     const { dates, rows, jerseys } = await standingRows(cup, people, now);
     res.json({ today: now, dates, rows, jerseys });
   });
@@ -1973,6 +1973,14 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   app.get("/v1/crowns", auth, async (req, res) => {
     const cup = await loadCup(req.me.cup_id);
     const people = await loadPeople(cup.id);
+    const saved = await groups.resultsOf(cup);
+    if (saved) {
+      // Короны прошедшего кубка — как сохранены.
+      const kings = new Map(saved.crowns.map((crown) => [crown.number, crown.holder]));
+      const mine = saved.personal[req.me.id] ?? {};
+      res.json({ trails: trails.map((trail) => ({ number: trail.number, name: trail.name, holder: kings.get(trail.number) ?? null, mine: mine[trail.number] ?? null })) });
+      return;
+    }
     const { holders, personal } = await bestTimes(cup, people, await today(cup));
     const names = new Map(people.map((person) => [person.id, person.name]));
     const mine = personal.get(req.me.id) ?? new Map();
@@ -2022,9 +2030,12 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   const resortInfo = new Map(resorts.map((resort) => [resort.id, resort]));
   const trailInfo = new Map(resorts.flatMap((resort) => resort.info.map((trail) => [trail.id, { ...trail, resort: resort.id }])));
 
-  app.get("/v1/season", auth, async (req, res) => {
-    const cup = await loadCup(req.me.cup_id);
-    const people = await loadPeople(cup.id);
+  /**
+   * Зачёт сезона группы: все её участники, в составе они кубка или нет. cup — текущий кубок группы:
+   * от него берутся часы, территория и (через группу) свои даты сезона. meId — чьё «моё время» у корон.
+   */
+  async function seasonView(cup, meId) {
+    const people = await loadMembers(cup.group_id);
     const now = await today(cup);
     const { from, to } = seasonRange(cup, now);
     const until = to < now ? to : now;
@@ -2044,7 +2055,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const { rows, crowns, personal } = seasonTable(people, days, rules.season);
     const names = new Map(people.map((person) => [person.id, person.name]));
     const resortName = (id) => (id === "other" ? "Другое место" : resortInfo.get(id)?.name ?? id);
-    const mine = personal.get(req.me.id) ?? new Map();
+    const mine = personal.get(meId) ?? new Map();
     const crownList = [...crowns.entries()].map(([trail, holder]) => {
       const info = trailInfo.get(trail);
       return {
@@ -2057,7 +2068,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       };
     });
     crownList.sort((a, b) => a.resort.localeCompare(b.resort, "sv") || (a.name ?? "").localeCompare(b.name ?? "", "sv"));
-    res.json({
+    return {
       from,
       to,
       today: now,
@@ -2068,7 +2079,66 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
         history: row.history.slice(0, 30).map((day) => ({ ...day, resorts: day.resorts.map(resortName) })),
       })),
       crowns: crownList,
-    });
+    };
+  }
+
+  app.get("/v1/season", auth, async (req, res) => {
+    res.json(await seasonView(await loadCup(req.me.cup_id), req.me.id));
+  });
+
+  /**
+   * Итог кубка для сохранения (group-store.js, saveResults): таблица, майки, короны и рейтинг каждого дня —
+   * те же расчёты, что отдают /v1/standings, /v1/crowns и /v1/day на следующий день после кубка.
+   */
+  groups.setFinalizer(async (cup) => {
+    const people = await loadPeople(cup.id);
+    await refreshDuels(cup);
+    await refreshEvents(cup, people);
+    await refreshGames(cup, people);
+    // День после последнего: к нему прошли все дни кубка, и джокер закрывает любой из них.
+    const until = addDays(cup.starts_on, cup.days);
+    const { dates, rows, jerseys } = await standingRows(cup, people, until);
+    const dayTables = await Promise.all(dates.map((date) => scoredDay(cup, people, date)));
+    const { holders, personal } = await bestTimes(cup, people, until);
+    const names = new Map(people.map((person) => [person.id, person.name]));
+    for (const row of rows) {
+      const mine = dayTables.map((table) => table.rows.find((item) => item.id === row.id)).filter((item) => item && item.runs > 0);
+      row.ridden = mine.length;
+      row.runs = mine.reduce((sum, item) => sum + item.runs, 0);
+      row.distance = mine.reduce((sum, item) => sum + item.distance, 0);
+      row.topSpeed = mine.reduce((top, item) => Math.max(top, item.topSpeed), 0);
+    }
+    // Награда, как и майка, только у единоличного лидера.
+    const award = (value) => {
+      const ranked = rows.map((row) => ({ id: row.id, name: row.name, value: value(row) })).sort((a, b) => b.value - a.value);
+      return ranked.length === 0 || ranked[0].value <= 0 || ranked[1]?.value === ranked[0].value ? null : ranked[0];
+    };
+    return {
+      dates,
+      rows,
+      jerseys,
+      awards: {
+        topSpeed: award((row) => row.topSpeed),
+        vertical: award((row) => row.vertical),
+        runs: award((row) => row.runs),
+        crowns: award((row) => row.crowns),
+      },
+      crowns: trails
+        .filter((trail) => holders.has(trail.number))
+        .map((trail) => {
+          const holder = holders.get(trail.number);
+          return {
+            number: trail.number,
+            label: trailLabel(trail.number),
+            name: trail.name,
+            resort: resortInfo.get(trailInfo.get(`idre:${trail.number}`)?.resort)?.name ?? rules.resort.name,
+            holder: { id: holder.id, name: names.get(holder.id) ?? "?", seconds: holder.seconds },
+          };
+        }),
+      // Лучшее время каждого на каждой трассе: по нему прежний /v1/crowns отдаёт «моё время».
+      personal: Object.fromEntries([...personal].map(([id, times]) => [id, Object.fromEntries(times)])),
+      dayTables,
+    };
   });
 
   // --- Курорты сезона: список и трассы одного курорта для карты.
@@ -2204,7 +2274,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
 
   // --- Где сейчас участники: последняя точка каждого за 15 минут.
   app.get("/v1/live", auth, async (req, res) => {
-    const people = await loadPeople(req.me.cup_id);
+    const people = await loadMembers(req.me.group_id);
     const found = await db.query(
       `select distinct on (p.id) p.id as participant_id, extract(epoch from t.ts)::float8 as t, t.lat, t.lon
        from participants p join track_points t on t.rider_id = p.rider_id
@@ -2239,6 +2309,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     findCupByCode,
     activeParticipant,
     loadPeople,
+    loadMembers,
+    currentCupSql,
     issueRestoreCode,
     enterByRestoreCode,
     cleanName,
@@ -2248,6 +2320,24 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     PERSON_COLUMNS,
     fetcher,
     appleAudience,
+    clearStats: () => statsCache.clear(),
+  });
+
+  // --- Группы и кубки в них: /v1/groups….
+  mountGroups(app, {
+    db,
+    rules,
+    ApiError,
+    groups,
+    limit,
+    riderAuth,
+    activeParticipant,
+    cleanName,
+    cleanDate,
+    loadCup,
+    seasonView,
+    sendAvatar,
+    resorts,
     clearStats: () => statsCache.clear(),
   });
 }

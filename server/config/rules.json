@@ -2,6 +2,9 @@
   "version": 9,
   "maxParticipants": 8,
   "days": 6,
+  "cup": {
+    "saveResultsHour": 12
+  },
   "jokersPerWeek": 1,
   "lastDayMultiplier": 2,
   "day": {
