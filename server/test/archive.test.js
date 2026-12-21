@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { DEFAULT_TIME_ZONE, PARSER_VERSION, archiveDays, fingerprint, localDates, trackRulesOf } from "../src/archive.js";
+import { DEFAULT_TIME_ZONE, PARSER_VERSION, archiveDays, archiveGroups, fingerprint, localDates, trackRulesOf, zoneByLongitude } from "../src/archive.js";
 import { loadResorts, seasonDay } from "../src/season.js";
 import { Phone, drive, loadHill, ski } from "./day-sim.js";
 
@@ -82,6 +82,8 @@ function assertConsistent(day) {
   assert.equal(day.rulesVersion, rules.version);
   assert.equal(day.parserVersion, PARSER_VERSION);
   assert.ok(day.movingTime > 0 && day.movingTime <= day.source.last - day.segments[0].start + 3600);
+  // Весь путь дня — спуски, подъёмы и перегоны: не меньше пути на спусках и подъёмах вместе.
+  assert.ok(day.totalDistance >= Math.floor(sum(day.segments, (segment) => segment.distance)), "весь путь");
   day.segments.forEach((segment, index) => {
     assert.equal(segment.index, index);
     assert.ok(segment.end > segment.start && segment.vertical >= rules.track.minVerticalMeters);
@@ -155,7 +157,7 @@ test("архив: трасса у спуска — идентификатор, �
   assert.equal(day.runs, 1);
   assert.equal(run.trails.length, 1);
   const [trail] = run.trails;
-  assert.deepEqual({ id: trail.id, label: trail.label, name: trail.name }, { id: "idre:1", label: "1", name: piste.name });
+  assert.deepEqual({ id: trail.id, label: trail.label, name: trail.name, length: trail.length }, { id: "idre:1", label: "1", name: piste.name, length: 875 });
   assert.ok(Math.abs(trail.seconds - piste.length / 9) < 5, `время ${trail.seconds} с на ${piste.length} м`);
   assert.equal(trail.seconds, Math.round((trail.end - trail.start) * 10) / 10);
   assert.ok(trail.start >= run.start - 20 && trail.end <= run.end + 5);
@@ -224,6 +226,35 @@ test("архив: пояс вне каталога приходит параме
   const moved = resorts.map((resort) => (resort.id === "idre-fjall" ? { ...resort, timezone: "America/Denver" } : resort));
   assert.deepEqual(archive(here.points, { resorts: moved }).map((day) => [day.date, day.timeZone]), [["2027-01-10", "America/Denver"]]);
   assert.throws(() => archive(off.points, { timeZone: "Nowhere/Nothing" }), RangeError);
+});
+
+test("архив: пояс вне каталога по долготе — функцией от точки", () => {
+  assert.deepEqual([18.07, 12.86, 0, -3, 139.7, -105.9, 179, -179].map(zoneByLongitude), [
+    "Etc/GMT-1", "Etc/GMT-1", "Etc/GMT", "Etc/GMT", "Etc/GMT-9", "Etc/GMT+7", "Etc/GMT-12", "Etc/GMT+12",
+  ]);
+  // 20:30 UTC: на долготе 17,9° (UTC+1) ещё 10 января, а в поясе UTC+9 уже 11-е.
+  const phone = skiDay(nowhere, { seed: 3, laps: 2, start: Date.UTC(2027, 0, 10, 20, 30) / 1000 });
+  const byPoint = archive(phone.points, { timeZone: (point) => zoneByLongitude(point.lon) });
+  assert.deepEqual(byPoint.map((day) => [day.date, day.timeZone]), [["2027-01-10", "Etc/GMT-1"]]);
+  assert.deepEqual(archive(phone.points, { timeZone: () => "Etc/GMT-9" }).map((day) => day.date), ["2027-01-11"]);
+  assert.deepEqual(byPoint[0].segments, archive(phone.points, { timeZone: "Etc/GMT-1" })[0].segments);
+});
+
+test("архив: группы без спусков видны отдельно, со своим отпечатком", () => {
+  // Утро на Åre со спусками, вечером только подъём на Idre.
+  const morning = skiDay(are, { seed: 7, laps: 3 });
+  const line = idre.oriented(idre.data.lifts.find((lift) => lift.length > 450).coords, false);
+  const evening = new Phone(idre, { seed: 6, start: at(15) });
+  evening.place = line[0];
+  evening.wait(60);
+  evening.travel(line, 4.8);
+  evening.wait(60);
+  const { days, quiet } = archiveGroups([...morning.points, ...evening.points], { resorts, rules });
+  assert.deepEqual(days.map((day) => day.key), ["2026-12-28|are"]);
+  assert.deepEqual(quiet, [
+    { key: "2026-12-28|idre-fjall", date: "2026-12-28", timeZone: DEFAULT_TIME_ZONE, resort: "idre-fjall", source: fingerprint(evening.points) },
+  ]);
+  assert.deepEqual(days, archive([...morning.points, ...evening.points]));
 });
 
 test("архив: местная дата знает про летнее время", () => {

@@ -9,6 +9,8 @@
 //   - точки делятся ещё и по местной дате места, так что на вход можно дать несколько дней сразу;
 //   - точки вне кругов курортов не выбрасываются: это день «вне каталога» с координатами центра катания;
 //   - спуски и подъёмы отдаются по одному, у подъёма опознаётся лифт.
+//
+// В базу записи кладёт archive-store.js.
 
 import { analyze } from "./analyzer.js";
 import { resortOf } from "./season.js";
@@ -69,6 +71,17 @@ export function localDates(timeZone) {
     }
     return date;
   };
+}
+
+/**
+ * Пояс по долготе для места вне каталога: целое число часов от UTC, без летнего времени и границ стран.
+ * Для местной даты дня катания этого хватает: граница суток сдвигается на час-два ночью.
+ * Имена поясов Etc/GMT идут с обратным знаком: Etc/GMT-1 — это UTC+1.
+ */
+export function zoneByLongitude(lon) {
+  const hours = Math.max(-12, Math.min(12, Math.round(lon / 15)));
+  if (hours === 0) return "Etc/GMT";
+  return `Etc/GMT${hours > 0 ? "-" : "+"}${Math.abs(hours)}`;
 }
 
 const tenth = (value) => Math.round(value * 10) / 10;
@@ -140,7 +153,8 @@ function ridingCenter(points, runs) {
  * @param {object[]} options.resorts каталог: loadResorts(rules). Пояс курорта — его поле timezone,
  *   без него DEFAULT_TIME_ZONE
  * @param {object} options.rules config/rules.json целиком: пороги разбора и version
- * @param {string} [options.timeZone] пояс для точек вне каталога
+ * @param {string | ((point: object) => string)} [options.timeZone] пояс для точек вне каталога:
+ *   имя пояса или функция от точки (например, zoneByLongitude по её долготе)
  * @returns {object[]} записи дней, по одной на пару «местная дата + место», по порядку дат. В записи:
  *   key        — `${date}|${resort ?? "off"}`: одна запись на человека с таким ключом
  *   date       — местная дата места, ГГГГ-ММ-ДД; timeZone — пояс, по которому она взята
@@ -148,15 +162,25 @@ function ridingCenter(points, runs) {
  *   lat, lon   — центр катания для дня вне каталога, у курорта null
  *   vertical   — перепад на спусках, м; runs, lifts — число спусков и подъёмов
  *   topSpeed   — максимальная скорость на спусках, м/с; distance — путь на спусках, м
- *   movingTime — время в движении, с
+ *   totalDistance — весь путь дня без дороги на машине, м; movingTime — время в движении, с
  *   source     — отпечаток точек этой записи: { count, last }
  *   rulesVersion, parserVersion — чем посчитано
  *   segments   — спуски и подъёмы по времени: { index, kind: "run" | "lift", start, end, vertical, distance, topSpeed }
- *                и у спуска trails: [{ id, label, name, start, end, seconds }] — пройденные трассы
+ *                и у спуска trails: [{ id, label, name, length, start, end, seconds }] — пройденные трассы
  *                с зачётным временем по створам (обычно одна или ни одной),
  *                у подъёма lift: { name, kind } или null
  */
-export function archiveDays(points, { resorts, rules, timeZone = DEFAULT_TIME_ZONE }) {
+export function archiveDays(points, options) {
+  return archiveGroups(points, options).days;
+}
+
+/**
+ * То же, что archiveDays, и ещё quiet: группы точек «дата + место», в которых спусков нет.
+ * У них только { key, date, timeZone, resort, source }. По ним хранилище видит, что точки записи
+ * изменились так, что дня катания больше нет, и отличает это от «точки те же, изменились правила».
+ */
+export function archiveGroups(points, { resorts, rules, timeZone = DEFAULT_TIME_ZONE }) {
+  const offZone = typeof timeZone === "function" ? timeZone : () => timeZone;
   const trackRules = trackRulesOf(rules);
   const readers = new Map();
   const dateIn = (zone, t) => {
@@ -168,7 +192,7 @@ export function archiveDays(points, { resorts, rules, timeZone = DEFAULT_TIME_ZO
   const groups = new Map();
   for (const point of points) {
     const resort = resortOf(resorts, point);
-    const zone = resort ? resort.timezone ?? DEFAULT_TIME_ZONE : timeZone;
+    const zone = resort ? resort.timezone ?? DEFAULT_TIME_ZONE : offZone(point);
     const date = dateIn(zone, point.t);
     const key = `${date}|${resort?.id ?? OFF_CATALOG}`;
     if (!groups.has(key)) groups.set(key, { key, date, zone, resort, points: [] });
@@ -176,11 +200,15 @@ export function archiveDays(points, { resorts, rules, timeZone = DEFAULT_TIME_ZO
   }
 
   const days = [];
+  const quiet = [];
   for (const group of groups.values()) {
     const stats = analyze(group.points, trackRules);
-    // День без единого спуска — не день катания: так же считает seasonDay.
-    if (stats.runs === 0) continue;
     const { resort } = group;
+    // День без единого спуска — не день катания: так же считает seasonDay.
+    if (stats.runs === 0) {
+      quiet.push({ key: group.key, date: group.date, timeZone: group.zone, resort: resort?.id ?? null, source: fingerprint(group.points) });
+      continue;
+    }
     const trailInfo = new Map((resort?.info ?? []).map((trail) => [trail.id, trail]));
 
     const segments = stats.segments.map((segment, index) => {
@@ -199,6 +227,7 @@ export function archiveDays(points, { resorts, rules, timeZone = DEFAULT_TIME_ZO
           id: number,
           label: trailInfo.get(number)?.label ?? null,
           name: trailInfo.get(number)?.name ?? null,
+          length: trailInfo.get(number)?.length ?? null,
           start,
           end,
           seconds,
@@ -224,6 +253,7 @@ export function archiveDays(points, { resorts, rules, timeZone = DEFAULT_TIME_ZO
       lifts: stats.segments.length - stats.runs,
       topSpeed: stats.topSpeed,
       distance: Math.round(stats.runDistance),
+      totalDistance: Math.round(stats.totalDistance),
       movingTime: Math.round(stats.movingTime),
       source: fingerprint(group.points),
       rulesVersion: rules.version,
@@ -231,5 +261,6 @@ export function archiveDays(points, { resorts, rules, timeZone = DEFAULT_TIME_ZO
       segments,
     });
   }
-  return days.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.segments[0].start - b.segments[0].start));
+  days.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.segments[0].start - b.segments[0].start));
+  return { days, quiet };
 }
