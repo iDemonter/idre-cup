@@ -13,6 +13,8 @@ struct MyDayScreen: View {
     @State private var conditions: ConditionsReply?
     /// Показать демо-день (трек строит RootView: ему известны трассы и рельеф).
     let startDemo: () -> Void
+    /// Кнопка «Карта» в карточке лыжной школы: открыть карту на месте сбора.
+    var showOnMap: (FamilyPlan.Place) -> Void = { _ in }
 
     var body: some View {
         ScrollView {
@@ -29,6 +31,8 @@ struct MyDayScreen: View {
                     // На склоне: запись, что сейчас и последний спуск, потом итоги. Погода — полосой ниже.
                     RecordBar(tracker: tracker)
                     alwaysNote
+                    // Лыжная школа детей: когда забрать — важнее последнего спуска.
+                    schoolCard
                     RideCard(tracker: tracker)
                     if hasDay {
                         DayHero(state: tracker.isRecording ? .recording : .paused, stats: tracker.stats)
@@ -40,6 +44,7 @@ struct MyDayScreen: View {
                     // Кнопка записи всегда первая: утром её не надо искать под погодой.
                     recordButton
                     alwaysNote
+                    schoolCard
                     if hasDay || tracker.isDemo {
                         // День накатан: весь итог на одном экране.
                         DayHero(state: .off, stats: tracker.stats)
@@ -121,6 +126,22 @@ struct MyDayScreen: View {
         let from = segment.start.timeIntervalSince1970 - 40
         let to = segment.end.timeIntervalSince1970 + 40
         return trails.first { $0.start >= from && $0.end <= to }
+    }
+
+    // MARK: - Лыжная школа
+
+    /// Карточка лыжной школы в дни занятий из личного плана. Плана нет — карточки нет.
+    /// Время на ней обновляется раз в минуту: «Сбор в …» сменяется на «Забрать в …».
+    @ViewBuilder
+    private var schoolCard: some View {
+        if let plan = session.plan, !tracker.isDemo {
+            TimelineView(.everyMinute) { context in
+                let lessons = plan.lessons(on: context.date)
+                if !lessons.isEmpty {
+                    SkiSchoolCard(lessons: lessons, now: context.date, showOnMap: showOnMap)
+                }
+            }
+        }
     }
 
     // MARK: - Шапка

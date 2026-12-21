@@ -209,6 +209,41 @@ if (process.env.DEMO_GROUPS === "1") {
   await call("POST", "/v1/tracks", { token: dasha.token, body: { points: lap(now - 540, 17.3, 450) } });
 }
 
+// Личный план Ивана: свой домик и лыжная школа детей сегодня (план кладёт в базу владелец сервера,
+// через API его не записать). Всё выдумано: домик стоит в Fjällbyn, группы и время — не настоящие.
+// Занятие идёт прямо сейчас, чтобы на снимке «Моего дня» была карточка «забрать».
+if (process.env.DATABASE_URL) {
+  const { cleanPlan } = await import("../src/plan.js");
+  const { default: pg } = await import("pg");
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const stockholm = (seconds) => {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+        .formatToParts(new Date(seconds * 1000))
+        .map((part) => [part.type, part.value]),
+    );
+    return { day: `${parts.year}-${parts.month}-${parts.day}`, clock: `${parts.hour}:${parts.minute}` };
+  };
+  const today = stockholm(now).day;
+  const inDays = (days) => stockholm(now + days * 86_400).day;
+  // Начало полчаса назад, конец через час; около полуночи не переходим на другие сутки.
+  const start = stockholm(now - 1800).day === today ? stockholm(now - 1800).clock : "00:00";
+  const end = stockholm(now + 3600).day === today ? stockholm(now + 3600).clock : "23:59";
+  const plan = cleanPlan({
+    stay: { title: "Наш домик", lat: 61.88437, lon: 12.83965, from: inDays(-1), to: inDays(5) },
+    lessons: [
+      { title: "Лыжная школа", who: "младшие", group: "Knatte nivå 2", from: today, to: inDays(2), start, end, place: { name: "Väst mellan", lat: 61.89115, lon: 12.82893 } },
+      { title: "Лыжная школа", who: "старшая", group: "Patrull nivå 1", from: today, to: inDays(2), start, end, place: { name: "Askes skidområde", lat: 61.89076, lon: 12.82697 } },
+    ],
+  });
+  await db.query(
+    "insert into rider_plans (rider_id, plan) select rider_id, $2 from participants where id = $1",
+    [ids["Иван"], plan],
+  );
+  await db.end();
+}
+
 // «Мои сезоны»: у Ивана есть ещё прошлый сезон и второй курорт (Åre), чтобы было что показать в списке сезонов,
 // в итогах «за всё время» и в истории по трассе.
 // - День на Åre девять дней назад идёт обычным путём, как с телефона. Он в нынешнем сезоне, поэтому виден

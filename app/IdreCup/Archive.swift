@@ -290,9 +290,12 @@ enum Archive {
         return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text
     }
 
-    /// Ошибка запроса в виде, который показывает экран.
+    /// Код ошибки «ответ пришёл, но не разобран» (API.send).
+    static let unreadable = "bad_reply"
+
+    /// Ошибка запроса в виде, который показывает экран. Неизвестная ошибка — не «нет связи»: о сети говорит только API.
     static func failure(_ error: Error) -> ApiFailure {
-        (error as? ApiFailure) ?? .offline
+        (error as? ApiFailure) ?? ApiFailure(code: "unknown", message: "Что-то пошло не так. Попробуйте ещё раз.")
     }
 
     /// Модель курорта для повтора и цветов трасс. Idre в каталоге сервера — «idre-fjall», в приложении — «idre».
@@ -350,19 +353,19 @@ extension Session {
     /// Сезоны, в которых есть дни, и итог за всё время.
     func mySeasons() async throws -> MySeasonsReply {
         if let demo = ArchiveDemo.mode { return try await demo.seasons() }
-        return try await personal("/v1/profile/seasons")
+        return try await archive("/v1/profile/seasons")
     }
 
     /// Итоги, рекорды, дни и трассы сезона. `id` — год начала сезона или `all`.
     func mySeason(_ id: String) async throws -> MySeasonReply {
         if let demo = ArchiveDemo.mode { return try await demo.season(id) }
-        return try await personal("/v1/profile/seasons/" + Archive.escaped(id))
+        return try await archive("/v1/profile/seasons/" + Archive.escaped(id))
     }
 
     /// Один день: итог, спуски и подъёмы, трек для повтора.
     func rideDay(_ id: String) async throws -> RideDayReply {
         if let demo = ArchiveDemo.mode { return try await demo.day(id) }
-        return try await personal("/v1/profile/days/" + Archive.escaped(id))
+        return try await archive("/v1/profile/days/" + Archive.escaped(id))
     }
 
     /// История по трассе за сезон или за всё время (`season == nil`).
@@ -370,7 +373,33 @@ extension Session {
         if let demo = ArchiveDemo.mode { return try await demo.trail(trail) }
         var path = "/v1/profile/trails/" + Archive.escaped(trail)
         if let season, season != "all" { path += "?season=" + Archive.escaped(season) }
-        return try await personal(path)
+        return try await archive(path)
+    }
+
+    /// Запрос архива с сервера. Для проверки снимков записывает, чем он кончился (ArchiveCheck).
+    private func archive<Reply: Decodable>(_ path: String) async throws -> Reply {
+        do {
+            let reply: Reply = try await personal(path)
+            ArchiveCheck.note("ok \(path)")
+            return reply
+        } catch {
+            // Отменённый запрос (экран закрыли) — не сбой загрузки.
+            if !Task.isCancelled { ArchiveCheck.note("failed \(Archive.failure(error).code) \(path)") }
+            throw error
+        }
+    }
+}
+
+/// Проверка снимков экрана (`-archiveCheck YES`): чем кончился каждый запрос архива, по строке на запрос
+/// в Documents/archive-check.txt. Шаг снимков читает файл и не даёт экрану ошибки сойти за снимок с данными.
+enum ArchiveCheck {
+    private static let isOn = UserDefaults.standard.bool(forKey: "archiveCheck")
+
+    static func note(_ line: String) {
+        guard isOn, let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let file = folder.appendingPathComponent("archive-check.txt")
+        let old = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        try? (old + line + "\n").write(to: file, atomically: true, encoding: .utf8)
     }
 }
 

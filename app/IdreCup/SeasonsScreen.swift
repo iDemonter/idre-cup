@@ -21,8 +21,9 @@ struct SeasonsScreen: View {
     @State private var showsAllTrails = false
 
     private static let everything = "all"
-    /// Сколько строк видно, пока список не раскрыт.
+    /// Сколько дней и трасс видно, пока список не раскрыт.
     private static let shortList = 4
+    private static let shortTrails = 3
 
     private struct Option: Identifiable, Hashable {
         let id: String
@@ -220,8 +221,8 @@ struct SeasonsScreen: View {
                         RecordRow(
                             symbol: "clock.fill",
                             title: "Лучшее время",
-                            value: "\(Format.lap(best.seconds)) · \(best.trail.title)",
-                            place: best.day.place,
+                            value: Format.lap(best.seconds),
+                            place: best.trail.title,
                             date: Format.dateShort(best.day.date)
                         )
                     }
@@ -262,7 +263,7 @@ struct SeasonsScreen: View {
     @ViewBuilder
     private func trails(_ all: [MySeasonReply.Trail]) -> some View {
         if !all.isEmpty {
-            let shown = showsAllTrails ? all : Array(all.prefix(Self.shortList))
+            let shown = showsAllTrails ? all : Array(all.prefix(Self.shortTrails))
             SectionTitle("ПО ТРАССАМ")
             VStack(spacing: 6) {
                 ForEach(shown) { trail in

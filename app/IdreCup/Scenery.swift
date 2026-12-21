@@ -10,6 +10,11 @@ struct SceneryData: Decodable {
         let name: String?
         let east: Double
         let north: Double
+        /// Подпись в карточке вместо вида места: у своих мест (домик, сбор школы) — даты и время.
+        let detail: String?
+
+        /// Своё место из личного плана: домик или сбор лыжной школы (Family.swift).
+        var isFamily: Bool { kind == "cabin" || kind == "school" }
 
         /// Название вида места по-русски.
         var kindTitle: String {
@@ -24,6 +29,8 @@ struct SceneryData: Decodable {
             case "shelter": return "Укрытие с очагом"
             case "fuel": return "Заправка"
             case "parking": return "Парковка"
+            case "cabin": return "Жильё"
+            case "school": return "Сбор лыжной школы"
             default: return "Место"
             }
         }
@@ -40,6 +47,8 @@ struct SceneryData: Decodable {
             case "shelter": return "flame.fill"
             case "fuel": return "fuelpump.fill"
             case "parking": return "parkingsign"
+            case "cabin": return "house.fill"
+            case "school": return "figure.skiing.downhill"
             default: return "mappin"
             }
         }

@@ -33,6 +33,10 @@ docker compose up -d --build
 ```bash
 cd ~/idre-cup/server
 docker compose stop api
+# сначала поздние миграции, от новой к старой: 014 (группы), 013 (личные планы), 012 (архив катания)
+docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/014-groups.sql
+docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/013-plans.sql
+docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/012-ride-archive.sql
 docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/011-profiles.sql
 # затем вернуть на main код до профилей: автообновление поставит его и запустит api
 ```
@@ -60,7 +64,7 @@ docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rol
 
 Сервер продолжает вести старые колонки (`participants.cup_id`, `cups.invite_code`, `cups.season_from`, `cups.season_to`). Поэтому если автообновление само вернуло прежний код на новую схему, люди входят, видят рейтинг и отправляют точки как раньше; не работают только создание кубка и вход новых людей по коду — до скрипта отката.
 
-Откат 014 — `db/rollback/014-groups.sql`, тем же порядком: остановить API, выполнить скрипт, вернуть прежний код. Каждая группа снова становится одним кубком — своим текущим (незаконченным, иначе последним): в нём все её участники, код и даты сезона. Что теряется (состав кубков, сохранённые итоги прошедших кубков, связь прошлых кубков группы с людьми), написано в начале скрипта. Если откатываются и 012, и 011, скрипт 014 выполняется первым.
+Откат 014 — `db/rollback/014-groups.sql`, тем же порядком: остановить API, выполнить скрипт, вернуть прежний код. Каждая группа снова становится одним кубком — своим текущим (незаконченным, иначе последним): в нём все её участники, код и даты сезона. Что теряется (состав кубков, сохранённые итоги прошедших кубков, связь прошлых кубков группы с людьми), написано в начале скрипта. Откаты идут от новой миграции к старой: 014 → 013 → 012 → 011, поэтому скрипт 014 всегда выполняется первым. Личные планы (`rider_plans`, миграция 013) ни миграция 014, ни её откат не трогают: план принадлежит профилю, а не группе.
 
 ```bash
 cd ~/idre-cup/server
@@ -104,6 +108,20 @@ docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rol
 ```bash
 gunzip -c ~/idre-cup-backups/idrecup_ДАТА.sql.gz | docker compose exec -T db psql -U idrecup -d idrecup
 ```
+
+## Личный план
+
+Своё жильё и занятия детей (лыжная школа) — `docs/spec-additions-family-2026-12.md`. План принадлежит профилю, а не группе: его видит только владелец, и при смене группы он остаётся. Файл с планом в репозиторий не кладём: в нём адрес и расписание семьи.
+
+```bash
+cd ~/idre-cup/server
+docker compose exec -T api node src/plan-cli.js people                       # id профилей и их группы; у кого план — [план]
+docker compose exec -T api node src/plan-cli.js set <id> <id> < ~/plan.json   # один план обоим родителям
+docker compose exec -T api node src/plan-cli.js show <id>
+docker compose exec -T api node src/plan-cli.js clear <id> <id>
+```
+
+План лежит в базе (таблица `rider_plans`) и попадает в ночную копию. Телефон получит его при следующем открытии приложения.
 
 ## Адрес в интернете
 

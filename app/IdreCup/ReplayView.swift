@@ -10,6 +10,8 @@ struct ReplayView: View {
     var day: ReplayReply?
     /// Курорт прошлого дня: его камера, лес и раскраска. Без него — Idre Fjäll.
     var model: ResortModel?
+    /// Пояс прошлого дня: часы повтора идут по времени курорта. Без него — по времени телефона.
+    var zone: String?
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
 
@@ -161,7 +163,7 @@ struct ReplayView: View {
                 Text(day.map { "ПОВТОР · \(Format.date($0.date).uppercased())" } ?? "ПОВТОР ДНЯ")
                     .font(Typo.overline)
                     .foregroundStyle(Palette.textSecondary)
-                Text(range == nil ? "—" : Format.clock(Date(timeIntervalSince1970: clock)))
+                Text(range == nil ? "—" : zone.map { Format.clock(clock, zone: $0) } ?? Format.clock(Date(timeIntervalSince1970: clock)))
                     .font(Typo.numberL)
                     .foregroundStyle(Palette.textPrimary)
                     .monospacedDigit()

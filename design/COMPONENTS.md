@@ -171,7 +171,7 @@
 
 ## Мои сезоны
 
-Шаг 2 предложения 16 (21.12.2026): личная статистика профиля из архива дней на сервере (`server/API.md`, раздел «Мои сезоны»). Группа не нужна. Запросы и модели — `Archive.swift`; выдуманный архив для снимков и состояний — `ArchiveDemo.swift` (`-seasonsDemo full|empty|offline|loading`).
+Шаг 2 предложения 16 (21.12.2026): личная статистика профиля из архива дней на сервере (`server/API.md`, раздел «Мои сезоны»). Группа не нужна. Запросы и модели — `Archive.swift`; выдуманный архив для снимков и состояний — `ArchiveDemo.swift` (`-seasonsDemo full|empty|offline|unreadable|loading`).
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
@@ -196,14 +196,18 @@
 | Удалить профиль, строка «„Мои сезоны“ и рекорды» | `DeleteProfileScreen.swift` | [155:6660](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6660) |
 | Повтор прошлого дня | `ReplayView.swift` (с `day` и `model`): свой трек линией на модели курорта | отдельного макета нет |
 
-Собрано из готового, своих компонентов в Figma не имеют: «Показать все N дней» (`SeasonParts.swift` · `ShowAllButton`, текстовая кнопка), состояние «не загрузилось» (`ArchiveFailureView` поверх EmptyState), загрузка (SkeletonList), пустой сезон (EmptyState).
+Собрано из готового, своих компонентов в Figma не имеют: «Показать все N дней» (`SeasonParts.swift` · `ShowAllButton`, текстовая кнопка), состояние «не загрузилось» (`ArchiveFailureView` поверх EmptyState: «Нет связи» — только когда сервер не ответил; «Не удалось прочитать ответ» — ответ пришёл, но не разобран; остальное — «Не удалось загрузить» с текстом сервера), загрузка (SkeletonList), пустой сезон (EmptyState).
 
 Отличия от макетов:
 
 - День: первой строкой DayFacts добавлен «Итог дня» (перепад, спуски, скорость). В макете 156:6839 этих цифр на экране нет.
 - «СПУСКИ И ПОДЪЁМЫ · N»: в коде N — число участков, спусков и подъёмов вместе; в макете стоит 14 при 14 спусках и 14 подъёмах.
-- Макетов нет у состояний: загрузка, нет связи, пустой сезон, день вне каталога курортов (вместо кнопки повтора — пояснение), повтор прошлого дня.
+- Макетов нет у состояний: загрузка, нет связи, ответ сервера не прочитан, пустой сезон, день вне каталога курортов (вместо кнопки повтора — пояснение), повтор прошлого дня.
 - Лучшее время в рекордах сервер выбирает по средней скорости прохода, а не по секундам: трассы разной длины по секундам не сравнить.
+- История по трассе: значок трассы — ShapedPisteBadge (форма по сложности, как на карте и в «Моём дне»); в макете 156:6929 — квадрат.
+- Выбор сезона: до трёх вариантов — сегменты, как в макете; больше — меню (сегменты с четырьмя сезонами не читаются).
+- Столбики в плитках «Перепад» и «Спуски» — по одному на день сезона (последние восемь); в макете 156:6615 их восемь при шести днях.
+- Часы повтора прошлого дня идут по поясу курорта (`timeZone` дня), а не телефона.
 
 ## Условия, сезон, другие курорты
 
@@ -367,3 +371,13 @@
 | DayHero, «Запись» | одна строка: максимум, перепад, спуски, километры | `app/IdreCup/DayHero.swift` · `compact` | есть | [42:415](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=42-415) |
 | NoStatusNote | — | `app/IdreCup/MapScreen.swift` · `noStatusNote` | вынести | [106:556](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-556) |
 | DemoButton | — | `app/IdreCup/MyDayScreen.swift` · `demoButton` | вынести | [106:668](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-668) |
+
+## Семья: домик и лыжная школа (20.12.2026)
+
+Раздел Figma: [Компоненты · семья](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-770), макеты — «Экраны — сейчас», [Семья: домик и лыжная школа](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-6443). Поведение — `docs/spec-additions-family-2026-12.md`. Видно только участнику с личным планом на сервере.
+
+| Компонент Figma | Варианты | Код | Статус | Узел |
+|---|---|---|---|---|
+| FamilyPlaceBadge | Вид: Домик / Сбор школы | `app/IdreCup/Family.swift` · `FamilyPlaceBadge`; на 3D-модели — `TerrainView.swift` · `symbolImage` с `accent` | есть | [135:776](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-776) |
+| SkiSchoolCard | Состояние: Идёт / До начала / Закончилась | `app/IdreCup/Family.swift` · `SkiSchoolCard` | есть | [135:849](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-849) |
+| SkiSchoolRow | — | `app/IdreCup/Family.swift` · `SkiSchoolCard.row` | вынести | [135:777](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-777) |

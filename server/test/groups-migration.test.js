@@ -1,5 +1,5 @@
 // Миграция 014 на живых данных: схема как до профилей (001–010) с кубком, участниками, точками и дуэлью,
-// затем 011 → 012 → 014 — и приложение с прежними ключами работает, как работало; потом повторный запуск и откат.
+// затем 011 → 012 → 013 → 014 — и приложение с прежними ключами работает, как работало; потом повторный запуск и откат.
 // Нужен Postgres: TEST_DATABASE_URL=postgres://user:pass@host/db npm test
 
 import assert from "node:assert/strict";
@@ -11,7 +11,12 @@ import { cupDate, freshDb, lap, noonOf, options, startServer } from "./support.j
 
 const folder = new URL("../db/migrations/", import.meta.url);
 const sqlOf = (file) => readFileSync(new URL(file, folder), "utf8");
-const rollbackSql = readFileSync(new URL("../db/rollback/014-groups.sql", import.meta.url), "utf8");
+const rollbackOf = (file) => readFileSync(new URL(`../db/rollback/${file}`, import.meta.url), "utf8");
+const rollbackSql = rollbackOf("014-groups.sql");
+// Личный план (миграция 013) принадлежит профилю: ни группы, ни их откат его не трогают. Всё выдумано.
+const plan = { stay: { title: "Домик", lat: 61.88437, lon: 12.83965, from: "2027-01-03", to: "2027-01-09" }, lessons: [] };
+const planOf = async (participantId) =>
+  (await db.query("select r.plan from rider_plans r join participants p on p.rider_id = r.rider_id where p.id = $1", [participantId])).rows[0]?.plan ?? null;
 const hash = (token) => createHash("sha256").update(token).digest("hex");
 
 // Ключи телефонов, выданные «прежним» сервером.
@@ -244,6 +249,16 @@ test("миграция 014: повторный запуск ничего не м
   assert.equal((await call("GET", "/v1/me", { token: keys.ivan })).body.cup.id, ids.cup);
 });
 
+test("порядок миграций: 013 (планы) раньше 014 (групп), обе применены", options, async () => {
+  const applied = (await db.query("select name from schema_migrations order by applied_at, name")).rows.map((row) => row.name);
+  assert.deepEqual(applied.slice(-4), ["011-profiles.sql", "012-ride-archive.sql", "013-plans.sql", "014-groups.sql"]);
+  assert.deepEqual(readdirSync(folder).filter((name) => name.endsWith(".sql")).sort().slice(-2), ["013-plans.sql", "014-groups.sql"]);
+  // У Ивана появляется личный план: он виден только ему и переживёт откат групп ниже.
+  await db.query("insert into rider_plans (rider_id, plan) select rider_id, $2 from participants where id = $1", [ids.ivan, plan]);
+  assert.deepEqual((await call("GET", "/v1/me", { token: keys.ivan })).body.plan, plan);
+  assert.equal((await call("GET", "/v1/me", { token: keys.oleg })).body.plan, null);
+});
+
 test("откат 014: участники снова в своём кубке, код и даты у кубка; повторное применение возвращает группы", options, async () => {
   // До отката в группе успели сыграть ещё один кубок: прошлый — рядом с текущим.
   const pastCup = await call("POST", `/v1/groups/${ids.group}/cups`, { token: keys.ivan, body: { name: "Прошлогодний", startsOn: cupDate(-40), days: 2 } });
@@ -257,6 +272,8 @@ test("откат 014: участники снова в своём кубке, к
   assert.equal((await columns("participants")).includes("group_id"), false);
   assert.equal((await columns("cups")).some((column) => column === "group_id" || column === "resort"), false);
   assert.equal((await db.query("select 1 from schema_migrations where name = '014-groups.sql'")).rows.length, 0);
+  assert.equal((await db.query("select 1 from schema_migrations where name = '013-plans.sql'")).rows.length, 1, "откат групп не трогает 013");
+  assert.deepEqual(await planOf(ids.ivan), plan, "личный план пережил откат групп");
   assert.equal(await count("cups where invite_code is null"), 0);
   // Прежний код сервера видит каждого в его кубке — с кодом и датами сезона на прежнем месте.
   for (const id of [ids.ivan, ids.oleg, ids.anna, ids.guest]) {
@@ -278,4 +295,29 @@ test("откат 014: участники снова в своём кубке, к
   assert.equal((await call("GET", "/v1/me", { token: keys.petr })).body.cup.code, "OTHER2");
   const groups = (await call("GET", "/v1/groups", { token: keys.ivan })).body.groups;
   assert.deepEqual(groups.map((group) => [group.name, group.members, group.cup.id]), [["Старый кубок", 3, ids.cup]]);
+});
+
+test("откат всей цепочки 014 → 013 → 012 → 011: прежняя схема и прежний вход; затем всё применяется снова", options, async () => {
+  assert.deepEqual((await call("GET", "/v1/me", { token: keys.ivan })).body.plan, plan, "план на месте после повторного применения 014");
+  const points = await count("track_points");
+  // Пересчёт архива, который ещё идёт после приёма точек, должен закончиться до удаления его таблиц.
+  await server.app.locals.archive.idle();
+  for (const file of ["014-groups.sql", "013-plans.sql", "012-ride-archive.sql", "011-profiles.sql"]) await db.query(rollbackOf(file));
+
+  for (const table of ["groups", "cup_members", "cup_results", "rider_plans", "ride_days", "riders", "rider_keys"]) {
+    assert.equal(await exists(table), false, table);
+  }
+  assert.deepEqual((await db.query("select name from schema_migrations where name >= '011'")).rows, []);
+  // Так входил сервер до профилей: участник по ключу телефона, в своём кубке с кодом.
+  const old = await db.query("select id from participants where device_token_hash = $1 and removed_at is null", [hash(keys.ivan)]);
+  assert.equal(old.rows[0]?.id, ids.ivan);
+  assert.deepEqual(await oldView(ids.ivan), { cup_id: ids.cup, name: "Старый кубок", invite_code: "OLDCUP", starts_on: start, season_from: "2026-11-15" });
+  assert.equal(await count("track_points"), points);
+
+  await migrate(db, () => {});
+  const me = await call("GET", "/v1/me", { token: keys.ivan });
+  assert.equal(me.status, 200);
+  assert.deepEqual([me.body.cup.id, me.body.cup.code, me.body.me.id, me.body.plan], [ids.cup, "OLDCUP", ids.ivan, null]);
+  assert.equal((await call("GET", "/v1/groups", { token: keys.ivan })).body.groups.length, 1);
+  assert.equal(await count("track_points"), points);
 });
