@@ -14,6 +14,7 @@ import { TV_PAGE } from "./tv.js";
 import { loadResorts, resortOf, seasonDay, seasonTable } from "./season.js";
 import { mountProfiles } from "./profiles.js";
 import { mountMySeasons } from "./my-seasons.js";
+import { loadPlan } from "./plan.js";
 import { closingTime, dayState, htmlLines, mergeSkistar, parseEdsasdalen, parseFlottsbro, parseIdre, parseSkiStockholm, parseSkistar, summarizeForecast } from "./conditions.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // без похожих O/0 и I/1
@@ -373,8 +374,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   // понимает, что участника убрали из кубка. Новое приложение спрашивает GET /v1/profile.
   app.get("/v1/me", riderAuth, async (req, res) => {
     if (!req.me) throw new ApiError(401, "bad_token", "Участник не найден или удалён");
-    const [cup, people] = await Promise.all([loadCup(req.me.cup_id), loadPeople(req.me.cup_id)]);
-    res.json({ cup: cupJson(cup), me: personJson(req.me), participants: people.map(personJson) });
+    const [cup, people, plan] = await Promise.all([loadCup(req.me.cup_id), loadPeople(req.me.cup_id), loadPlan(db, req.rider.id)]);
+    // plan — только свой: он принадлежит профилю, другие участники его не видят ни здесь, ни где-либо ещё.
+    res.json({ cup: cupJson(cup), me: personJson(req.me), participants: people.map(personJson), plan });
   });
 
   // --- Настройки кубка. Жильё может поставить любой участник, остальное меняет админ.

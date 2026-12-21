@@ -291,3 +291,13 @@
 | DayHero, «Запись» | одна строка: максимум, перепад, спуски, километры | `app/IdreCup/DayHero.swift` · `compact` | есть | [42:415](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=42-415) |
 | NoStatusNote | — | `app/IdreCup/MapScreen.swift` · `noStatusNote` | вынести | [106:556](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-556) |
 | DemoButton | — | `app/IdreCup/MyDayScreen.swift` · `demoButton` | вынести | [106:668](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-668) |
+
+## Семья: домик и лыжная школа (20.12.2026)
+
+Раздел Figma: [Компоненты · семья](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-770), макеты — «Экраны — сейчас», [Семья: домик и лыжная школа](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-6443). Поведение — `docs/spec-additions-family-2026-12.md`. Видно только участнику с личным планом на сервере.
+
+| Компонент Figma | Варианты | Код | Статус | Узел |
+|---|---|---|---|---|
+| FamilyPlaceBadge | Вид: Домик / Сбор школы | `app/IdreCup/Family.swift` · `FamilyPlaceBadge`; на 3D-модели — `TerrainView.swift` · `symbolImage` с `accent` | есть | [135:776](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-776) |
+| SkiSchoolCard | Состояние: Идёт / До начала / Закончилась | `app/IdreCup/Family.swift` · `SkiSchoolCard` | есть | [135:849](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-849) |
+| SkiSchoolRow | — | `app/IdreCup/Family.swift` · `SkiSchoolCard.row` | вынести | [135:777](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-777) |

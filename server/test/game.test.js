@@ -96,7 +96,7 @@ function trailRide(number, start, speed) {
 before(async () => {
   if (!url) return;
   db = new pg.Pool({ connectionString: url, max: 5 });
-  await db.query("drop table if exists login_nonces, rider_logins, rider_keys, riders, duel_bets, games, events, duels, track_points, participants, cups, schema_migrations cascade");
+  await db.query("drop table if exists rider_plans, login_nonces, rider_logins, rider_keys, riders, duel_bets, games, events, duels, track_points, participants, cups, schema_migrations cascade");
   await migrate(db, () => {});
   const app = createApp({ db, version: "test", attemptLimit: 1000, autoEvents: false, fetcher: fakeFetch });
   await new Promise((resolve) => {
@@ -130,6 +130,35 @@ test("кубок: создать, войти по коду, увидеть уч�
   const me = await call("GET", "/v1/me", { token: joined.body.token });
   assert.equal(me.status, 200);
   assert.deepEqual(me.body.participants.map((person) => person.name), ["Иван", "Олег"]);
+});
+
+test("личный план: виден только владельцу и принадлежит профилю", options, async () => {
+  const created = await call("POST", "/v1/cups", { body: { cupName: "План", name: "Иван" } });
+  const joined = await call("POST", "/v1/join", { body: { code: created.body.cup.code, name: "Олег" } });
+  assert.equal((await call("GET", "/v1/me", { token: created.body.token })).body.plan, null);
+
+  const plan = { stay: { title: "Наш домик", lat: 61.88, lon: 12.84, from: "2027-02-14", to: "2027-02-21" }, lessons: [] };
+  const rider = (await db.query("select rider_id from participants where id = $1", [created.body.me.id])).rows[0].rider_id;
+  await db.query("insert into rider_plans (rider_id, plan) values ($1, $2)", [rider, plan]);
+  assert.deepEqual((await call("GET", "/v1/me", { token: created.body.token })).body.plan, plan);
+  // Другой участник того же кубка чужого плана не видит.
+  assert.equal((await call("GET", "/v1/me", { token: joined.body.token })).body.plan, null);
+  assert.equal((await call("GET", "/v1/profile", { token: joined.body.token })).body.plan, null);
+
+  // План принадлежит профилю: он есть в GET /v1/profile и остаётся при переходе в другую группу.
+  assert.deepEqual((await call("GET", "/v1/profile", { token: created.body.token })).body.plan, plan);
+  const second = await call("POST", "/v1/profile/cups", { token: created.body.token, body: { cupName: "Вторая группа" } });
+  assert.equal(second.status, 201, JSON.stringify(second.body));
+  const inSecond = (await call("GET", "/v1/me", { token: created.body.token })).body;
+  assert.equal(inSecond.cup.name, "Вторая группа");
+  assert.deepEqual(inSecond.plan, plan);
+
+  // Удаление профиля стирает и план.
+  const solo = await call("POST", "/v1/profile", { body: { name: "Соло" } });
+  const soloId = (await db.query("select rider_id from rider_keys where key_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')", [solo.body.token])).rows[0].rider_id;
+  await db.query("insert into rider_plans (rider_id, plan) values ($1, $2)", [soloId, plan]);
+  assert.equal((await call("DELETE", "/v1/profile", { token: solo.body.token })).status, 200);
+  assert.equal((await db.query("select count(*)::int as count from rider_plans where rider_id = $1", [soloId])).rows[0].count, 0);
 });
 
 test("кубок: права админа, жильё, удаление", options, async () => {

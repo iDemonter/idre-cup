@@ -218,6 +218,10 @@ jobs:
             shoot rating-crowns 12 -section rating -ratingTab crowns -serverURL $SERVER -token "$TOKEN"
             shoot rating-season 12 -section rating -ratingTab season -serverURL $SERVER -token "$TOKEN"
             shoot day-conditions 15 -section day -serverURL $SERVER -token "$TOKEN"
+            # Личный план Ивана из seed-demo.js: карточка лыжной школы, свой домик и место сбора на картах.
+            shoot day-school 15 -section day -serverURL $SERVER -token "$TOKEN"
+            shoot model-cabin 25 -section map -look Модель -focusPlace "Наш домик" -serverURL $SERVER -token "$TOKEN"
+            shoot satellite-school 30 -section map -look Спутник -focusPlace "Väst mellan" -serverURL $SERVER -token "$TOKEN"
             shoot profile 12 -section rating -showProfile YES -serverURL $SERVER -token "$TOKEN"
             shoot profile-group 12 -section rating -showProfile YES -profileRoute group -serverURL $SERVER -token "$TOKEN"
             # Второй телефон того же профиля (вход по коду возврата), чтобы в списке было что отключать.

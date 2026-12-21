@@ -52,10 +52,16 @@ struct MapScreen: View {
     /// Режим «поставить жильё»: следующее нажатие на карту ставит звёздочку.
     @State private var isPlacingHome = false
 
+    /// Запрос из «Моего дня» показать своё место (сбор лыжной школы): меняется на каждое нажатие.
+    private let focus: MapFocus?
+    /// Для снимков экрана: -focusPlace «Наш домик» открывает карту на своём месте, когда придёт план.
+    @State private var askedFocus = UserDefaults.standard.string(forKey: "focusPlace")
+
     private static let overviewName = "Обзор"
     private static let overviewDistance: Double = 9_500
 
-    init(data idreData: PisteData, terrain idreTerrain: TerrainData?) {
+    init(data idreData: PisteData, terrain idreTerrain: TerrainData?, focus: MapFocus? = nil) {
+        self.focus = focus
         let idre = ResortModel.idre(data: idreData, terrain: idreTerrain)
         idreModel = idre
         // Вид, зону и модель курорта можно задать при запуске: -look Спутник -preset Nord -model are.
@@ -138,7 +144,47 @@ struct MapScreen: View {
 
     /// Звёздочка жилья для карты Apple: одна или ни одной.
     private var homeMarks: [HomeMark] {
-        homeStore.home.map { [HomeMark(coordinate: $0)] } ?? []
+        shownHome.map { [HomeMark(coordinate: $0)] } ?? []
+    }
+
+    /// Звёздочка жилья, если рядом (150 м) не стоит свой домик из личного плана: два значка в одном месте не нужны.
+    private var shownHome: CLLocationCoordinate2D? {
+        guard let home = homeStore.home else { return nil }
+        guard let cabin = session.plan?.stay?.coordinate else { return home }
+        let meters = CLLocation(latitude: home.latitude, longitude: home.longitude)
+            .distance(from: CLLocation(latitude: cabin.latitude, longitude: cabin.longitude))
+        return meters < 150 ? nil : home
+    }
+
+    /// Свои места из личного плана (домик, сбор школы) — только на карте Idre.
+    private var familyPlaces: [SceneryData.Place] {
+        guard model.isIdre, let plan = session.plan else { return [] }
+        return plan.places(frame: LocalFrame(origin: data.summitCoordinate))
+    }
+
+    private func coordinate(of place: SceneryData.Place) -> CLLocationCoordinate2D {
+        LocalFrame(origin: data.summitCoordinate).coordinate(east: place.east, north: place.north)
+    }
+
+    /// Показать своё место: на карту Idre, камера от места к вершине, карточка места открыта.
+    private func showFamilyPlace(named name: String) {
+        if !model.isIdre || otherResort != nil {
+            if idreModel.terrain != nil { look = .model }
+            otherResort = nil
+            otherConditions = nil
+            model = idreModel
+        }
+        let frame = LocalFrame(origin: idreModel.data.summitCoordinate)
+        guard let place = session.plan?.places(frame: frame).first(where: { $0.name == name }) else { return }
+        let spot = frame.coordinate(east: place.east, north: place.north)
+        let heading = (atan2(-place.east, -place.north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+        selectedID = nil
+        selectedPlace = place
+        activePreset = nil
+        modelCamera = ModelCamera(id: modelCamera.id + 1, east: place.east, north: place.north, distance: 1_600, heading: heading, pitch: 56)
+        withAnimation(.easeInOut(duration: 1.2)) {
+            position = .camera(MapCamera(centerCoordinate: spot, distance: 1_400, heading: heading, pitch: 55))
+        }
     }
 
     private func placeHome(_ place: CLLocationCoordinate2D) {
@@ -209,18 +255,19 @@ struct MapScreen: View {
                     pathVersion: tracker.pathVersion,
                     here: tracker.here,
                     // Жильё у кубка одно, в Idre: на модели другого курорта звёздочки нет.
-                    home: model.isIdre ? homeStore.home : nil,
+                    home: model.isIdre ? shownHome : nil,
                     isPlacingHome: isPlacingHome && model.isIdre,
                     onPlaceHome: placeHome,
                     friends: friendMarks,
                     scenery: scenery,
                     selectedPlace: $selectedPlace,
                     selectedID: $selectedID,
+                    familyPlaces: familyPlaces,
                     textureName: model.textureName,
                     slopes: slopes,
                     headerBottom: headerBottom
                 )
-                    // Другой курорт — другая сцена: строим её заново.
+                    // Другой курорт — другая сцена: строим её заново. Значки личного плана добавляются в готовую сцену.
                     .id(model.id)
                     .ignoresSafeArea()
             } else {
@@ -239,6 +286,16 @@ struct MapScreen: View {
         }
         .onChange(of: tracker.here?.latitude) { _, _ in
             if waitsForMe { showMe() }
+        }
+        .onChange(of: focus) { _, asked in
+            if let asked { showFamilyPlace(named: asked.name) }
+        }
+        .onChange(of: session.plan, initial: true) { _, plan in
+            // Снимок экрана: своё место открывается, как только известен план.
+            if let name = askedFocus, plan != nil {
+                askedFocus = nil
+                showFamilyPlace(named: name)
+            }
         }
         .sheet(isPresented: $showsLegend) {
             MapLegendSheet(summary: mapSummary, source: showsModel ? "Карта: © участники OpenStreetMap. Высоты: Copernicus DEM." : "Трассы: © участники OpenStreetMap.")
@@ -352,6 +409,21 @@ struct MapScreen: View {
                 Annotation(friend.name ?? "", coordinate: CLLocationCoordinate2D(latitude: friend.lat, longitude: friend.lon)) {
                     AvatarView(person: person(for: friend), size: 30)
                         .environmentObject(session)
+                }
+            }
+
+            // Свои места: домик и сбор лыжной школы.
+            ForEach(familyPlaces, id: \.name) { place in
+                Annotation(place.name ?? "", coordinate: coordinate(of: place)) {
+                    Button {
+                        selectedID = nil
+                        selectedPlace = place
+                    } label: {
+                        FamilyPlaceBadge(kind: place.kind)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
 
@@ -505,7 +577,7 @@ struct MapScreen: View {
             } else if let selected {
                 pisteCard(selected)
                     .padding(.horizontal, Spacing.m)
-            } else if let place = selectedPlace, showsModel {
+            } else if let place = selectedPlace, showsModel || place.isFamily {
                 placeCard(place)
                     .padding(.horizontal, Spacing.m)
             }
@@ -655,16 +727,20 @@ struct MapScreen: View {
 
     private func placeCard(_ place: SceneryData.Place) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: place.symbol)
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(Palette.base)
-                .frame(width: 40, height: 40)
-                .background(Color.white, in: Circle())
+            if place.isFamily {
+                FamilyPlaceBadge(kind: place.kind, size: 40)
+            } else {
+                Image(systemName: place.symbol)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Palette.base)
+                    .frame(width: 40, height: 40)
+                    .background(Color.white, in: Circle())
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(place.name ?? place.kindTitle)
                     .font(Typo.headline)
                     .foregroundStyle(Palette.textPrimary)
-                Text(place.kindTitle)
+                Text(place.detail ?? place.kindTitle)
                     .font(Typo.caption1)
                     .foregroundStyle(Palette.textSecondary)
             }

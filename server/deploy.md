@@ -33,6 +33,9 @@ docker compose up -d --build
 ```bash
 cd ~/idre-cup/server
 docker compose stop api
+# сначала поздние миграции, которые ссылаются на профили: 013 (личные планы), затем 012 (архив катания)
+docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/013-plans.sql
+docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/012-ride-archive.sql
 docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/011-profiles.sql
 # затем вернуть на main код до профилей: автообновление поставит его и запустит api
 ```
@@ -89,6 +92,20 @@ docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rol
 ```bash
 gunzip -c ~/idre-cup-backups/idrecup_ДАТА.sql.gz | docker compose exec -T db psql -U idrecup -d idrecup
 ```
+
+## Личный план
+
+Своё жильё и занятия детей (лыжная школа) — `docs/spec-additions-family-2026-12.md`. План принадлежит профилю, а не группе: его видит только владелец, и при смене группы он остаётся. Файл с планом в репозиторий не кладём: в нём адрес и расписание семьи.
+
+```bash
+cd ~/idre-cup/server
+docker compose exec -T api node src/plan-cli.js people                       # id профилей и их группы; у кого план — [план]
+docker compose exec -T api node src/plan-cli.js set <id> <id> < ~/plan.json   # один план обоим родителям
+docker compose exec -T api node src/plan-cli.js show <id>
+docker compose exec -T api node src/plan-cli.js clear <id> <id>
+```
+
+План лежит в базе (таблица `rider_plans`) и попадает в ночную копию. Телефон получит его при следующем открытии приложения.
 
 ## Адрес в интернете
 

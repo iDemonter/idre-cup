@@ -45,6 +45,8 @@ final class Session: ObservableObject {
     @Published private(set) var awaitsName = false
     @Published private(set) var cup: CupInfo?
     @Published private(set) var me: Person?
+    /// Личный план: свой домик и лыжная школа детей. Принадлежит профилю (GET /v1/profile) и не зависит от группы.
+    @Published private(set) var plan: FamilyPlan?
     @Published private(set) var people: [Person] = []
     /// Где сейчас остальные участники (без меня).
     @Published private(set) var friends: [LivePosition] = []
@@ -250,6 +252,7 @@ final class Session: ObservableObject {
     private func remember(_ reply: ProfileReply) {
         profile = reply.profile
         groups = reply.cups
+        plan = reply.plan
         if !isTokenTemporary, let data = try? JSONEncoder().encode(reply) {
             defaults.set(data, forKey: profileCacheKey)
         }
@@ -344,6 +347,7 @@ final class Session: ObservableObject {
         do {
             let reply: MeReply = try await api.send("GET", "/v1/me")
             remember(reply)
+            plan = reply.plan
             phase = .signedIn
         } catch let failure as ApiFailure where failure.code == "bad_token" || failure.code == "no_token" {
             forget()
@@ -360,6 +364,7 @@ final class Session: ObservableObject {
         token = nil
         hasKey = false
         profile = nil
+        plan = nil
         groups = []
         devices = nil
         hasAppleLogin = nil
@@ -397,7 +402,7 @@ final class Session: ObservableObject {
         uploadedUntil = nil
         pendingApple = nil
         awaitsName = false
-        remember(ProfileReply(profile: entry.profile, cups: entry.cups, activeCup: entry.activeCup))
+        remember(ProfileReply(profile: entry.profile, cups: entry.cups, activeCup: entry.activeCup, plan: entry.plan))
         if let active = entry.cups.first(where: { $0.cup.id == entry.activeCup }) {
             apply(MeReply(cup: active.cup, me: active.me, participants: [active.me]))
             phase = .signedIn

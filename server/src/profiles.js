@@ -4,6 +4,7 @@
 
 import { randomBytes } from "node:crypto";
 import { AppleError, appleVerifier, sameText, sha256Hex } from "./apple.js";
+import { loadPlan } from "./plan.js";
 
 const NONCE_TTL_SECONDS = 600;
 const GONE = "Удалён"; // что остаётся вместо имени после удаления профиля
@@ -63,7 +64,9 @@ export function mountProfiles(app, deps) {
   }
 
   async function overview(rider, me) {
-    return { profile: profileJson(rider), cups: await riderCups(rider.id, me), activeCup: me?.cup_id ?? null };
+    const [cups, plan] = await Promise.all([riderCups(rider.id, me), loadPlan(db, rider.id)]);
+    // plan — личный план владельца (жильё, занятия) или null; другим не отдаётся нигде.
+    return { profile: profileJson(rider), cups, activeCup: me?.cup_id ?? null, plan };
   }
 
   const setActive = (client, keyId, participantId) =>
@@ -295,6 +298,7 @@ export function mountProfiles(app, deps) {
       await client.query("delete from ride_days where rider_id = $1", [riderId]);
       await client.query("delete from rider_keys where rider_id = $1", [riderId]);
       await client.query("delete from rider_logins where rider_id = $1", [riderId]);
+      await client.query("delete from rider_plans where rider_id = $1", [riderId]);
       // Участия остаются строками ради истории кубков (дуэли, события), но без имени, ключа и картинки.
       await client.query(
         `update participants set removed_at = coalesce(removed_at, now()), name = '${GONE}', is_admin = false,
