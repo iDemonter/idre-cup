@@ -573,9 +573,9 @@ test("демо-кубок: после tools/seed-demo.js у участников
       where c.invite_code = $1`,
     [demo.code],
   );
-  // Обычно 13 дней и 37 спусков; запас — на запуск около полуночи, когда круги делятся между датами.
+  // Обычно 18 дней и 61 спуск; запас — на запуск около полуночи, когда круги делятся между датами.
   assert.equal(stored.rows[0].riders, 5);
-  assert.ok(stored.rows[0].days >= 10 && stored.rows[0].runs >= 25, JSON.stringify(stored.rows[0]));
+  assert.ok(stored.rows[0].days >= 15 && stored.rows[0].runs >= 50, JSON.stringify(stored.rows[0]));
 
   const token = demo.tokens["Иван"];
   const list = await call("GET", "/v1/profile/seasons", { token });
@@ -590,4 +590,28 @@ test("демо-кубок: после tools/seed-demo.js у участников
   const trail = await call("GET", `/v1/profile/trails/${encodeURIComponent(season.body.trails[0].id)}`, { token });
   assert.equal(trail.status, 200);
   assert.ok(trail.body.passes >= 1 && trail.body.list.length >= 1);
+
+  // У Ивана есть прошлый сезон и второй курорт: точки прошлого сезона сид кладёт в базу сам и сам строит по ним архив.
+  const past = list.body.seasons.find((item) => item.id === String(Number(current.id) - 1));
+  assert.ok(past && past.days === 4 && past.runs === 20, JSON.stringify(list.body.seasons));
+  assert.ok(list.body.all.days >= current.days + 4);
+  const all = await call("GET", "/v1/profile/seasons/all", { token });
+  assert.deepEqual(all.body.totals.resorts.map((resort) => resort.id).sort(), ["are", "idre-fjall"]);
+  assert.ok(season.body.totals.resorts.some((resort) => resort.id === "are"), "день на Åre есть и в нынешнем сезоне");
+  const lastYear = await call("GET", `/v1/profile/seasons/${past.id}`, { token });
+  assert.equal(lastYear.body.records.vertical.day.resort, "are");
+  const areDay = await call("GET", `/v1/profile/days/${lastYear.body.days.find((item) => item.resort === "are").id}`, { token });
+  const lifts = areDay.body.segments.filter((segment) => segment.kind === "lift");
+  assert.ok(lifts.length >= 4 && lifts.every((segment) => segment.lift?.name), "на Åre подъёмники опознаны");
+  assert.ok(areDay.body.segments.filter((segment) => segment.kind === "run").every((segment) => segment.trails.length === 1), "каждый спуск — по трассе");
+  // История по трассе идёт через оба сезона, лучшее время — из прошлого.
+  const history = await call("GET", `/v1/profile/trails/${encodeURIComponent("idre:28")}`, { token });
+  assert.equal(history.body.passes, 5);
+  assert.ok(history.body.list.find((pass) => pass.best).day.date < current.from);
+
+  // В зачёте сезона кубка прошлого сезона нет: только дни с начала сезона кубка.
+  const cup = await call("GET", "/v1/season", { token });
+  const mine = cup.body.rows.find((row) => row.name === "Иван");
+  assert.ok(mine.history.every((day) => day.date >= cup.body.from));
+  assert.equal(mine.days, current.days);
 });
