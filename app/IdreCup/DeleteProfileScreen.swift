@@ -61,7 +61,8 @@ struct DeleteProfileScreen: View {
 
     /// «Снежная компания, Семья».
     private var groupNames: String {
-        session.groups.map(\.cup.name).joined(separator: ", ")
+        // На сервере с группами у группы своё название; на прежнем группа — это кубок.
+        (session.groupList?.map(\.name) ?? session.groups.map(\.cup.name)).joined(separator: ", ")
     }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

@@ -64,6 +64,11 @@ final class Session: ObservableObject {
     /// Текст последней ошибки для показа человеку.
     @Published var problem: String?
     @Published private(set) var isBusy = false
+    /// Группы и кубки как события (GroupsSession.swift). На сервере без групп обе пусты: там группа — это кубок.
+    @Published var groupList: [GroupSummary]?
+    @Published var group: GroupDetail? = GroupsCache.load()
+    /// Зачёт сезона выбранной группы: приходит вместе с ней.
+    @Published var groupSeason: SeasonReply?
 
     /// Запуск для снимков экрана без входа (-guest YES): экран входа не показывается, работает то, чему сервер не нужен.
     let isGuest = UserDefaults.standard.bool(forKey: "guest")
@@ -86,7 +91,7 @@ final class Session: ObservableObject {
     private let appleKey = "hasAppleLogin"
     private static let configURL = URL(string: "https://raw.githubusercontent.com/iDemonter/idre-cup/main/config/app.json")!
 
-    private var api: API? {
+    var api: API? {
         server.map { API(base: $0, token: token) }
     }
 
@@ -151,6 +156,11 @@ final class Session: ObservableObject {
     // MARK: - Запуск
 
     func start() async {
+        if let demo = GroupsDemo.mode {
+            // Снимки экранов группы и кубка: выдуманная группа, сервер не нужен (GroupsDemo.swift).
+            show(demo)
+            return
+        }
         // Адрес: сначала тот, что знали раньше (или из параметра запуска), затем свежий из настроек в репозитории.
         if let known = defaults.string(forKey: serverKey), let url = URL(string: known) {
             server = url
@@ -273,6 +283,7 @@ final class Session: ObservableObject {
 
     /// Группы больше нет (вышел, убрали, удалён кубок): профиль и треки остаются.
     private func leaveCup() {
+        dropGroup()
         defaults.removeObject(forKey: cacheKey)
         cup = nil
         me = nil
@@ -282,7 +293,7 @@ final class Session: ObservableObject {
 
     /// Выполняет действие с сервером: показывает занятость и превращает ошибку в текст.
     @discardableResult
-    private func attempt(_ work: (API) async throws -> Void) async -> Bool {
+    func attempt(_ work: (API) async throws -> Void) async -> Bool {
         guard let api else { return false }
         isBusy = true
         defer { isBusy = false }
@@ -316,6 +327,19 @@ final class Session: ObservableObject {
             return
         }
         remember(reply)
+
+        // Сервер с группами: группа с кубками приходит своим запросом, и быть в ней можно без кубка.
+        switch await loadGroups(api) {
+        case .active(let group):
+            await settle(in: group, api: api)
+            return
+        case .noGroup:
+            leaveCup()
+            phase = .profileOnly
+            return
+        case .unsupported, .unknown:
+            break
+        }
 
         guard let active = reply.cups.first(where: { $0.cup.id == reply.activeCup }) ?? reply.cups.first(where: \.active) else {
             leaveCup()
@@ -723,6 +747,7 @@ final class Session: ObservableObject {
     }
 
     func standings() async -> StandingsReply? {
+        if let demo = GroupsDemo.mode { return demo.standings }
         guard let api, phase == .signedIn else { return nil }
         return try? await api.send("GET", "/v1/standings")
     }
@@ -1095,5 +1120,43 @@ final class Session: ObservableObject {
             defaults.set(uploadedUntil, forKey: key)
             if batch.count < 2_000 { return }
         }
+    }
+}
+
+// MARK: - Группы: то, что меняет закрытое состояние сессии (остальное — GroupsSession.swift)
+
+extension Session {
+    /// Сервер с группами: я в выбранной группе. Кубок в ней может идти, ждать начала или отсутствовать.
+    /// Прежний запрос `/v1/me` отдаёт текущий кубок группы; у группы без единого кубка ответить ему нечем.
+    func settle(in group: GroupDetail, api: API) async {
+        do {
+            let inCup: MeReply = try await api.send("GET", "/v1/me")
+            remember(inCup)
+        } catch let failure as ApiFailure where failure.code != "network" {
+            defaults.removeObject(forKey: cacheKey)
+            if cup != nil { clearCupState() }
+            cup = nil
+            me = group.me
+            people = group.members
+        } catch {
+            // Нет связи: остаёмся с тем, что знали; без запомненного — с участниками из группы.
+            if me?.id != group.me.id {
+                me = group.me
+                people = group.members
+            }
+        }
+        phase = .signedIn
+    }
+
+    /// Выдуманная группа для снимков экрана.
+    func show(_ demo: GroupsDemo) {
+        let shown = demo.detail
+        profile = Profile(id: "demo-profile", name: shown.me.name, avatar: nil)
+        groupList = demo.list
+        group = demo.isReachable ? shown : nil
+        groupSeason = demo.isReachable ? demo.season : nil
+        me = shown.me
+        people = shown.members
+        phase = .signedIn
     }
 }

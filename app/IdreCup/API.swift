@@ -630,6 +630,9 @@ struct OkReply: Decodable {
 struct ApiFailure: LocalizedError {
     let code: String
     let message: String
+    /// Подробности отказа «имя занято» (`name_taken`): название группы и занятое в ней имя.
+    var groupName: String?
+    var takenName: String?
 
     var errorDescription: String? { message }
 
@@ -642,8 +645,27 @@ struct API {
     var token: String?
 
     private struct Failure: Decodable {
+        struct Named: Decodable {
+            let name: String?
+        }
+
         let error: String
         let message: String?
+        /// Только у отказа «имя занято»: группа и занятое имя.
+        let group: Named?
+        let name: String?
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            error = try container.decode(String.self, forKey: .error)
+            message = try? container.decode(String.self, forKey: .message)
+            group = try? container.decode(Named.self, forKey: .group)
+            name = try? container.decode(String.self, forKey: .name)
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case error, message, group, name
+        }
     }
 
     private func makeRequest(_ method: String, _ path: String) -> URLRequest {
@@ -667,7 +689,12 @@ struct API {
         guard let http = response as? HTTPURLResponse else { throw ApiFailure.offline }
         guard (200..<300).contains(http.statusCode) else {
             if let failure = try? JSONDecoder().decode(Failure.self, from: data) {
-                throw ApiFailure(code: failure.error, message: failure.message ?? "Сервер ответил ошибкой")
+                throw ApiFailure(
+                    code: failure.error,
+                    message: failure.message ?? "Сервер ответил ошибкой",
+                    groupName: failure.group?.name,
+                    takenName: failure.name
+                )
             }
             throw ApiFailure(code: "http_\(http.statusCode)", message: "Сервер ответил ошибкой \(http.statusCode)")
         }

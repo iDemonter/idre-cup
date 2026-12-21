@@ -140,7 +140,7 @@ struct DuelsScreen: View {
     }
 
     private func load() async {
-        guard session.phase == .signedIn else { return }
+        guard session.phase == .signedIn, session.cupIsOn else { return }
         let fresh = await session.duels()
         if let fresh {
             reply = fresh
@@ -187,7 +187,12 @@ struct DuelsScreen: View {
     private var content: some View {
         if session.phase != .signedIn {
             note("Дуэли идут внутри группы. Создайте группу или войдите по коду в разделе «Рейтинг».")
+        } else if case .none(let next) = session.cupMoment {
+            NoCupCard(text: "Дуэли идут только во время кубка. Между кубками копится зачёт сезона: он на вкладке «Рейтинг».", next: next)
         } else if let reply {
+            if session.cupMoment == .watching {
+                HintBanner(symbol: "eye.fill", text: "Вы не в составе этого кубка: дуэли видны, но вызывать и принимать вызовы могут только те, кто едет. Состав отмечает админ.")
+            }
             board(reply)
         } else if didLoad {
             note("Не удалось загрузить дуэли: нет связи или сервер ещё не обновлён. Потяните экран вниз, чтобы попробовать снова.")
@@ -218,7 +223,12 @@ struct DuelsScreen: View {
         ForEach(outgoing) { duel in
             outgoingCard(duel)
         }
-        if reply.duels.isEmpty, reply.left > 0 {
+        if session.cupMoment == .watching {
+            // Не в составе: вызвать на дуэль нельзя, кнопки нет.
+            if reply.duels.isEmpty {
+                note("Дуэлей в этом кубке пока нет.")
+            }
+        } else if reply.duels.isEmpty, reply.left > 0 {
             EmptyState(
                 symbol: "flag.2.crossed.fill",
                 title: "Дуэлей пока нет",

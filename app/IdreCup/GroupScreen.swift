@@ -1,170 +1,248 @@
 import SwiftUI
 
-/// Группа, выбранная на этом телефоне: код приглашения, участники, настройки админа.
-/// Пока «группа» — это кубок: карточки переехали сюда из профиля без изменений (Figma, прежний «Профиль»).
-/// Экран группы по новому макету появится вместе с кубком как событием (шаг 3).
+/// Группа, выбранная на этом телефоне: код приглашения, кубки, зачёт сезона, участники. Figma 157:6935.
+/// Группа живёт годами, кубок — событие в ней: идущий или ближайший стоит первым, ниже прошедшие.
+/// Админ создаёт кубок, передаёт права и убирает участников; выйти из группы может каждый.
+/// На сервере без групп вместо этого экрана открывается `LegacyGroupScreen`.
 struct GroupScreen: View {
     let onClose: () -> Void
+    /// Открыть экран внутри листа профиля: форму нового кубка.
+    let open: (ProfileScreen.Route) -> Void
 
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
 
+    /// Группа не загрузилась: нет связи или сервер ответил ошибкой.
+    @State private var failure: ApiFailure?
     @State private var renamed: Person?
     @State private var newName = ""
     @State private var removed: Person?
-    @State private var asksNewCode = false
-    @State private var firstDay = Date()
-    @State private var restoreCode: RestoreCode?
+    @State private var promoted: Person?
+    @State private var asksLeave = false
+    @State private var explainsAdmin = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 SheetNavBar(back: "Профиль", onBack: { dismiss() }, onClose: onClose)
+                Text("Группа")
+                    .font(Typo.title2)
+                    .foregroundStyle(Palette.textPrimary)
 
-                if let cup = session.cup {
-                    Text(cup.name)
-                        .font(Typo.title2)
-                        .foregroundStyle(Palette.textPrimary)
-                    if let problem = session.problem {
-                        Text(problem)
-                            .font(Typo.caption1)
-                            .foregroundStyle(Palette.error)
-                    }
-                    cupCard(cup)
-                    peopleCard
-                    if session.isAdmin {
-                        adminCard(cup)
+                if let group = session.group {
+                    content(group)
+                } else if let failure {
+                    GroupFailureView(failure: failure) {
+                        Task { await load() }
                     }
                 } else {
-                    Text("Группа не выбрана")
-                        .font(Typo.title2)
-                        .foregroundStyle(Palette.textPrimary)
-                    Text("Выберите группу в профиле, создайте свою или войдите по коду приглашения.")
-                        .font(Typo.footnote)
-                        .foregroundStyle(Palette.textSecondary)
+                    SkeletonList(rows: 5)
                 }
             }
             .padding(Spacing.screen)
         }
         .background(Palette.base.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear {
-            if let start = session.cup?.startsOn, let date = Self.dayFormatter.date(from: start) {
-                firstDay = date
-            }
-        }
-        .alert("Новое имя", isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } })) {
+        .refreshable { await load() }
+        .task { await load() }
+        .onAppear { session.problem = nil }
+        .alert("Имя в группе", isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } })) {
             TextField("Имя", text: $newName)
             Button("Сохранить") {
                 if let person = renamed {
-                    Task { await session.rename(person, to: newName) }
+                    Task { await session.renameMember(person, to: newName.trimmingCharacters(in: .whitespaces)) }
                 }
             }
             Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Так участника видят в этой группе. Имя в его профиле не меняется.")
         }
         .confirmationDialog(
-            "Удалить из кубка: \(removed?.name ?? "")?",
+            "Убрать из группы: \(removed?.name ?? "")?",
             isPresented: Binding(get: { removed != nil }, set: { if !$0 { removed = nil } }),
             titleVisibility: .visible
         ) {
-            Button("Удалить", role: .destructive) {
+            Button("Убрать", role: .destructive) {
                 if let person = removed {
-                    Task { await session.remove(person) }
+                    Task { await session.removeMember(person) }
                 }
             }
         } message: {
-            Text("Его очки пропадут из зачёта группы. Профиль и треки остаются у него: вернуться он сможет по коду приглашения.")
+            Text("Он пропадёт из зачёта сезона и из таблицы идущего кубка; в итогах прошедших кубков останется. Профиль и треки остаются у него: вернуться можно по коду приглашения.")
         }
-        .alert(item: $restoreCode) { issued in
-            Alert(
-                title: Text("Код возврата: \(issued.code)"),
-                message: Text("Для участника «\(issued.name)». На новом телефоне: «Войти по коду возврата» на первом экране (в прежней версии приложения: «Рейтинг» → «Войти по коду»). Действует \(issued.hours) часа, один раз. Прежние телефоны участника после входа отключатся."),
-                dismissButton: .default(Text("Понятно"))
-            )
-        }
-        .confirmationDialog("Выдать новый код?", isPresented: $asksNewCode, titleVisibility: .visible) {
-            Button("Выдать новый код") {
-                Task { await session.newCode() }
+        .confirmationDialog(
+            "Передать права админа: \(promoted?.name ?? "")?",
+            isPresented: Binding(get: { promoted != nil }, set: { if !$0 { promoted = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Передать") {
+                if let person = promoted {
+                    Task { await session.passAdmin(to: person) }
+                }
             }
         } message: {
-            Text("Старый код перестанет работать. Те, кто уже в кубке, останутся.")
+            Text("Админ в группе один: создавать кубки и убирать участников будет он.")
+        }
+        .confirmationDialog("Выйти из группы?", isPresented: $asksLeave, titleVisibility: .visible) {
+            Button("Выйти", role: .destructive) {
+                Task {
+                    if await session.leaveGroup() { dismiss() }
+                }
+            }
+        } message: {
+            Text(leaveNote)
+        }
+        .alert("Сначала передайте права админа", isPresented: $explainsAdmin) {
+            Button("Понятно", role: .cancel) {}
+        } message: {
+            Text("Админ не может выйти, пока в группе есть другие люди. Передайте права: кнопка «⋯» рядом с именем участника.")
         }
     }
 
-    private static let dayFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
-
-    private func chip(_ title: String, symbol: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .bold))
-            Text(title)
+    private func load() async {
+        do {
+            try await session.reloadGroup()
+            failure = nil
+        } catch {
+            failure = Archive.failure(error)
         }
-        .font(Typo.caption1)
-        .foregroundStyle(Palette.accentText)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(Palette.accentSoft, in: Capsule())
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
     }
 
-    // MARK: - Кубок
+    // MARK: - Содержимое
 
-    /// Название группы стоит в заголовке экрана, поэтому в карточке его нет.
-    private func cupCard(_ cup: CupInfo) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let prize = cup.prize {
-                Text("Приз: \(prize)")
+    @ViewBuilder
+    private func content(_ group: GroupDetail) -> some View {
+        if let problem = session.problem {
+            Text(problem)
+                .font(Typo.caption1)
+                .foregroundStyle(Palette.error)
+        }
+        GroupCard(name: group.name, caption: caption(group), code: group.code)
+        if group.members.count < 2 {
+            HintBanner(text: "В группе пока только вы. Отправьте код приглашения: зачёт сезона, кубки и дуэли начинаются со второго человека.")
+        } else if group.isFull {
+            HintBanner(text: "Группа заполнена: \(group.members.count) из \(group.limit). Новый человек сможет войти, когда кто-то выйдет.")
+        }
+
+        SectionTitle("КУБКИ")
+        cups(group)
+
+        seasonSection(group)
+
+        peopleCard(group)
+
+        Text("После выхода ваши треки и статистика останутся в профиле.")
+            .font(Typo.caption1)
+            .foregroundStyle(Palette.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .multilineTextAlignment(.center)
+        Button {
+            if canLeave {
+                asksLeave = true
+            } else {
+                explainsAdmin = true
+            }
+        } label: {
+            Text("Выйти из группы")
+                .font(Typo.body)
+                .foregroundStyle(Palette.error)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(session.isBusy)
+    }
+
+    /// «5 участников · вы админ».
+    private func caption(_ group: GroupDetail) -> String {
+        var parts = [GroupFormat.people(group.members.count)]
+        if group.isAdmin { parts.append("вы админ") }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: - Кубки
+
+    @ViewBuilder
+    private func cups(_ group: GroupDetail) -> some View {
+        if group.cups.isEmpty {
+            Text(group.isAdmin
+                ? "Кубков пока не было. Создайте первый: даты, курорт, приз и кто едет. До него идёт зачёт сезона."
+                : "Кубков пока не было. Кубок создаёт админ группы, а до него идёт зачёт сезона.")
+                .font(Typo.footnote)
+                .foregroundStyle(Palette.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        ForEach(group.cups) { cup in
+            NavigationLink(value: cup.isOver ? ProfileScreen.Route.pastCup(cup.id) : ProfileScreen.Route.cup(cup.id)) {
+                CupHistoryRow(
+                    name: cup.name,
+                    caption: GroupFormat.caption(cup),
+                    badge: GroupFormat.badge(cup),
+                    winner: cup.winner?.name
+                )
+            }
+            .buttonStyle(.plain)
+        }
+        if group.isAdmin {
+            // Пока есть незаконченный кубок, второй не создать: кнопка ждёт и объясняет почему.
+            let isOpen = group.cup == nil
+            IdreButton(title: "Новый кубок", symbol: "plus", kind: .secondary, size: .large) {
+                open(.newCup)
+            }
+            .disabled(!isOpen)
+            .opacity(isOpen ? 1 : 0.4)
+            if !isOpen {
+                Text("Новый кубок можно создать, когда закончится текущий. Создаёт админ.")
                     .font(Typo.caption1)
                     .foregroundStyle(Palette.textSecondary)
-            }
-            HStack(spacing: Spacing.m) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("КОД ПРИГЛАШЕНИЯ")
-                        .font(Typo.overline)
-                        .foregroundStyle(Palette.textSecondary)
-                    Text(cup.code)
-                        .font(Typo.title1.monospaced())
-                        .foregroundStyle(Palette.accentText)
-                        .textSelection(.enabled)
-                }
-                Spacer()
-                ShareLink(item: "Заходи в «\(cup.name)» в приложении Idre Cup. Код: \(cup.code)") {
-                    chip("Поделиться", symbol: "square.and.arrow.up")
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(14)
-            .background(Palette.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-            if !cup.geofence {
-                Text("Пробный кубок: спуски считаются где угодно.")
-                    .font(Typo.caption1)
-                    .foregroundStyle(Palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .multilineTextAlignment(.center)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous))
     }
 
-    private var peopleCard: some View {
+    // MARK: - Зачёт сезона
+
+    @ViewBuilder
+    private func seasonSection(_ group: GroupDetail) -> some View {
+        if let season = session.groupSeason {
+            SectionTitle(GroupFormat.seasonTitle(season))
+            VStack(spacing: Spacing.s) {
+                ForEach(season.rows.prefix(3)) { row in
+                    LeaderboardRow(
+                        place: row.days > 0 ? row.place : nil,
+                        person: session.person(row.id, row.name),
+                        detail: Text(row.days > 0
+                            ? GroupFormat.figures(days: row.days, vertical: row.vertical, runs: row.runs)
+                            : "ещё не катался в этом сезоне"),
+                        points: String(row.points),
+                        isMe: session.isMe(row.id)
+                    )
+                }
+            }
+            NavigationLink(value: ProfileScreen.Route.groupSeason) {
+                NavRow(symbol: CupSymbol.crown, title: "Весь зачёт и короны сезона")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Участники
+
+    private func peopleCard(_ group: GroupDetail) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text("УЧАСТНИКИ · \(session.people.count) ИЗ 8")
-                .font(Typo.overline)
+            Text("УЧАСТНИКИ · \(group.members.count) ИЗ \(group.limit)")
+                .overlineStyle()
                 .foregroundStyle(Palette.textSecondary)
                 .padding(.bottom, Spacing.xs)
-            ForEach(session.people) { person in
+            ForEach(group.members) { person in
                 HStack(spacing: Spacing.m) {
                     AvatarView(person: person, size: 38)
                     Text(person.name)
                         .font(Typo.callout)
                         .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
                     if person.isAdmin {
                         Text("админ")
                             .font(Typo.caption2)
@@ -174,38 +252,8 @@ struct GroupScreen: View {
                             .background(Palette.accentSoft, in: Capsule())
                     }
                     Spacer(minLength: 0)
-                    if session.isAdmin, person.id != session.me?.id {
-                        Menu {
-                            Button {
-                                newName = person.name
-                                renamed = person
-                            } label: {
-                                Label("Переименовать", systemImage: "pencil")
-                            }
-                            Button {
-                                Task { restoreCode = await session.restoreCode(for: person) }
-                            } label: {
-                                Label("Код возврата", systemImage: "arrow.uturn.backward.circle")
-                            }
-                            Button {
-                                Task { await session.makeAdmin(person) }
-                            } label: {
-                                Label("Сделать админом", systemImage: "crown")
-                            }
-                            Button(role: .destructive) {
-                                removed = person
-                            } label: {
-                                Label("Удалить из кубка", systemImage: "trash")
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(Palette.textSecondary)
-                                .frame(width: 34, height: 34)
-                                .background(Palette.raised, in: Circle())
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
+                    if group.isAdmin, person.id != group.me.id {
+                        memberMenu(person)
                     }
                 }
                 .frame(minHeight: 44)
@@ -217,74 +265,96 @@ struct GroupScreen: View {
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous))
     }
 
-    // MARK: - Настройки админа
-
-    private func adminCard(_ cup: CupInfo) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.m) {
-            Text("НАСТРОЙКИ КУБКА")
-                .font(Typo.overline)
-                .foregroundStyle(Palette.textSecondary)
-
-            DatePicker("Первый день", selection: $firstDay, displayedComponents: .date)
-                .font(Typo.subheadline)
-                .foregroundStyle(Palette.textPrimary)
-                .tint(Palette.accent)
-                .environment(\.locale, Format.russian)
-            HStack(spacing: Spacing.s) {
-                Button {
-                    Task { await session.updateCup(["startsOn": Self.dayFormatter.string(from: firstDay)]) }
-                } label: {
-                    chip(cup.startsOn == nil ? "Задать даты" : "Сохранить дату", symbol: "calendar")
-                }
-                .buttonStyle(.plain)
-                if cup.startsOn != nil {
-                    Button {
-                        Task { await session.updateCup(["startsOn": NSNull()]) }
-                    } label: {
-                        chip("Без дат", symbol: "calendar.badge.minus")
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.vertical, -5)
-            Text(cup.startsOn == nil
-                ? "Пока дат нет, в зачёт идут все дни с треками."
-                : "Зачёт: \(cup.days) дней подряд, в последний очки удваиваются.")
-                .font(Typo.caption1)
-                .foregroundStyle(Palette.textSecondary)
-
-            Toggle(isOn: Binding(
-                get: { cup.geofence },
-                set: { value in Task { await session.updateCup(["geofence": value]) } }
-            )) {
-                Text("Считать только в Idre Fjäll")
-                    .font(Typo.subheadline)
-                    .foregroundStyle(Palette.textPrimary)
-            }
-            .tint(Palette.accent)
-
+    private func memberMenu(_ person: Person) -> some View {
+        Menu {
             Button {
-                asksNewCode = true
+                newName = person.name
+                renamed = person
             } label: {
-                chip("Новый код приглашения", symbol: "arrow.triangle.2.circlepath")
+                Label("Имя в группе", systemImage: "pencil")
             }
-            .buttonStyle(.plain)
-            .padding(.vertical, -5)
-
-            // События сервер запускает сам, 2–3 в день. Здесь можно запустить ещё одно прямо сейчас.
-            Menu {
-                Button("Случайное") { Task { await session.startEvent(kind: nil) } }
-                Button("Новая трасса") { Task { await session.startEvent(kind: "explore") } }
-                Button("Побей себя") { Task { await session.startEvent(kind: "best") } }
-                Button("Охота на лидера") { Task { await session.startEvent(kind: "hunt") } }
-                Button("Двойной счёт") { Task { await session.startEvent(kind: "double") } }
+            Button {
+                promoted = person
             } label: {
-                chip("Запустить событие сейчас", symbol: "bolt.fill")
+                Label("Передать админа", systemImage: "crown")
             }
-            .padding(.vertical, -5)
+            Button(role: .destructive) {
+                removed = person
+            } label: {
+                Label("Убрать из группы", systemImage: "person.badge.minus")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Palette.textSecondary)
+                .frame(width: 34, height: 34)
+                .background(Palette.raised, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous))
+        .accessibilityLabel("Действия: \(person.name)")
+    }
+
+    // MARK: - Выход
+
+    /// Админ не может выйти, пока в группе есть другие: сначала передаёт права.
+    private var canLeave: Bool {
+        guard let group = session.group else { return false }
+        return !group.isAdmin || group.members.count < 2
+    }
+
+    private var leaveNote: String {
+        guard let group = session.group else { return "" }
+        if group.members.count < 2 {
+            return "Вы последний участник: группа удалится вместе с историей кубков. Ваши треки и статистика останутся в профиле."
+        }
+        return "Вы пропадёте из зачёта сезона и из таблицы идущего кубка. Треки и статистика останутся в профиле; вернуться можно по коду приглашения."
+    }
+}
+
+/// Группа или кубок не загрузились: нет связи или сервер ответил ошибкой. Собрана из EmptyState (28:297).
+struct GroupFailureView: View {
+    let failure: ApiFailure
+    let retry: () -> Void
+
+    private var isOffline: Bool { failure.code == "network" }
+
+    var body: some View {
+        EmptyState(
+            symbol: isOffline ? "wifi.slash" : "exclamationmark.triangle",
+            title: isOffline ? "Нет связи" : "Не удалось загрузить",
+            text: isOffline
+                ? "Группа и её кубки хранятся на сервере. Проверьте интернет и попробуйте ещё раз."
+                : failure.message,
+            button: "Попробовать ещё раз",
+            action: retry
+        )
+    }
+}
+
+/// Зачёт сезона группы целиком: таблица, мои дни и короны сезона. Открывается с экрана группы.
+struct GroupSeasonScreen: View {
+    let onClose: () -> Void
+
+    @EnvironmentObject private var session: Session
+    @Environment(\.dismiss) private var dismiss
+    @State private var season: SeasonReply?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                SheetNavBar(back: "Группа", onBack: { dismiss() }, onClose: onClose)
+                Text("Зачёт сезона")
+                    .font(Typo.title2)
+                    .foregroundStyle(Palette.textPrimary)
+                SeasonBoard(season: season ?? session.groupSeason)
+            }
+            .padding(Spacing.screen)
+        }
+        .background(Palette.base.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .task {
+            if let fresh = await session.seasonOfGroup() { season = fresh }
+        }
     }
 }

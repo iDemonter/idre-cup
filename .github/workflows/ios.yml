@@ -206,6 +206,35 @@ jobs:
           shoot seasons-offline 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo offline
           shoot seasons-loading 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo loading
 
+          # Группа и кубок как событие на выдуманной группе (GroupsDemo.swift): имена выдуманные, сервер не нужен.
+          # admin — идёт кубок, я админ и в составе; watching — я участник не из состава; between — следующий кубок назначен;
+          # idle — кубка нет и не назначен; empty — новая группа из одного человека; full — восемь человек.
+          GROUP="-section rating -showProfile YES -groupsDemo"
+          shoot group 10 $GROUP admin -profileRoute group
+          shoot group-member 8 $GROUP watching -profileRoute group
+          shoot group-between 8 $GROUP idle -profileRoute group
+          shoot group-empty 8 $GROUP empty -profileRoute group
+          shoot group-full 8 $GROUP full -profileRoute group
+          shoot group-offline 8 $GROUP offline -profileRoute group
+          shoot group-loading 8 $GROUP loading -profileRoute group
+          shoot group-season 8 $GROUP admin -profileRoute groupSeason
+          shoot group-create 8 $GROUP idle -profileRoute newGroup -groupWay create
+          shoot group-join-taken 8 $GROUP idle -profileRoute newGroup -joinCode SNOW27
+          shoot profile-groups 8 $GROUP admin
+          shoot cup-new 8 $GROUP idle -profileRoute newCup
+          shoot cup-edit 8 $GROUP between -profileRoute cup
+          shoot cup-running 8 $GROUP admin -profileRoute cup
+          shoot cup-view 8 $GROUP watching -profileRoute cup
+          shoot cup-past 8 $GROUP admin -profileRoute pastCup
+          shoot cup-past-unsaved 8 $GROUP admin -profileRoute pastCup -cupID demo-idre-2025
+          shoot cup-past-offline 8 $GROUP offline -profileRoute pastCup
+          # Вкладки кубка, когда кубка нет (зачёт сезона вместо пустого экрана) и когда человек не в составе.
+          shoot rating-nocup 8 -section rating -groupsDemo idle
+          shoot rating-nocup-next 8 -section rating -groupsDemo between
+          shoot rating-watching 8 -section rating -ratingTab week -groupsDemo watching
+          shoot duels-nocup 8 -section duels -groupsDemo idle
+          shoot evening-nocup 8 -section evening -groupsDemo between
+
           # Связка с сервером: демо-кубок на сервере, запущенном прямо здесь.
           if [ -f demo.json ]; then
             SERVER=http://127.0.0.1:8080

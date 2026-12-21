@@ -5,7 +5,7 @@ import ImagePlayground
 #endif
 
 /// Профиль: аватар и имя, мои группы и выбор активной, вход и устройства, удаление профиля. Figma 155:6511.
-/// Карточки кубка и участников переехали на экран группы (`GroupScreen`).
+/// Группа открывается своим экраном (`GroupScreen`), из неё — кубки: новый, идущий и прошедшие.
 /// На сервере, который ещё не знает о профилях (`session.profile == nil`), остаётся прежний набор: одна группа и выход из кубка.
 struct ProfileScreen: View {
     /// Экраны внутри листа профиля.
@@ -18,6 +18,11 @@ struct ProfileScreen: View {
         case seasons
         case day(String)
         case trail(String, String?)
+        /// Из группы: новый кубок, идущий или будущий (идентификатор), прошедший и зачёт сезона целиком.
+        case newCup
+        case cup(String)
+        case pastCup(String)
+        case groupSeason
     }
 
     @EnvironmentObject private var session: Session
@@ -36,8 +41,9 @@ struct ProfileScreen: View {
         _path = State(initialValue: start ?? ProfileScreen.launchPath)
     }
 
-    /// Для снимков экрана: `-profileRoute group|newGroup|devices|delete|seasons|day|trail` сразу открывает этот экран.
-    /// День и трассу задают `-archiveDay` и `-archiveTrail`; без них — день и трасса из демо-архива.
+    /// Для снимков экрана: `-profileRoute group|newGroup|devices|delete|seasons|day|trail|newCup|cup|pastCup|groupSeason`
+    /// сразу открывает этот экран. День и трассу задают `-archiveDay` и `-archiveTrail`, кубок — `-cupID`;
+    /// без них — день, трасса и кубки из демо-данных.
     private static var launchPath: [Route] {
         let defaults = UserDefaults.standard
         switch defaults.string(forKey: "profileRoute") {
@@ -45,6 +51,10 @@ struct ProfileScreen: View {
         case "day": return [.seasons, .day(defaults.string(forKey: "archiveDay") ?? ArchiveDemo.bestDayID)]
         case "trail": return [.seasons, .trail(defaults.string(forKey: "archiveTrail") ?? "idre:28", nil)]
         case "group": return [.group]
+        case "newCup": return [.group, .newCup]
+        case "cup": return [.group, .cup(defaults.string(forKey: "cupID") ?? GroupsDemo.mode?.detail.cup?.id ?? "")]
+        case "pastCup": return [.group, .pastCup(defaults.string(forKey: "cupID") ?? GroupsDemo.areCupID)]
+        case "groupSeason": return [.group, .groupSeason]
         case "newGroup": return [.newGroup]
         case "devices": return [.devices]
         case "delete": return [.delete]
@@ -83,9 +93,13 @@ struct ProfileScreen: View {
 
                     SectionTitle("МОИ ГРУППЫ")
                     groupRows
-                    if session.cup != nil {
+                    if session.cup != nil || session.group != nil {
                         NavigationLink(value: Route.group) {
-                            NavRow(symbol: "person.2.fill", title: "Открыть группу", caption: "Участники, код приглашения, настройки")
+                            NavRow(
+                                symbol: "person.2.fill",
+                                title: "Открыть группу",
+                                caption: session.usesGroups ? "Код приглашения, кубки, зачёт сезона, участники" : "Участники, код приглашения, настройки"
+                            )
                         }
                         .buttonStyle(.plain)
                     }
@@ -172,7 +186,19 @@ struct ProfileScreen: View {
     private func destination(_ route: Route) -> some View {
         switch route {
         case .group:
-            GroupScreen(onClose: { dismiss() })
+            if session.usesGroups {
+                GroupScreen(onClose: { dismiss() }, open: { path.append($0) })
+            } else {
+                LegacyGroupScreen(onClose: { dismiss() })
+            }
+        case .newCup:
+            NewCupScreen(cupID: nil, onClose: { dismiss() })
+        case .cup(let id):
+            NewCupScreen(cupID: id, onClose: { dismiss() })
+        case .pastCup(let id):
+            PastCupScreen(id: id, onClose: { dismiss() })
+        case .groupSeason:
+            GroupSeasonScreen(onClose: { dismiss() })
         case .newGroup:
             NewGroupScreen(way: .join, back: "Профиль", onClose: { dismiss() }, onDone: { path.removeAll() })
         case .devices:
@@ -314,7 +340,25 @@ struct ProfileScreen: View {
 
     @ViewBuilder
     private var groupRows: some View {
-        if session.profile != nil {
+        if let list = session.groupList {
+            // Сервер с группами: в строке — число участников и кубок группы.
+            if list.isEmpty {
+                Text("Групп пока нет. Создайте свою или войдите по коду приглашения.")
+                    .font(Typo.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(list) { item in
+                let isSelected = session.group.map { $0.id == item.id } ?? item.active
+                Button {
+                    Task { await session.pick(item) }
+                } label: {
+                    GroupRow(name: item.name, caption: caption(for: item), isSelected: isSelected)
+                }
+                .buttonStyle(.plain)
+                .disabled(session.isBusy)
+            }
+        } else if session.profile != nil {
             if session.groups.isEmpty {
                 Text("Групп пока нет. Создайте свою или войдите по коду приглашения.")
                     .font(Typo.footnote)
@@ -337,7 +381,23 @@ struct ProfileScreen: View {
         }
     }
 
-    /// Подпись группы. Число участников сервер отдаёт только для выбранной группы.
+    /// «5 участников · идёт Idre Cup 2027».
+    private func caption(for item: GroupSummary) -> String {
+        var parts = [GroupFormat.people(item.members)]
+        if let cup = item.cup {
+            switch cup.state {
+            case .running:
+                parts.append("идёт \(cup.name)")
+            case .upcoming:
+                parts.append(GroupFormat.range(cup.startsOn, cup.endsOn).map { "кубок \($0)" } ?? cup.name)
+            case .finished:
+                break
+            }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Подпись группы на прежнем сервере. Число участников он отдаёт только для выбранной группы.
     private func caption(for cup: CupInfo, isSelected: Bool) -> String {
         var parts: [String] = []
         if isSelected, !session.people.isEmpty {
