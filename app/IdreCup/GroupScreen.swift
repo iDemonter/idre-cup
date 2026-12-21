@@ -44,7 +44,7 @@ struct GroupScreen: View {
         .background(Palette.base.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await load() }
-        .task { await load() }
+        .task(id: session.group?.id) { await load() }
         .onAppear { session.problem = nil }
         .alert("Имя в группе", isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } })) {
             TextField("Имя", text: $newName)

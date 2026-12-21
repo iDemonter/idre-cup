@@ -759,7 +759,9 @@ private struct NewDuelSheet: View {
 
     @ViewBuilder
     private var opponents: some View {
-        let others = session.people.filter { $0.id != session.me?.id }
+        // На сервере с группами `people` — вся группа, а вызвать можно только того, кто в составе кубка.
+        let lineup = session.group?.cup?.members
+        let others = session.people.filter { $0.id != session.me?.id && (lineup?.contains($0.id) ?? true) }
         if others.isEmpty {
             Text("В кубке пока никого, кроме тебя. Позови друзей кодом из профиля.")
                 .font(Typo.caption1)
