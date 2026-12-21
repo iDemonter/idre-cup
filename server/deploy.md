@@ -33,12 +33,31 @@ docker compose up -d --build
 ```bash
 cd ~/idre-cup/server
 docker compose stop api
-docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/013-plans.sql      # личные планы ссылаются на профили
+# сначала поздние миграции, которые ссылаются на профили: 013 (личные планы), затем 012 (архив катания)
+docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/013-plans.sql
+docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/012-ride-archive.sql
 docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/011-profiles.sql
 # затем вернуть на main код до профилей: автообновление поставит его и запустит api
 ```
 
 Пока API остановлен, телефоны видят «нет связи», копят точки и ничего не стирают. Если прежний код уже оказался на новой схеме (автообновление откатило его само — в логе «откатываюсь на …»), люди входят и видят рейтинг, но точки и новые участники не принимаются, пока скрипт не выполнен; файл в этом случае берётся из истории: `git show <коммит с профилями>:server/db/rollback/011-profiles.sql`.
+
+Миграция 012 (архив катания) только добавляет таблицы `ride_days`, `ride_runs`, `ride_trail_passes`; существующие таблицы и данные она не меняет. Новые дни сервер записывает сам при приёме трека. Дни, которые были до неё, заполняются из сырых точек один раз, вручную, после того как сервер обновился:
+
+```bash
+cd ~/idre-cup/server
+docker compose exec api node src/backfill-archive.js
+```
+
+Команда печатает по строке на профиль (идентификатор и число записей, без имён и координат). Повторный запуск безопасен: записи, чьи точки не менялись, не переписываются. Один профиль: `--rider <id>`. Пересчитать прошлые дни нынешними правилами и разбором (в обычной жизни не нужно, прошлое при смене правил не меняется): `--recalculate`.
+
+Откат 012 — `db/rollback/012-ride-archive.sql`, тем же порядком, что у 011: остановить API, выполнить скрипт, вернуть прежний код. Он удаляет только три таблицы архива; сырой трек остаётся, и записи из него строятся заново той же командой. Если откатывается и 011, сначала выполняется скрипт 012: `ride_days` ссылается на `riders`.
+
+```bash
+cd ~/idre-cup/server
+docker compose stop api
+docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/012-ride-archive.sql
+```
 
 Вход через Apple настраивать не нужно: сервер сам берёт открытые ключи Apple. Переменная `APPLE_AUDIENCE` в `.env` нужна, только если у приложения сменится идентификатор (по умолчанию `com.idemonter.idrecup`).
 

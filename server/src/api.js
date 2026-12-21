@@ -13,6 +13,7 @@ import { loadTrails, matchRun, toMeters, trailLabel } from "./trails.js";
 import { TV_PAGE } from "./tv.js";
 import { loadResorts, resortOf, seasonDay, seasonTable } from "./season.js";
 import { mountProfiles } from "./profiles.js";
+import { mountMySeasons } from "./my-seasons.js";
 import { loadPlan } from "./plan.js";
 import { closingTime, dayState, htmlLines, mergeSkistar, parseEdsasdalen, parseFlottsbro, parseIdre, parseSkiStockholm, parseSkistar, summarizeForecast } from "./conditions.js";
 
@@ -570,6 +571,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
         [req.rider.id, columns.t, columns.lat, columns.lon, columns.alt, columns.speed, columns.acc, req.me?.id ?? null],
       );
       saved = inserted.rowCount;
+      // Новые точки: архив катания пересчитает задетые дни после ответа телефону (archive-store.js).
+      if (saved > 0) rideArchive.note(req.rider.id, columns.t);
     }
     res.json({ received: points.length, saved, last: await lastPoint(req.rider.id) });
   });
@@ -2216,6 +2219,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       positions: found.rows.map((row) => ({ id: row.participant_id, name: names.get(row.participant_id), t: row.t, lat: row.lat, lon: row.lon })),
     });
   });
+
+  // --- Архив катания и «Мои сезоны»: /v1/profile/seasons…, /v1/profile/days…, /v1/profile/trails….
+  const rideArchive = mountMySeasons(app, { db, rules, resorts, riderAuth, ApiError });
 
   // --- Запросы профиля: /v1/profile…, /v1/auth/apple….
   mountProfiles(app, {
