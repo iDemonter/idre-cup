@@ -634,6 +634,65 @@ test("выход из группы, удаление участника, пер�
   assert.equal((await get(oleg, "/v1/profile")).status, 200);
 });
 
+test("личный план принадлежит профилю: группы, состав кубка, выход и удаление из группы его не трогают; чужим он не виден", options, async () => {
+  const ivan = await profile("Иван");
+  const oleg = await profile("Олег");
+  const anna = await profile("Анна");
+  // Всё выдумано. План кладёт владелец сервера прямо в базу (src/plan-cli.js), через API его не записать.
+  const planOf = (title) => ({ stay: { title, lat: 61.88437, lon: 12.83965, from: cupDate(-1), to: cupDate(5) }, lessons: [] });
+  const give = (who, title) => db.query("insert into rider_plans (rider_id, plan) values ($1, $2)", [who.rider, planOf(title)]);
+  const stored = async (who) => (await db.query("select plan from rider_plans where rider_id = $1", [who.rider])).rows[0]?.plan ?? null;
+  await give(ivan, "Домик Ивана");
+  await give(oleg, "Домик Олега");
+  await give(anna, "Домик Анны");
+
+  // Профиль без группы: план уже отдаётся.
+  assert.deepEqual((await get(oleg, "/v1/profile")).body.plan, planOf("Домик Олега"));
+
+  const group = await newGroup(ivan, "Планы");
+  const id = { ivan: group.me.id, oleg: await member(oleg, group), anna: await member(anna, group) };
+  // Группа без кубка, затем кубок, в составе которого Олега нет: план у каждого свой и на месте.
+  assert.deepEqual((await get(ivan, "/v1/me")).body.plan, planOf("Домик Ивана"));
+  assert.equal((await newCup(ivan, group, { name: "Кубок планов", startsOn: cupDate(-1), days: 3, members: [id.ivan, id.anna] })).status, 201);
+  assert.deepEqual((await get(oleg, "/v1/me")).body.plan, planOf("Домик Олега"), "вне состава кубка план тот же");
+  assert.deepEqual((await get(anna, "/v1/me")).body.plan, planOf("Домик Анны"));
+
+  // Ни один ответ о группе и кубке не несёт чужого плана: ни списки, ни вся группа, ни прежние запросы.
+  for (const path of ["/v1/groups", `/v1/groups/${group.id}`, "/v1/season", "/v1/standings", "/v1/day", "/v1/live"]) {
+    const text = JSON.stringify((await get(anna, path)).body);
+    assert.ok(!text.includes("Домик Ивана") && !text.includes("Домик Олега") && !text.includes("Домик Анны"), path);
+  }
+  const mine = JSON.stringify((await get(anna, "/v1/me")).body);
+  assert.ok(mine.includes("Домик Анны") && !mine.includes("Домик Ивана") && !mine.includes("Домик Олега"));
+
+  // Вторая группа и смена активной группы: план тот же.
+  const other = await newGroup(anna, "Планы-2");
+  assert.deepEqual((await get(anna, "/v1/me")).body.plan, planOf("Домик Анны"));
+  assert.equal((await call("PUT", "/v1/groups/active", { token: anna.token, body: { group: group.id } })).status, 200);
+  assert.deepEqual((await get(anna, "/v1/me")).body.plan, planOf("Домик Анны"));
+
+  // Админ убирает Олега из группы, Анна выходит сама: участия нет, план остался у профиля.
+  assert.equal((await call("DELETE", `/v1/groups/${group.id}/members/${id.oleg}`, { token: ivan.token })).status, 200);
+  assert.equal((await get(oleg, "/v1/me")).status, 401);
+  assert.deepEqual((await get(oleg, "/v1/profile")).body.plan, planOf("Домик Олега"));
+  assert.equal((await call("POST", `/v1/groups/${group.id}/leave`, { token: anna.token })).status, 200);
+  assert.deepEqual((await get(anna, "/v1/profile")).body.plan, planOf("Домик Анны"));
+  // Последний участник выходит, группа удаляется целиком — план остаётся.
+  assert.equal((await call("POST", `/v1/groups/${other.id}/leave`, { token: anna.token })).status, 200);
+  assert.equal((await db.query("select count(*)::int as count from groups where id = $1", [other.id])).rows[0].count, 0);
+  assert.deepEqual(await stored(anna), planOf("Домик Анны"));
+  assert.deepEqual((await get(anna, "/v1/profile")).body.plan, planOf("Домик Анны"));
+  // Вернулся в группу по коду — план тот же.
+  assert.equal((await join(oleg, group.code)).status, 201);
+  assert.deepEqual((await get(oleg, "/v1/me")).body.plan, planOf("Домик Олега"));
+
+  // Стирает план только удаление профиля — и только свой.
+  assert.equal((await call("DELETE", "/v1/profile", { token: oleg.token })).status, 200);
+  assert.equal(await stored(oleg), null);
+  assert.deepEqual(await stored(ivan), planOf("Домик Ивана"));
+  assert.deepEqual((await get(ivan, "/v1/me")).body.plan, planOf("Домик Ивана"));
+});
+
 test("в группе не больше восьми человек; новый код приглашения; название и даты сезона", options, async () => {
   const ivan = await profile("Иван");
   const group = await newGroup(ivan, "Полная");
@@ -707,6 +766,12 @@ test("демо с DEMO_GROUPS=1: идущий кубок, прошедший к�
   assert.deepEqual(group.cup.members, ["Иван", "Олег", "Анна", "Макс", "Юля"].map((name) => id[name]), "Даша в группе, но не в составе кубка");
   assert.ok(group.season.rows.find((row) => row.name === "Даша").points > 0);
   assert.deepEqual(names((await get({ token: demo.tokens["Даша"] }, "/v1/day")).body.rows), ["Анна", "Иван", "Макс", "Олег", "Юля"]);
+  // Демо-план из main (свой домик и лыжная школа) на месте: он у Ивана и только у него.
+  const plan = (await get(ivan, "/v1/me")).body.plan;
+  assert.deepEqual([plan.stay.title, plan.lessons.length], ["Наш домик", 2]);
+  assert.deepEqual((await get(ivan, "/v1/profile")).body.plan, plan);
+  assert.equal((await get({ token: demo.tokens["Олег"] }, "/v1/me")).body.plan, null);
+  assert.equal((await get({ token: demo.tokens["Даша"] }, "/v1/me")).body.plan, null);
 
   assert.equal(group.pastCups.length, 1);
   const past = group.pastCups[0];
