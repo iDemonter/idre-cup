@@ -121,7 +121,6 @@ struct NewCupScreen: View {
                 }
             }
             .disabled(!isReady)
-            .opacity(isReady ? 1 : 0.4)
             if hasStarted {
                 eventMenu
             }
