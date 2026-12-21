@@ -96,7 +96,7 @@ function trailRide(number, start, speed) {
 before(async () => {
   if (!url) return;
   db = new pg.Pool({ connectionString: url, max: 5 });
-  await db.query("drop table if exists duel_bets, games, events, duels, track_points, participants, cups, schema_migrations cascade");
+  await db.query("drop table if exists login_nonces, rider_logins, rider_keys, riders, duel_bets, games, events, duels, track_points, participants, cups, schema_migrations cascade");
   await migrate(db, () => {});
   const app = createApp({ db, version: "test", attemptLimit: 1000, autoEvents: false, fetcher: fakeFetch });
   await new Promise((resolve) => {

@@ -25,7 +25,13 @@ if (db) {
 }
 
 // AUTO_EVENTS=0 выключает события по расписанию (для демо и проверок); вручную админ запускает их всегда.
-const app = createApp({ db, version, autoEvents: process.env.AUTO_EVENTS !== "0" });
+// APPLE_AUDIENCE: идентификатор приложения для входа через Apple (несколько — через запятую). Обычно менять не нужно.
+const app = createApp({
+  db,
+  version,
+  autoEvents: process.env.AUTO_EVENTS !== "0",
+  appleAudience: process.env.APPLE_AUDIENCE || undefined,
+});
 
 const server = app.listen(port, () => {
   console.log(`Idre Cup server ${version} слушает порт ${port}`);
