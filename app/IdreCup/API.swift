@@ -43,6 +43,94 @@ struct CupReply: Decodable {
     let cup: CupInfo
 }
 
+/// Профиль: один человек. Живёт отдельно от кубка, у него свои треки, аватар и телефоны.
+struct Profile: Codable, Equatable {
+    let id: String
+    var name: String
+    /// Номер версии аватара или nil, если его нет.
+    var avatar: Int?
+
+    init(id: String, name: String, avatar: Int?) {
+        self.id = id
+        self.name = name
+        self.avatar = avatar
+    }
+
+    // Остальные поля профиля (например, createdAt) приложению не нужны и не читаются.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        avatar = try? container.decode(Int.self, forKey: .avatar)
+    }
+}
+
+/// Группа профиля. Пока группа — это кубок: `cup` — он сам, `me` — я в нём (имя может отличаться от имени профиля).
+struct CupEntry: Codable, Equatable, Identifiable {
+    var cup: CupInfo
+    var me: Person
+    /// Выбрана на этом телефоне.
+    var active: Bool
+
+    var id: String { cup.id }
+}
+
+/// GET /v1/profile: я и мои группы.
+struct ProfileReply: Codable {
+    var profile: Profile
+    var cups: [CupEntry]
+    var activeCup: String?
+}
+
+/// Ответ запросов, которые выдают ключ профиля: вход через Apple, профиль без Apple, код возврата.
+struct ProfileEntryReply: Decodable {
+    /// Только у входа через Apple: signed_in, linked или created.
+    let result: String?
+    let profile: Profile
+    let cups: [CupEntry]
+    let activeCup: String?
+    let token: String
+}
+
+struct CupsReply: Decodable {
+    let cups: [CupEntry]
+    let activeCup: String?
+}
+
+/// Создание группы или вход в неё с уже имеющимся ключом.
+struct GroupEntryReply: Decodable {
+    let cup: CupInfo
+    let me: Person
+}
+
+/// Одноразовое значение входа через Apple: `requestNonce` уходит в запрос к Apple, `nonce` — обратно на сервер.
+struct AppleNonce: Decodable {
+    let nonce: String
+    let requestNonce: String
+}
+
+/// Телефоны профиля и способы входа.
+struct DevicesReply: Decodable, Equatable {
+    struct Device: Decodable, Equatable, Identifiable {
+        let id: String
+        /// Как телефон назвал себя при входе; у прежних ключей имени нет.
+        let name: String?
+        /// Секунды с 1970.
+        let createdAt: Double?
+        let lastUsedAt: Double?
+        /// Этот телефон.
+        let current: Bool
+    }
+
+    struct Login: Decodable, Equatable {
+        /// apple (позже google).
+        let provider: String
+    }
+
+    let devices: [Device]
+    let logins: [Login]
+}
+
 struct DayRow: Decodable, Identifiable {
     let id: String
     let name: String
@@ -612,24 +700,41 @@ struct API {
     func avatar(of id: String, version: Int) async throws -> Data {
         try await perform(makeRequest("GET", "/v1/participants/\(id)/avatar?v=\(version)"))
     }
+
+    /// Своя картинка: работает и у профиля без группы.
+    func ownAvatar(version: Int) async throws -> Data {
+        try await perform(makeRequest("GET", "/v1/profile/avatar?v=\(version)"))
+    }
 }
 
 /// Токен устройства в связке ключей: переживает обновление приложения.
+/// Место и имя записи не менять: по ним новая сборка находит ключ, с которым человек вошёл в прежней.
 enum Keychain {
     private static let service = "com.idemonter.idrecup"
     private static let account = "device-token"
+
+    /// Что ответила связка ключей.
+    enum Stored: Equatable {
+        case token(String)
+        /// Ключа нет: человек на этом телефоне не входил.
+        case none
+        /// Связка не ответила (телефон ещё не разблокирован после включения): есть ли ключ, неизвестно.
+        case unavailable
+    }
 
     private static var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 
-    static func readToken() -> String? {
+    static func read() -> Stored {
         var search = query
         search[kSecReturnData as String] = true
         search[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(search as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(search as CFDictionary, &item)
+        if status == errSecItemNotFound { return .none }
+        guard status == errSecSuccess, let data = item as? Data, let token = String(data: data, encoding: .utf8) else { return .unavailable }
+        return .token(token)
     }
 
     static func saveToken(_ token: String) {

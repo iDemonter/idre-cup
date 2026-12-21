@@ -20,7 +20,7 @@ struct EveningScreen: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 if session.phase != .signedIn {
-                    note("Вечер идёт внутри кубка. Войдите в кубок в разделе «Рейтинг».")
+                    note("Вечер идёт внутри группы. Создайте группу или войдите по коду в разделе «Рейтинг».")
                 } else {
                     if let ceremony, ceremony.rows.contains(where: { $0.runs > 0 }) {
                         storiesButton
