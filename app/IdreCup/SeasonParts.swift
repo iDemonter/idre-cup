@@ -163,14 +163,29 @@ struct ArchiveFailureView: View {
     let retry: () -> Void
 
     private var isOffline: Bool { failure.code == "network" }
+    /// Сервер ответил, но ответ не разобран: дело не в интернете, а в версии приложения или сервера.
+    private var isUnreadable: Bool { failure.code == Archive.unreadable }
+
+    private var title: String {
+        if isOffline { return "Нет связи" }
+        return isUnreadable ? "Не удалось прочитать ответ" : "Не удалось загрузить"
+    }
+
+    private var text: String {
+        if isOffline {
+            return "Сезоны хранятся на сервере. Проверьте интернет и попробуйте ещё раз: записанные дни никуда не денутся."
+        }
+        if isUnreadable {
+            return "Интернет работает, но приложение не поняло ответ сервера. Обновите приложение; записанные дни никуда не денутся."
+        }
+        return failure.message
+    }
 
     var body: some View {
         EmptyState(
             symbol: isOffline ? "wifi.slash" : "exclamationmark.triangle",
-            title: isOffline ? "Нет связи" : "Не удалось загрузить",
-            text: isOffline
-                ? "Сезоны хранятся на сервере. Проверьте интернет и попробуйте ещё раз: записанные дни никуда не денутся."
-                : failure.message,
+            title: title,
+            text: text,
             button: "Попробовать ещё раз",
             action: retry
         )

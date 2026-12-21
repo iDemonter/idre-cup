@@ -775,7 +775,11 @@ final class Session: ObservableObject {
             try? await Task.sleep(nanoseconds: 100_000_000)
             waits += 1
         }
-        guard let api, hasProfile else { throw ApiFailure.offline }
+        guard let api else { throw ApiFailure.offline }
+        // Профиля нет — это не «нет связи»: интернет тут ни при чём.
+        guard hasProfile else {
+            throw ApiFailure(code: "no_profile", message: "Профиль ещё не открыт на этом телефоне. Войдите в приложение и попробуйте ещё раз.")
+        }
         return try await api.send("GET", path)
     }
 

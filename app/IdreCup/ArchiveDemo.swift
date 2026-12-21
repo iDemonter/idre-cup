@@ -1,6 +1,6 @@
 import Foundation
 
-/// Выдуманный архив катания для снимков экрана и проверки состояний: `-seasonsDemo full|empty|offline|loading`.
+/// Выдуманный архив катания для снимков экрана и проверки состояний: `-seasonsDemo full|empty|offline|unreadable|loading`.
 /// Цифры сезона 2026/27 — как в макете «Мои сезоны» (Figma 156:6615); трассы и лифты настоящие, из данных курортов.
 /// С этим параметром запросы архива на сервер не уходят (Archive.swift).
 enum ArchiveDemo: String {
@@ -10,6 +10,8 @@ enum ArchiveDemo: String {
     case empty
     /// Сервер не ответил.
     case offline
+    /// Сервер ответил, но приложение ответ не разобрало.
+    case unreadable
     /// Ответ не приходит: заготовки вместо списка.
     case loading
 
@@ -69,6 +71,8 @@ enum ArchiveDemo: String {
         switch self {
         case .offline:
             throw ApiFailure.offline
+        case .unreadable:
+            throw ApiFailure(code: Archive.unreadable, message: "Сервер ответил непонятно. Возможно, приложение пора обновить")
         case .loading:
             try? await Task.sleep(for: .seconds(3_600))
             throw ApiFailure.offline

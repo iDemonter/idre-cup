@@ -131,7 +131,7 @@ jobs:
           cat server.log | tail -5
 
       - name: Снимки экрана в симуляторе
-        timeout-minutes: 41
+        timeout-minutes: 44
         run: |
           APP=build/Build/Products/Debug-iphonesimulator/IdreCup.app
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "
@@ -158,6 +158,22 @@ jobs:
             sleep "$pause"
             limit 60 xcrun simctl io "$DEVICE" screenshot "shots/$name.png" || echo "::warning::Снимок $name: не снят"
             limit 60 xcrun simctl terminate "$DEVICE" com.idemonter.idrecup || true
+          }
+          # Снимок с данными архива с сервера. Приложение записывает, чем кончился каждый запрос архива
+          # (-archiveCheck YES → Documents/archive-check.txt): экран ошибки вместо данных — не снимок, а провал прогона.
+          # Провал отмечается в archive-failed.txt и роняет задание отдельным шагом, когда снимки уже сохранены.
+          shoot_archive() {
+            name="$1"
+            check="$(limit 60 xcrun simctl get_app_container "$DEVICE" com.idemonter.idrecup data || true)/Documents/archive-check.txt"
+            rm -f "$check"
+            shoot "$@" -archiveCheck YES
+            if [ ! -s "$check" ]; then
+              echo "::error::Снимок $name: приложение не запросило архив с сервера"
+              echo "$name: запросов архива не было" >> archive-failed.txt
+            elif grep -q "^failed" "$check"; then
+              echo "::error::Снимок $name: архив с сервера не загрузился: $(grep "^failed" "$check" | tr "\n" ";")"
+              echo "$name: $(grep "^failed" "$check" | tr "\n" ";")" >> archive-failed.txt
+            fi
           }
           echo "::notice::Симулятор запущен, приложение установлено"
           shoot model-overview 25 -section map -look Модель
@@ -204,6 +220,7 @@ jobs:
           shoot seasons-replay 25 $SEASONS -profileRoute day -dayReplay YES -replayAt 0.55
           shoot seasons-empty 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo empty
           shoot seasons-offline 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo offline
+          shoot seasons-unreadable 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo unreadable
           shoot seasons-loading 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo loading
 
           # Связка с сервером: демо-кубок на сервере, запущенном прямо здесь.
@@ -216,7 +233,7 @@ jobs:
             CODE=$(python3 -c "import json; print(json.load(open('demo.json'))['code'])")
             SOLO=$(curl -fsS -X POST -H "Content-Type: application/json" -d '{"name":"Иван","device":"iPhone"}' $SERVER/v1/profile | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])" || true)
             if [ -n "$SOLO" ]; then
-              shoot rating-nogroup 12 -section rating -serverURL $SERVER -token "$SOLO"
+              shoot_archive rating-nogroup 12 -section rating -serverURL $SERVER -token "$SOLO"
               # У нового профиля дней ещё нет: тот же экран с личными цифрами сезона из выдуманного архива.
               shoot rating-nogroup-season 12 -section rating -seasonsDemo full -serverURL $SERVER -token "$SOLO"
               shoot day-nogroup 15 -section day -serverURL $SERVER -token "$SOLO"
@@ -234,16 +251,29 @@ jobs:
             shoot day-conditions 15 -section day -serverURL $SERVER -token "$TOKEN"
             shoot profile 12 -section rating -showProfile YES -serverURL $SERVER -token "$TOKEN"
             shoot profile-group 12 -section rating -showProfile YES -profileRoute group -serverURL $SERVER -token "$TOKEN"
-            # «Мои сезоны» с настоящего сервера: архив демо-кубка (три дня Ивана в Idre Fjäll).
-            shoot seasons-server 12 -section rating -showProfile YES -profileRoute seasons -serverURL $SERVER -token "$TOKEN"
-            DAY=$(curl -fsS -H "Authorization: Bearer $TOKEN" $SERVER/v1/profile/seasons/all | python3 -c "import json,sys; print(json.load(sys.stdin)['days'][0]['id'])" || true)
+            # «Мои сезоны» с настоящего сервера: архив демо-кубка (у Ивана два сезона, Idre Fjäll и Åre).
+            shoot_archive seasons-server 12 -section rating -showProfile YES -profileRoute seasons -serverURL $SERVER -token "$TOKEN"
+            shoot_archive seasons-all-server 12 -section rating -showProfile YES -profileRoute seasons -seasonsPick all -serverURL $SERVER -token "$TOKEN"
+            # Самый свежий день (Idre Fjäll) и самый свежий день на втором курорте (Åre: лифты с названиями).
+            DAYS=$(curl -fsS -H "Authorization: Bearer $TOKEN" $SERVER/v1/profile/seasons/all | python3 -c "
+          import json, sys
+          days = json.load(sys.stdin)['days']
+          other = [d for d in days if d['resort'] not in (None, days[0]['resort'])]
+          print(days[0]['id'], other[0]['id'] if other else '')
+          " || true)
+            DAY=$(echo "$DAYS" | cut -d" " -f1)
+            DAY2=$(echo "$DAYS" | cut -d" " -f2)
             if [ -n "$DAY" ]; then
-              shoot seasons-day-server 12 -section rating -showProfile YES -profileRoute day -archiveDay "$DAY" -serverURL $SERVER -token "$TOKEN"
-              shoot seasons-replay-server 25 -section rating -showProfile YES -profileRoute day -archiveDay "$DAY" -dayReplay YES -replayAt 0.9 -serverURL $SERVER -token "$TOKEN"
+              shoot_archive seasons-day-server 12 -section rating -showProfile YES -profileRoute day -archiveDay "$DAY" -serverURL $SERVER -token "$TOKEN"
+              shoot_archive seasons-replay-server 25 -section rating -showProfile YES -profileRoute day -archiveDay "$DAY" -dayReplay YES -replayAt 0.9 -serverURL $SERVER -token "$TOKEN"
             else
-              echo "::warning::Архив дней с сервера не получен: снимки дня из архива пропущены"
+              echo "::error::Архив дней с сервера не получен: снимки дня из архива не сняты"
+              echo "seasons-day-server: сервер не отдал дни" >> archive-failed.txt
             fi
-            shoot seasons-trail-server 12 -section rating -showProfile YES -profileRoute trail -archiveTrail idre:28 -serverURL $SERVER -token "$TOKEN"
+            if [ -n "$DAY2" ]; then
+              shoot_archive seasons-day-server-other 12 -section rating -showProfile YES -profileRoute day -archiveDay "$DAY2" -serverURL $SERVER -token "$TOKEN"
+            fi
+            shoot_archive seasons-trail-server 12 -section rating -showProfile YES -profileRoute trail -archiveTrail idre:28 -serverURL $SERVER -token "$TOKEN"
             # Второй телефон того же профиля (вход по коду возврата), чтобы в списке было что отключать.
             RESTORE=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/profile/restore-code | python3 -c "import json,sys; print(json.load(sys.stdin)['code'])" || true)
             if [ -n "$RESTORE" ]; then
@@ -297,6 +327,7 @@ jobs:
         run: |
           mkdir -p shots
           cp demo-log.txt shots/ 2>/dev/null || true
+          cp archive-failed.txt shots/ 2>/dev/null || true
           cd shots
           ls -la
           git init -q -b screenshots
@@ -306,6 +337,17 @@ jobs:
           git add -A
           git commit -q -m "Снимки экрана: $GITHUB_SHA"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screenshots
+
+      # Снимки «с сервера» должны показывать данные: экран ошибки на них — провал прогона (см. shoot_archive).
+      - name: "Проверка: архив с сервера на снимках"
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -s archive-failed.txt ]; then
+            cat archive-failed.txt
+            echo "::error::На снимках с сервера вместо данных архива экран ошибки: $(tr "\n" " " < archive-failed.txt)"
+            exit 1
+          fi
+          [ -f demo.json ] || echo "::warning::Демо-сервер не поднялся: снимки архива с сервера не сняты и не проверены"
 
   testflight:
     name: TestFlight
