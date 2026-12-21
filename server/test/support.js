@@ -1,6 +1,7 @@
 // Общее для тестов профилей и миграции: своя схема в тестовой базе, сервер на свободном порту, трек у вершины.
 // Файлы тестов идут одновременно, а game.test.js занимает схему public: поэтому у каждого файла своя схема.
 
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import { createApp } from "../src/app.js";
 
@@ -62,3 +63,33 @@ export const tinyPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
 );
+
+// Спуск точно по линии зачётной трассы с постоянной скоростью, точка в секунду: даёт время на трассе и корону.
+const trailList = JSON.parse(readFileSync(new URL("../config/trails.json", import.meta.url), "utf8")).trails;
+export function trailRide(number, start, speed) {
+  const trail = trailList.find((item) => item.number === number);
+  const points = [];
+  let t = start;
+  let walked = 0;
+  for (let index = 1; index < trail.coords.length; index += 1) {
+    const [lat1, lon1] = trail.coords[index - 1];
+    const [lat2, lon2] = trail.coords[index];
+    const length = Math.hypot((lat2 - lat1) * 111_320, (lon2 - lon1) * 52_456);
+    for (let done = 0; done < length; done += speed) {
+      const share = done / length;
+      points.push([t, lat1 + (lat2 - lat1) * share, lon1 + (lon2 - lon1) * share, 840 - ((walked + done) / trail.length) * 160, speed, 5]);
+      t += 1;
+    }
+    walked += length;
+  }
+  const [lat, lon] = trail.coords.at(-1);
+  points.push([t, lat, lon, 680, speed, 5]);
+  return points;
+}
+
+// Дата по часам кубка (Europe/Stockholm) со сдвигом в днях от сегодня и полдень этой даты в секундах.
+export function cupDate(offsetDays = 0) {
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
+  return new Date(Date.parse(`${today}T00:00:00Z`) + offsetDays * 86_400_000).toISOString().slice(0, 10);
+}
+export const noonOf = (date) => Date.parse(`${date}T11:00:00Z`) / 1000;

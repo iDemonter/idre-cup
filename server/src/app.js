@@ -25,6 +25,7 @@ export function createApp({
   const rules = JSON.parse(readFileSync(rulesPath, "utf8"));
 
   const app = express();
+  app.locals.rules = rules; // тесты меняют правила на ходу
   app.disable("x-powered-by");
   app.use(express.json({ limit: "2mb" }));
 
@@ -57,7 +58,8 @@ export function createApp({
   // eslint-disable-next-line no-unused-vars
   app.use((error, _req, res, _next) => {
     if (error instanceof ApiError) {
-      res.status(error.status).json({ error: error.code, message: error.message });
+      // details — что отказ сообщает сверх кода: название группы при занятом имени, мешающий кубок.
+      res.status(error.status).json({ error: error.code, message: error.message, ...(error.details ?? {}) });
       return;
     }
     if (error?.type === "entity.parse.failed" || error?.type === "entity.too.large") {
