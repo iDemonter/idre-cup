@@ -63,6 +63,8 @@ const past = {
   "2026-02-15": liftOnly(utc("2026-02-15")),
 };
 
+// Адрес той же схемы для команд, которые запускаются отдельным процессом.
+const schemaUrl = databaseUrl && `${databaseUrl}${databaseUrl.includes("?") ? "&" : "?"}options=-c%20search_path%3Dmy_seasons_test`;
 const count = async (table) => (await db.query(`select count(*)::int as count from ${table}`)).rows[0].count;
 const daysOf = async (riderId) =>
   (
@@ -510,7 +512,7 @@ test("команда заполнения: запускается как на с
   await db.query("delete from ride_days where rider_id = $1 and local_date = '2026-02-14'", [ids.olegRider]);
   const run = (...args) =>
     promisify(execFile)(process.execPath, [fileURLToPath(new URL("../src/backfill-archive.js", import.meta.url)), ...args], {
-      env: { ...process.env, DATABASE_URL: `${databaseUrl}${databaseUrl.includes("?") ? "&" : "?"}options=-c%20search_path%3Dmy_seasons_test` },
+      env: { ...process.env, DATABASE_URL: schemaUrl },
     });
   const first = await run();
   assert.match(first.stdout, new RegExp(`${ids.olegRider}: записано 1, удалено 0`));
@@ -554,4 +556,38 @@ test("откат 012: таблиц архива нет, приём трека и
   assert.deepEqual(after.slice(0, 2), before.slice(0, 2));
   assert.equal(after.length, before.length);
   assert.ok(after.at(-1)[4] > before.at(-1)[4], "во вчерашнем дне прибавились точки, принятые без архива");
+});
+
+test("демо-кубок: после tools/seed-demo.js у участников в архиве уже есть дни, спуски и трассы", options, async () => {
+  // Как в сборке приложения: сид идёт по HTTP к работающему серверу, а время дуэлей и событий сдвигает в его базе.
+  const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(new URL("../tools/seed-demo.js", import.meta.url)), server.base], {
+    env: { ...process.env, DATABASE_URL: schemaUrl },
+  });
+  const demo = JSON.parse(stdout);
+  assert.deepEqual(Object.keys(demo).sort(), ["code", "server", "tokens"], "вывод сида прежний: его читает сборка приложения");
+
+  // Записи лежат в базе сразу после сида, до первого запроса приложения.
+  const stored = await db.query(
+    `select count(*)::int as days, coalesce(sum(d.runs), 0)::int as runs, count(distinct d.rider_id)::int as riders
+       from ride_days d join participants p on p.rider_id = d.rider_id join cups c on c.id = p.cup_id
+      where c.invite_code = $1`,
+    [demo.code],
+  );
+  // Обычно 13 дней и 37 спусков; запас — на запуск около полуночи, когда круги делятся между датами.
+  assert.equal(stored.rows[0].riders, 5);
+  assert.ok(stored.rows[0].days >= 10 && stored.rows[0].runs >= 25, JSON.stringify(stored.rows[0]));
+
+  const token = demo.tokens["Иван"];
+  const list = await call("GET", "/v1/profile/seasons", { token });
+  assert.equal(list.status, 200);
+  const current = list.body.seasons.find((season) => season.id === list.body.current);
+  assert.ok(current.days >= 2 && current.runs >= 5, JSON.stringify(current));
+  const season = await call("GET", `/v1/profile/seasons/${current.id}`, { token });
+  assert.ok(season.body.records.trailTime, "есть личный рекорд на трассе");
+  assert.ok(season.body.trails.some((trail) => trail.label === "28"), "Иван проехал 28-ю");
+  const day = await call("GET", `/v1/profile/days/${season.body.days[0].id}`, { token });
+  assert.ok(day.body.segments.some((segment) => segment.kind === "run") && day.body.track.points.length > 50);
+  const trail = await call("GET", `/v1/profile/trails/${encodeURIComponent(season.body.trails[0].id)}`, { token });
+  assert.equal(trail.status, 200);
+  assert.ok(trail.body.passes >= 1 && trail.body.list.length >= 1);
 });

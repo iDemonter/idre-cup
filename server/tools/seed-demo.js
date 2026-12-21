@@ -160,4 +160,15 @@ for (const [name, times] of Object.entries(reactionTimes)) {
   await call("POST", `/v1/games/${game.game.id}/result`, { token: tokens[name], body: { times } });
 }
 
+// «Мои сезоны»: архив дней считается после приёма трека с задержкой, а запрос списка сезонов досчитывает его сразу.
+// После этого у каждого участника дни и спуски уже лежат в архиве. Сервер без этих запросов демо-кубку не мешает.
+for (const name of Object.keys(tokens)) {
+  try {
+    await call("GET", "/v1/profile/seasons", { token: tokens[name] });
+  } catch (error) {
+    console.error(`Архив катания для демо не посчитан: ${error.message}`);
+    break;
+  }
+}
+
 console.log(JSON.stringify({ server, code: created.cup.code, tokens }, null, 2));
