@@ -2,9 +2,16 @@ import CoreLocation
 import SwiftUI
 
 /// Повтор дня: аватары всех участников едут по своим трекам на 3D-модели одновременно.
+/// С `day` — повтор одного прошлого дня из «Моих сезонов»: свой трек линией на модели того курорта, где катался.
 struct ReplayView: View {
     let data: PisteData
     let terrain: TerrainData
+    /// Готовый трек прошлого дня. Без него — сегодняшний день группы с сервера.
+    var day: ReplayReply?
+    /// Курорт прошлого дня: его камера, лес и раскраска. Без него — Idre Fjäll.
+    var model: ResortModel?
+    /// Пояс прошлого дня: часы повтора идут по времени курорта. Без него — по времени телефона.
+    var zone: String?
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
 
@@ -15,7 +22,10 @@ struct ReplayView: View {
     /// Во сколько раз быстрее жизни.
     @State private var speed: Double = 60
     @State private var photos: [String: UIImage] = [:]
-    private let camera = ModelCamera(id: 0, east: -900, north: -350, distance: 6_400, heading: 55, pitch: 54)
+    /// Линия своего трека в повторе прошлого дня.
+    @State private var ownPath: [CLLocationCoordinate2D] = []
+    private static let usualCamera = ModelCamera(id: 0, east: -900, north: -350, distance: 6_400, heading: 55, pitch: 54)
+    private var camera: ModelCamera { model?.overview ?? Self.usualCamera }
 
     private static let scenery = SceneryData.load()
     private static let speeds: [Double] = [30, 60, 120, 300]
@@ -28,16 +38,17 @@ struct ReplayView: View {
                 data: data,
                 terrain: terrain,
                 camera: camera,
-                path: [],
-                pathVersion: 0,
-                here: nil,
+                path: ownPath,
+                pathVersion: ownPath.count,
+                here: ownSpot,
                 home: nil,
                 isPlacingHome: false,
                 onPlaceHome: { _ in },
                 friends: marks,
-                scenery: Self.scenery,
+                scenery: model == nil ? Self.scenery : model?.scenery,
                 selectedPlace: .constant(nil),
-                selectedID: .constant(nil)
+                selectedID: .constant(nil),
+                textureName: model?.textureName ?? "terrain"
             )
             .ignoresSafeArea()
             .overlay(alignment: .top) { header }
@@ -46,7 +57,12 @@ struct ReplayView: View {
         .background(Palette.base.ignoresSafeArea())
         // Повтор могут открыть раньше, чем приложение вошло в кубок: загружаем, как только вошло.
         .task(id: session.phase == .signedIn) {
-            if session.phase == .signedIn { await load() }
+            if day != nil {
+                // Прошлый день уже загружен экраном дня: группа и вход в кубок для него не нужны.
+                if !didLoad { await load() }
+            } else if session.phase == .signedIn {
+                await load()
+            }
         }
         .task {
             // Шаг анимации 15 раз в секунду.
@@ -65,7 +81,13 @@ struct ReplayView: View {
     }
 
     private func load() async {
-        let fresh = await session.replay()
+        let fresh: ReplayReply?
+        if let day {
+            fresh = day
+            ownPath = (day.tracks.first?.points ?? []).map { CLLocationCoordinate2D(latitude: $0[1], longitude: $0[2]) }
+        } else {
+            fresh = await session.replay()
+        }
         reply = fresh
         didLoad = true
         if let range {
@@ -111,8 +133,18 @@ struct ReplayView: View {
         return (coordinate, span > 0 ? meters / span : 0)
     }
 
+    /// Своя точка в повторе прошлого дня. В перерыве записи она ждёт там, где трек прервался.
+    private var ownSpot: CLLocationCoordinate2D? {
+        guard day != nil, let track = reply?.tracks.first else { return nil }
+        if let spot = position(track) { return spot.coordinate }
+        let before = track.points.last { $0[0] <= clock } ?? track.points.first
+        return before.map { CLLocationCoordinate2D(latitude: $0[1], longitude: $0[2]) }
+    }
+
     private var marks: [FriendMark] {
-        (reply?.tracks ?? []).compactMap { track in
+        // В повторе прошлого дня едет своя точка по линии трека: кружков участников нет.
+        guard day == nil else { return [] }
+        return (reply?.tracks ?? []).compactMap { track in
             guard let spot = position(track) else { return nil }
             let photo = photos[track.id]
             return FriendMark(
@@ -128,10 +160,10 @@ struct ReplayView: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("ПОВТОР ДНЯ")
+                Text(day.map { "ПОВТОР · \(Format.date($0.date).uppercased())" } ?? "ПОВТОР ДНЯ")
                     .font(Typo.overline)
                     .foregroundStyle(Palette.textSecondary)
-                Text(range == nil ? "—" : Format.clock(Date(timeIntervalSince1970: clock)))
+                Text(range == nil ? "—" : zone.map { Format.clock(clock, zone: $0) } ?? Format.clock(Date(timeIntervalSince1970: clock)))
                     .font(Typo.numberL)
                     .foregroundStyle(Palette.textPrimary)
                     .monospacedDigit()
@@ -183,8 +215,9 @@ struct ReplayView: View {
                     }
                 }
                 .buttonStyle(.plain)
-            } else if didLoad || session.phase == .signedOut {
-                Text("За сегодня треков нет: повтор появится после первых спусков.")
+            } else if didLoad || session.phase == .signedOut || session.phase == .profileOnly {
+                // Без группы повтора нет: он собирается из треков участников кубка.
+                Text(day == nil ? "За сегодня треков нет: повтор появится после первых спусков." : "У этого дня нет трека для повтора.")
                     .font(Typo.caption1)
                     .foregroundStyle(Palette.textSecondary)
             } else {

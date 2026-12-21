@@ -20,8 +20,13 @@ struct EveningScreen: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 if session.phase != .signedIn {
-                    note("Вечер идёт внутри кубка. Войдите в кубок в разделе «Рейтинг».")
+                    note("Вечер идёт внутри группы. Создайте группу или войдите по коду в разделе «Рейтинг».")
+                } else if case .none(let next) = session.cupMoment {
+                    NoCupCard(text: "Итоги дня, игра «Реакция» и викторина идут только во время кубка. Между кубками копится зачёт сезона: он на вкладке «Рейтинг».", next: next)
                 } else {
+                    if session.cupMoment == .watching {
+                        HintBanner(symbol: "eye.fill", text: "Вы не в составе этого кубка: итоги дня видны, очки игр идут только тем, кто едет.")
+                    }
                     if let ceremony, ceremony.rows.contains(where: { $0.runs > 0 }) {
                         storiesButton
                     }
@@ -81,7 +86,7 @@ struct EveningScreen: View {
     }
 
     private func load() async {
-        guard session.phase == .signedIn else { return }
+        guard session.phase == .signedIn, session.cupIsOn else { return }
         async let freshCeremony = session.ceremony()
         async let freshGames = session.games()
         if let value = await freshCeremony { ceremony = value }
@@ -136,27 +141,9 @@ struct EveningScreen: View {
     }
 
     private var replayButton: some View {
-        Button {
+        ReplayButton {
             showsReplay = true
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "play.rectangle.fill")
-                    .font(.system(size: 24, weight: .bold))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Повтор дня на карте")
-                        .font(Typo.headline)
-                    Text("Все треки за день одновременно, час за минуту")
-                        .font(Typo.caption1)
-                        .opacity(0.8)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-            }
-            .foregroundStyle(Palette.onAccent)
-            .padding(16)
-            .background(Palette.accent, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
-        .buttonStyle(.plain)
     }
 
 

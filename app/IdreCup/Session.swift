@@ -2,24 +2,54 @@ import CoreLocation
 import Foundation
 import UIKit
 
-/// Связь с сервером: кто я, мой кубок, участники. Здесь же отправка треков и аватары.
+/// Связь с сервером: мой профиль, мои группы и активный кубок с участниками. Здесь же отправка треков и аватары.
+/// Профиль живёт отдельно от кубка (docs/spec-additions-profiles-2026-12.md): без группы работает всё личное.
+/// Пока «группа» — это кубок: создание и вход по коду идут через запросы кубка с ключом профиля.
 @MainActor
 final class Session: ObservableObject {
     enum Phase {
         case loading
-        /// Адрес сервера неизвестен.
+        /// Адрес сервера неизвестен. Или ключ есть, но сервер не ответил, а на телефоне ничего не запомнено.
         case noServer
+        /// Ключа нет: первый запуск, вход через Apple.
         case signedOut
+        /// Профиль есть, группы нет: работают запись трека, карта, условия на курортах и «Мой день».
+        case profileOnly
+        /// Профиль и выбранный кубок.
         case signedIn
     }
 
+    /// Чем закончилась попытка войти в группу по коду.
+    enum JoinOutcome {
+        case joined
+        /// Имя профиля в этой группе занято: нужно уточнить имя для неё.
+        case nameTaken
+        case failed
+    }
+
     @Published private(set) var phase: Phase = .loading
+    /// Есть ли на телефоне ключ профиля. Известно сразу при запуске: без ключа показывается экран входа.
+    @Published private(set) var hasKey = false
+    /// Связка ключей не ответила (телефон ещё не разблокирован после включения): есть ли ключ, неизвестно.
+    /// Экран входа в это время не показываем: новый вход затёр бы прежний ключ.
+    @Published private(set) var isKeychainLocked = false
+    /// Мой профиль. На сервере, который ещё не знает о профилях, его нет: тогда всё работает как раньше, через кубок.
+    @Published private(set) var profile: Profile?
+    /// Мои группы (пока это кубки). Выбранная отмечена `active`.
+    @Published private(set) var groups: [CupEntry] = []
+    /// Телефоны профиля и способы входа: загружаются, когда открыт профиль.
+    @Published private(set) var devices: DevicesReply?
+    /// Привязан ли к профилю Apple ID; nil, пока неизвестно.
+    @Published private(set) var hasAppleLogin: Bool?
+    /// Apple подтвердил человека, но профиля с этим Apple ID ещё нет: ждём имя (шаг 2 входа).
+    @Published private(set) var awaitsName = false
     @Published private(set) var cup: CupInfo?
     @Published private(set) var me: Person?
+    /// Личный план: свой домик и лыжная школа детей. Принадлежит профилю (GET /v1/profile) и не зависит от группы.
+    @Published private(set) var plan: FamilyPlan?
     @Published private(set) var people: [Person] = []
     /// Где сейчас остальные участники (без меня).
     @Published private(set) var friends: [LivePosition] = []
-    /// Текст последней ошибки для показа человеку.
     /// Сколько вызовов на дуэль ждут моего ответа.
     @Published private(set) var duelCalls = 0
     /// Моё место и очки за сегодня и идущая дуэль (соперник, конец по часам телефона): для Live Activity.
@@ -33,8 +63,17 @@ final class Session: ObservableObject {
     private let seenEventsKey = "announcedEvents"
     private var askedNotifications = false
     private let seenKey = "announcedDuels"
+    /// Текст последней ошибки для показа человеку.
     @Published var problem: String?
     @Published private(set) var isBusy = false
+    /// Группы и кубки как события (GroupsSession.swift). На сервере без групп обе пусты: там группа — это кубок.
+    @Published var groupList: [GroupSummary]?
+    @Published var group: GroupDetail? = GroupsCache.load()
+    /// Зачёт сезона выбранной группы: приходит вместе с ней.
+    @Published var groupSeason: SeasonReply?
+
+    /// Запуск для снимков экрана без входа (-guest YES): экран входа не показывается, работает то, чему сервер не нужен.
+    let isGuest = UserDefaults.standard.bool(forKey: "guest")
 
     private var server: URL?
     private var token: String?
@@ -43,21 +82,87 @@ final class Session: ObservableObject {
     private var uploadedUntil: Double?
     private var isSyncing = false
     private var avatars = NSCache<NSString, UIImage>()
+    private let apple = AppleSignIn()
+    /// Ответ Apple, с которым сервер попросил имя: тот же запрос повторяется с именем.
+    private var pendingApple: (identityToken: String, nonce: String)?
 
     private let defaults = UserDefaults.standard
     private let serverKey = "serverURL"
     private let cacheKey = "sessionCache"
+    private let profileCacheKey = "profileCache"
+    private let appleKey = "hasAppleLogin"
     private static let configURL = URL(string: "https://raw.githubusercontent.com/iDemonter/idre-cup/main/config/app.json")!
 
-    private var api: API? {
+    var api: API? {
         server.map { API(base: $0, token: token) }
     }
 
     var isAdmin: Bool { me?.isAdmin ?? false }
 
+    /// Вошёл ли человек: есть профиль (с группой или без). Для всего личного — условия, курорты, отправка трека.
+    var hasProfile: Bool { phase == .signedIn || phase == .profileOnly }
+
+    /// Показывать экран входа: ключа на телефоне нет.
+    var needsSignIn: Bool { !hasKey && !isKeychainLocked && !isGuest }
+
+    /// Я для аватара и заголовков: участник выбранного кубка, а без группы — сам профиль.
+    var myself: Person? {
+        me ?? profile.map { Person(id: $0.id, name: $0.name, isAdmin: false, avatar: $0.avatar) }
+    }
+
+    /// Это я: участник выбранного кубка или мой профиль.
+    func isMe(_ id: String?) -> Bool {
+        guard let id else { return false }
+        return id == me?.id || id == profile?.id
+    }
+
+    /// Сезон в личной статистике: зима с 1 июля по 30 июня, «2026/27».
+    static func seasonName(for date: Date = Date()) -> String {
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: date)
+        let year = parts.year ?? 2026
+        let first = (parts.month ?? 1) >= 7 ? year : year - 1
+        return "\(first)/\(String(format: "%02d", (first + 1) % 100))"
+    }
+
+    init() {
+        // Ключ из параметра запуска читаем сам по месту в списке: он может начинаться с «-»,
+        // а такое значение UserDefaults принимает за имя следующего параметра и теряет.
+        let arguments = ProcessInfo.processInfo.arguments
+        if let place = arguments.firstIndex(of: "-token"), arguments.indices.contains(place + 1), !arguments[place + 1].isEmpty {
+            let given = arguments[place + 1]
+            token = given
+            isTokenTemporary = true
+            hasKey = true
+        } else {
+            readKey()
+            if defaults.object(forKey: appleKey) != nil {
+                hasAppleLogin = defaults.bool(forKey: appleKey)
+            }
+        }
+    }
+
+    /// Ключ из связки ключей. Тот же, с которым человек вошёл в прежней сборке: обновление никого не выкидывает.
+    private func readKey() {
+        switch Keychain.read() {
+        case .token(let saved):
+            token = saved
+            isKeychainLocked = false
+        case .none:
+            isKeychainLocked = false
+        case .unavailable:
+            isKeychainLocked = true
+        }
+        hasKey = token != nil
+    }
+
     // MARK: - Запуск
 
     func start() async {
+        if let demo = GroupsDemo.mode {
+            // Снимки экранов группы и кубка: выдуманная группа, сервер не нужен (GroupsDemo.swift).
+            show(demo)
+            return
+        }
         // Адрес: сначала тот, что знали раньше (или из параметра запуска), затем свежий из настроек в репозитории.
         if let known = defaults.string(forKey: serverKey), let url = URL(string: known) {
             server = url
@@ -70,25 +175,35 @@ final class Session: ObservableObject {
             return
         }
 
-        if let given = defaults.volatileDomain(forName: UserDefaults.argumentDomain)["token"] as? String {
-            token = given
-            isTokenTemporary = true
-        } else {
-            token = Keychain.readToken()
+        if token == nil, !isTokenTemporary {
+            readKey()
         }
         guard token != nil else {
-            phase = .signedOut
+            // Пока связка ключей молчит, остаёмся в ожидании: при возвращении в приложение спросим её снова.
+            phase = isKeychainLocked ? .loading : .signedOut
             return
         }
 
-        // Пока сервер отвечает, показываем то, что знали в прошлый раз.
-        if !isTokenTemporary, let data = defaults.data(forKey: cacheKey), let cached = try? JSONDecoder().decode(MeReply.self, from: data) {
-            apply(cached)
-            phase = .signedIn
+        // Пока сервер отвечает, показываем то, что знали в прошлый раз. У того, кто вошёл прежней сборкой,
+        // запомнен только кубок: он сразу остаётся в нём, профиль придёт с сервера.
+        if !isTokenTemporary {
+            if let data = defaults.data(forKey: profileCacheKey), let cached = try? JSONDecoder().decode(ProfileReply.self, from: data) {
+                profile = cached.profile
+                groups = cached.cups
+            }
+            if let data = defaults.data(forKey: cacheKey), let cached = try? JSONDecoder().decode(MeReply.self, from: data) {
+                apply(cached)
+            }
+            if cup != nil {
+                phase = .signedIn
+            } else if profile != nil {
+                phase = .profileOnly
+            }
         }
         await refresh()
         if phase == .loading {
-            phase = cup == nil ? .signedOut : .signedIn
+            // Ключ есть, но сервер не ответил и запомненного нет. Экран входа не показываем: ключ ещё пригодится.
+            phase = .noServer
         }
     }
 
@@ -115,9 +230,23 @@ final class Session: ObservableObject {
         await start()
     }
 
-    // MARK: - Вход
+    /// Приложение снова на экране. Если при запуске связка ключей молчала или сервер не ответил, пробуем ещё раз.
+    func wake() async {
+        if token == nil, !isTokenTemporary {
+            readKey()
+            if token != nil { await start() }
+        } else if phase == .noServer {
+            await start()
+        }
+    }
+
+    // MARK: - Профиль и кубок
 
     private func apply(_ reply: MeReply) {
+        if cup?.id != reply.cup.id {
+            // Другой кубок: то, что относилось к прежнему, больше не показываем.
+            clearCupState()
+        }
         cup = reply.cup
         me = reply.me
         people = reply.participants
@@ -130,9 +259,44 @@ final class Session: ObservableObject {
         }
     }
 
+    private func remember(_ reply: ProfileReply) {
+        profile = reply.profile
+        groups = reply.cups
+        plan = reply.plan
+        if !isTokenTemporary, let data = try? JSONEncoder().encode(reply) {
+            defaults.set(data, forKey: profileCacheKey)
+        }
+    }
+
+    private func setAppleLogin(_ value: Bool) {
+        hasAppleLogin = value
+        if !isTokenTemporary { defaults.set(value, forKey: appleKey) }
+    }
+
+    private func clearCupState() {
+        friends = []
+        duelCalls = 0
+        todayPlace = nil
+        todayPoints = nil
+        duelWith = nil
+        duelEnds = nil
+        eventTitle = nil
+        eventEnds = nil
+    }
+
+    /// Группы больше нет (вышел, убрали, удалён кубок): профиль и треки остаются.
+    private func leaveCup() {
+        dropGroup()
+        defaults.removeObject(forKey: cacheKey)
+        cup = nil
+        me = nil
+        people = []
+        clearCupState()
+    }
+
     /// Выполняет действие с сервером: показывает занятость и превращает ошибку в текст.
     @discardableResult
-    private func attempt(_ work: (API) async throws -> Void) async -> Bool {
+    func attempt(_ work: (API) async throws -> Void) async -> Bool {
         guard let api else { return false }
         isBusy = true
         defer { isBusy = false }
@@ -146,36 +310,276 @@ final class Session: ObservableObject {
         }
     }
 
-    private func enter(_ entry: EntryReply) async {
+    /// Обновить профиль, группы и выбранный кубок с участниками.
+    /// Ключ теряется только когда сервер прямо говорит, что он больше не действует; без связи остаёмся с тем, что знали.
+    func refresh() async {
+        guard let api, token != nil else { return }
+        let reply: ProfileReply
+        do {
+            reply = try await api.send("GET", "/v1/profile")
+        } catch let failure as ApiFailure where failure.code == "bad_token" || failure.code == "no_token" {
+            forget()
+            problem = "Этот телефон отключён от профиля. Войдите заново."
+            return
+        } catch let failure as ApiFailure where failure.code == "not_found" || failure.code == "http_404" {
+            // Сервер ещё не знает о профилях: работаем как прежняя сборка, через кубок.
+            await refreshCupOnly(api)
+            return
+        } catch {
+            // Нет связи: остаёмся с тем, что знали.
+            return
+        }
+        remember(reply)
+
+        // Сервер с группами: группа с кубками приходит своим запросом, и быть в ней можно без кубка.
+        switch await loadGroups(api) {
+        case .active(let group):
+            await settle(in: group, api: api)
+            return
+        case .noGroup:
+            leaveCup()
+            phase = .profileOnly
+            return
+        case .unsupported, .unknown:
+            break
+        }
+
+        guard let active = reply.cups.first(where: { $0.cup.id == reply.activeCup }) ?? reply.cups.first(where: \.active) else {
+            leaveCup()
+            phase = .profileOnly
+            return
+        }
+        do {
+            let inCup: MeReply = try await api.send("GET", "/v1/me")
+            remember(inCup)
+        } catch let failure as ApiFailure where failure.code == "bad_token" || failure.code == "no_active_cup" {
+            // Из кубка убрали между двумя запросами. Профиль при этом на месте: ключ не трогаем.
+            leaveCup()
+            phase = .profileOnly
+            return
+        } catch {
+            // Участников узнать не удалось: показываем кубок из списка групп, остальное придёт позже.
+            if cup?.id != active.cup.id {
+                apply(MeReply(cup: active.cup, me: active.me, participants: [active.me]))
+            }
+        }
+        phase = .signedIn
+    }
+
+    /// Прежний сервер: только кубок. «Плохой ключ» там значит, что участника удалили.
+    private func refreshCupOnly(_ api: API) async {
+        do {
+            let reply: MeReply = try await api.send("GET", "/v1/me")
+            remember(reply)
+            plan = reply.plan
+            phase = .signedIn
+        } catch let failure as ApiFailure where failure.code == "bad_token" || failure.code == "no_token" {
+            forget()
+            problem = "Этого телефона больше нет в кубке"
+        } catch {
+            // Нет связи: остаёмся с тем, что знали.
+        }
+    }
+
+    private func forget() {
+        if !isTokenTemporary { Keychain.deleteToken() }
+        defaults.removeObject(forKey: profileCacheKey)
+        defaults.removeObject(forKey: appleKey)
+        token = nil
+        hasKey = false
+        profile = nil
+        plan = nil
+        groups = []
+        devices = nil
+        hasAppleLogin = nil
+        pendingApple = nil
+        awaitsName = false
+        leaveCup()
+        uploadedUntil = nil
+        phase = .signedOut
+    }
+
+    /// Выйти на этом телефоне. Профиль, треки и группы остаются на сервере: вернуться можно тем же Apple ID.
+    func signOut() {
+        forget()
+        problem = nil
+    }
+
+    // MARK: - Вход
+
+    /// Как телефон называет себя: подпись в списке устройств профиля.
+    private var deviceName: String { UIDevice.current.name }
+
+    private func appleBody(identityToken: String, nonce: String, name: String? = nil) -> [String: Any] {
+        var body: [String: Any] = ["identityToken": identityToken, "nonce": nonce, "device": deviceName]
+        if let name { body["name"] = name }
+        return body
+    }
+
+    /// Новый ключ профиля: с него начинается работа на этом телефоне.
+    private func enter(_ entry: ProfileEntryReply) async {
         token = entry.token
         isTokenTemporary = false
         Keychain.saveToken(entry.token)
+        hasKey = true
+        isKeychainLocked = false
         uploadedUntil = nil
-        remember(MeReply(cup: entry.cup, me: entry.me, participants: [entry.me]))
-        phase = .signedIn
+        pendingApple = nil
+        awaitsName = false
+        remember(ProfileReply(profile: entry.profile, cups: entry.cups, activeCup: entry.activeCup, plan: entry.plan))
+        if let active = entry.cups.first(where: { $0.cup.id == entry.activeCup }) {
+            apply(MeReply(cup: active.cup, me: active.me, participants: [active.me]))
+            phase = .signedIn
+        } else {
+            leaveCup()
+            phase = .profileOnly
+        }
         await refresh()
     }
 
-    func createCup(name: String, cupName: String, anywhere: Bool) async {
-        await attempt { api in
-            let entry: EntryReply = try await api.send("POST", "/v1/cups", body: ["cupName": cupName, "name": name, "geofence": !anywhere])
-            await enter(entry)
+    /// «Войти через Apple»: первый запуск и новый телефон. Этот Apple ID уже привязан к профилю — человек возвращается
+    /// в него со всей историей; иначе сервер просит имя (`awaitsName`), и профиль создаёт `finishSignUp`.
+    func signInWithApple() async {
+        // Ключ мог найтись, пока открыт экран входа (связка ключей ответила позже). Тогда входить заново нельзя:
+        // новый ключ затёр бы прежний, и человек потерял бы свой кубок.
+        if token == nil, !isTokenTemporary {
+            readKey()
+            if token != nil {
+                await start()
+                return
+            }
+        }
+        if server == nil { await start() }
+        guard let api else {
+            problem = ApiFailure.offline.message
+            return
+        }
+        guard token == nil else { return }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let issued: AppleNonce = try await api.send("POST", "/v1/auth/apple/nonce")
+            switch await apple.authorize(requestNonce: issued.requestNonce) {
+            case .cancelled:
+                problem = nil
+            case .failed(let text):
+                problem = text
+            case .token(let identityToken):
+                do {
+                    let entry: ProfileEntryReply = try await api.send("POST", "/v1/auth/apple", body: appleBody(identityToken: identityToken, nonce: issued.nonce))
+                    problem = nil
+                    await enter(entry)
+                } catch let failure as ApiFailure where failure.code == "name_required" {
+                    // Профиля с этим Apple ID ещё нет. Одноразовое значение не потрачено: повторим запрос с именем.
+                    pendingApple = (identityToken, issued.nonce)
+                    awaitsName = true
+                    problem = nil
+                }
+            }
+        } catch {
+            problem = error.localizedDescription
         }
     }
 
-    func join(name: String, code: String) async {
-        await attempt { api in
-            let entry: EntryReply = try await api.send("POST", "/v1/join", body: ["code": code, "name": name])
+    /// Шаг 2 входа: имя и, по желанию, аватар. Создаёт профиль с привязанным Apple ID.
+    func finishSignUp(name: String, avatar: UIImage?) async {
+        guard let api, let pending = pendingApple else { return }
+        isBusy = true
+        do {
+            let entry: ProfileEntryReply = try await api.send(
+                "POST", "/v1/auth/apple",
+                body: appleBody(identityToken: pending.identityToken, nonce: pending.nonce, name: name)
+            )
+            problem = nil
+            setAppleLogin(true)
             await enter(entry)
+            isBusy = false
+            if let avatar { await setAvatar(avatar) }
+        } catch let failure as ApiFailure where failure.code == "bad_nonce" || failure.code == "bad_apple_token" {
+            // Одноразовое значение живёт 10 минут: вход начинается заново.
+            isBusy = false
+            pendingApple = nil
+            awaitsName = false
+            problem = "Вход через Apple устарел. Нажмите «Войти через Apple» ещё раз."
+        } catch {
+            isBusy = false
+            problem = error.localizedDescription
         }
     }
 
-    /// Вход с нового телефона по коду возврата: очки и место в кубке сохраняются.
+    /// Вернуться с шага «имя» к кнопке входа.
+    func cancelSignUp() {
+        pendingApple = nil
+        awaitsName = false
+        problem = nil
+    }
+
+    private struct LinkReply: Decodable {
+        let result: String?
+    }
+
+    /// Привязать Apple ID к профилю, в который человек вошёл раньше (нынешние участники).
+    /// Ключ остаётся прежним, история сохраняется; на новом телефоне тот же Apple ID вернёт этот профиль.
+    @discardableResult
+    func linkApple() async -> Bool {
+        guard let api, token != nil else { return false }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let issued: AppleNonce = try await api.send("POST", "/v1/auth/apple/nonce")
+            switch await apple.authorize(requestNonce: issued.requestNonce) {
+            case .cancelled:
+                return false
+            case .failed(let text):
+                problem = text
+                return false
+            case .token(let identityToken):
+                let _: LinkReply = try await api.send("POST", "/v1/auth/apple", body: appleBody(identityToken: identityToken, nonce: issued.nonce))
+                setAppleLogin(true)
+                problem = nil
+                await loadDevices()
+                return true
+            }
+        } catch let failure as ApiFailure where failure.code == "apple_other_profile" {
+            // Профиль не подменяем: человек остаётся в своём.
+            problem = "Этот Apple ID уже привязан к другому профилю. Если тот профиль создан по ошибке, удалите его на том телефоне и привяжите Apple ID здесь."
+            return false
+        } catch {
+            problem = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Запасной путь без Apple ID: вход по коду возврата.
+    /// Код, который владелец выдал себе сам, добавляет этот телефон: прежние продолжают работать.
+    /// Код от админа кубка сервер принимает только прежним запросом: он заменяет телефон, прежние отключаются.
     func restore(code: String) async {
+        guard token == nil else { return }
         await attempt { api in
-            let entry: EntryReply = try await api.send("POST", "/v1/restore", body: ["code": code])
-            await enter(entry)
+            do {
+                let entry: ProfileEntryReply = try await api.send("POST", "/v1/profile/restore", body: ["code": code, "device": deviceName])
+                await enter(entry)
+            } catch let failure as ApiFailure where ["no_restore", "not_found", "http_404"].contains(failure.code) {
+                // Код от админа или сервер, который ещё не знает о профилях. Неудачная попытка код не тратит.
+                let entry: EntryReply = try await api.send("POST", "/v1/restore", body: ["code": code])
+                await enter(cup: entry)
+            }
         }
+    }
+
+    /// Ключ, выданный прежним запросом кубка: профиль и группы придут следом с сервера.
+    private func enter(cup entry: EntryReply) async {
+        token = entry.token
+        isTokenTemporary = false
+        Keychain.saveToken(entry.token)
+        hasKey = true
+        isKeychainLocked = false
+        uploadedUntil = nil
+        pendingApple = nil
+        awaitsName = false
+        apply(MeReply(cup: entry.cup, me: entry.me, participants: [entry.me]))
+        phase = .signedIn
+        await refresh()
     }
 
     /// Одноразовый код возврата для участника (свой может получить каждый, чужой только админ).
@@ -185,6 +589,101 @@ final class Session: ObservableObject {
             result = try await api.send("POST", "/v1/participants/\(person.id)/restore")
         }
         return result
+    }
+
+    private struct OwnCode: Decodable {
+        let code: String
+        let hours: Int
+    }
+
+    /// Код возврата самому себе: работает и без группы.
+    func ownRestoreCode() async -> RestoreCode? {
+        var result: RestoreCode?
+        await attempt { api in
+            let issued: OwnCode = try await api.send("POST", "/v1/profile/restore-code")
+            result = RestoreCode(code: issued.code, name: profile?.name ?? me?.name ?? "", hours: issued.hours)
+        }
+        return result
+    }
+
+    // MARK: - Профиль: имя, устройства, удаление
+
+    /// Имя профиля. В группах, где человек назван так же и новое имя свободно, оно меняется следом.
+    func renameProfile(to name: String) async {
+        await attempt { api in
+            let reply: ProfileReply = try await api.send("PATCH", "/v1/profile", body: ["name": name])
+            remember(reply)
+            await refresh()
+        }
+    }
+
+    /// Телефоны профиля и способы входа.
+    func loadDevices() async {
+        guard let api, token != nil, profile != nil else { return }
+        if let reply: DevicesReply = try? await api.send("GET", "/v1/profile/devices") {
+            devices = reply
+            setAppleLogin(reply.logins.contains { $0.provider == "apple" })
+        }
+    }
+
+    /// Отключить другой свой телефон (потерянный). Уже отправленные с него треки остаются.
+    func disconnect(_ device: DevicesReply.Device) async {
+        await attempt { api in
+            let _: OkReply = try await api.send("DELETE", "/v1/profile/devices/\(device.id)")
+            await loadDevices()
+        }
+    }
+
+    /// Удалить профиль вместе с треками. Вернуть нельзя. Админ группы, где есть другие люди, сначала передаёт права.
+    func deleteProfile() async -> Bool {
+        let done = await attempt { api in
+            let _: OkReply = try await api.send("DELETE", "/v1/profile")
+        }
+        if done {
+            forget()
+            problem = nil
+        }
+        return done
+    }
+
+    // MARK: - Группы
+
+    /// Создать группу этим же профилем: он становится её админом, группа — выбранной.
+    func createGroup(name: String, anywhere: Bool) async -> Bool {
+        await attempt { api in
+            let _: GroupEntryReply = try await api.send("POST", "/v1/profile/cups", body: ["cupName": name, "geofence": !anywhere])
+            await refresh()
+        }
+    }
+
+    /// Войти в группу по коду приглашения этим же профилем. `name` — имя для этой группы, если имя профиля в ней занято.
+    func joinGroup(code: String, name: String? = nil) async -> JoinOutcome {
+        guard let api, token != nil else { return .failed }
+        isBusy = true
+        defer { isBusy = false }
+        var body: [String: Any] = ["code": code]
+        if let name { body["name"] = name }
+        do {
+            let _: GroupEntryReply = try await api.send("POST", "/v1/profile/cups/join", body: body)
+            problem = nil
+            await refresh()
+            return .joined
+        } catch let failure as ApiFailure where failure.code == "name_taken" {
+            problem = nil
+            return .nameTaken
+        } catch {
+            problem = error.localizedDescription
+            return .failed
+        }
+    }
+
+    /// Выбрать группу на этом телефоне: рейтинг, дуэли и вечер дальше показывают её.
+    func switchGroup(to group: CupEntry) async {
+        guard group.cup.id != cup?.id else { return }
+        await attempt { api in
+            let _: CupsReply = try await api.send("PUT", "/v1/profile/active-cup", body: ["cup": group.cup.id])
+            await refresh()
+        }
     }
 
     /// Где сейчас друзья. Вызывается раз в 15 секунд, пока открыта карта.
@@ -197,46 +696,6 @@ final class Session: ObservableObject {
             let others = reply.positions.filter { $0.id != me?.id }
             if others != friends { friends = others }
         }
-    }
-
-    /// Обновить кубок и участников. Если сервер говорит, что меня удалили, выходим.
-    func refresh() async {
-        guard let api, token != nil else { return }
-        do {
-            let reply: MeReply = try await api.send("GET", "/v1/me")
-            remember(reply)
-            phase = .signedIn
-        } catch let failure as ApiFailure where failure.code == "bad_token" || failure.code == "no_token" {
-            forget()
-            problem = "Этого телефона больше нет в кубке"
-        } catch {
-            // Нет связи: остаёмся с тем, что знали.
-        }
-    }
-
-    private func forget() {
-        if !isTokenTemporary { Keychain.deleteToken() }
-        defaults.removeObject(forKey: cacheKey)
-        token = nil
-        cup = nil
-        me = nil
-        people = []
-        friends = []
-        duelCalls = 0
-        todayPlace = nil
-        todayPoints = nil
-        duelWith = nil
-        duelEnds = nil
-        eventTitle = nil
-        eventEnds = nil
-        uploadedUntil = nil
-        phase = .signedOut
-    }
-
-    /// Выйти из кубка на этом телефоне. Вернуться можно будет только заново, новым участником.
-    func signOut() {
-        forget()
-        problem = nil
     }
 
     // MARK: - Кубок и участники
@@ -293,6 +752,7 @@ final class Session: ObservableObject {
     }
 
     func standings() async -> StandingsReply? {
+        if let demo = GroupsDemo.mode { return demo.standings }
         guard let api, phase == .signedIn else { return nil }
         return try? await api.send("GET", "/v1/standings")
     }
@@ -302,16 +762,16 @@ final class Session: ObservableObject {
         return try? await api.send("GET", "/v1/crowns")
     }
 
-    /// Условия на курорте: где сейчас телефон, иначе Idre Fjäll.
+    /// Условия на курорте: где сейчас телефон, иначе Idre Fjäll. Группа для этого не нужна, только профиль.
     func conditions(near place: CLLocationCoordinate2D?) async -> ConditionsReply? {
-        guard let api, phase == .signedIn else { return nil }
+        guard let api, hasProfile else { return nil }
         let query = place.map { String(format: "?lat=%.4f&lon=%.4f", $0.latitude, $0.longitude) } ?? ""
         return try? await api.send("GET", "/v1/conditions" + query)
     }
 
     /// Условия курорта по id каталога («are», «vemdalsskalet», «idre-fjall»…).
     func conditions(resort id: String) async -> ConditionsReply? {
-        guard let api, phase == .signedIn else { return nil }
+        guard let api, hasProfile else { return nil }
         let escaped = id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? id
         return try? await api.send("GET", "/v1/conditions?resort=" + escaped)
     }
@@ -321,17 +781,36 @@ final class Session: ObservableObject {
         return try? await api.send("GET", "/v1/season")
     }
 
-    // Курорты сезона для карты (OtherResorts.swift).
+    // Курорты для карты (OtherResorts.swift). Группа не нужна.
     func resorts() async -> [ResortSummary] {
-        guard let api, phase == .signedIn else { return [] }
+        guard let api, hasProfile else { return [] }
         let reply: ResortList? = try? await api.send("GET", "/v1/resorts")
         return reply?.resorts ?? []
     }
 
     func resort(_ id: String) async -> ResortDetail? {
-        guard let api, phase == .signedIn else { return nil }
+        guard let api, hasProfile else { return nil }
         let path = "/v1/resorts/" + (id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)
         return try? await api.send("GET", path)
+    }
+
+    // MARK: - Мои сезоны
+
+    /// Личный запрос профиля (архив дней, Archive.swift): группа не нужна. Ошибку отдаёт вызвавшему:
+    /// экрану нужно отличать «нет связи» от «пусто».
+    func personal<Reply: Decodable>(_ path: String) async throws -> Reply {
+        // Экран мог открыться раньше, чем сервер ответил на запуск: ждём входа, а не сообщаем «нет связи».
+        var waits = 0
+        while phase == .loading, waits < 150, !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            waits += 1
+        }
+        guard let api else { throw ApiFailure.offline }
+        // Профиля нет — это не «нет связи»: интернет тут ни при чём.
+        guard hasProfile else {
+            throw ApiFailure(code: "no_profile", message: "Профиль ещё не открыт на этом телефоне. Войдите в приложение и попробуйте ещё раз.")
+        }
+        return try await api.send("GET", path)
     }
 
     // MARK: - Вечер
@@ -597,7 +1076,14 @@ final class Session: ObservableObject {
         guard let version = person.avatar, let api else { return nil }
         let key = "\(person.id)-\(version)" as NSString
         if let ready = avatars.object(forKey: key) { return ready }
-        guard let data = try? await api.avatar(of: person.id, version: version), let image = UIImage(data: data) else { return nil }
+        // Свою картинку профиль получает и без группы; чужие — только у участников своего кубка.
+        let loaded: Data?
+        if person.id == profile?.id {
+            loaded = try? await api.ownAvatar(version: version)
+        } else {
+            loaded = try? await api.avatar(of: person.id, version: version)
+        }
+        guard let data = loaded, let image = UIImage(data: data) else { return nil }
         avatars.setObject(image, forKey: key)
         return image
     }
@@ -622,12 +1108,13 @@ final class Session: ObservableObject {
     // MARK: - Отправка трека
 
     /// Отправляет на сервер точки, которых там ещё нет. Вызывается раз в полминуты и при открытии приложения.
+    /// Трек принадлежит профилю: уходит и без группы, один раз для всех групп.
     func sync(_ tracker: Tracker) async {
-        guard let api, phase == .signedIn, !isSyncing, let me else { return }
+        guard let api, hasProfile, !isSyncing, let owner = profile?.id ?? me?.id else { return }
         isSyncing = true
         defer { isSyncing = false }
 
-        let key = "uploadedUntil-\(me.id)"
+        let key = "uploadedUntil-\(owner)"
         if uploadedUntil == nil {
             if defaults.object(forKey: key) != nil {
                 uploadedUntil = defaults.double(forKey: key)
@@ -648,5 +1135,43 @@ final class Session: ObservableObject {
             defaults.set(uploadedUntil, forKey: key)
             if batch.count < 2_000 { return }
         }
+    }
+}
+
+// MARK: - Группы: то, что меняет закрытое состояние сессии (остальное — GroupsSession.swift)
+
+extension Session {
+    /// Сервер с группами: я в выбранной группе. Кубок в ней может идти, ждать начала или отсутствовать.
+    /// Прежний запрос `/v1/me` отдаёт текущий кубок группы; у группы без единого кубка ответить ему нечем.
+    func settle(in group: GroupDetail, api: API) async {
+        do {
+            let inCup: MeReply = try await api.send("GET", "/v1/me")
+            remember(inCup)
+        } catch let failure as ApiFailure where failure.code != "network" {
+            defaults.removeObject(forKey: cacheKey)
+            if cup != nil { clearCupState() }
+            cup = nil
+            me = group.me
+            people = group.members
+        } catch {
+            // Нет связи: остаёмся с тем, что знали; без запомненного — с участниками из группы.
+            if me?.id != group.me.id {
+                me = group.me
+                people = group.members
+            }
+        }
+        phase = .signedIn
+    }
+
+    /// Выдуманная группа для снимков экрана.
+    func show(_ demo: GroupsDemo) {
+        let shown = demo.detail
+        profile = Profile(id: "demo-profile", name: shown.me.name, avatar: nil)
+        groupList = demo.list
+        group = demo.isReachable ? shown : nil
+        groupSeason = demo.isReachable ? demo.season : nil
+        me = shown.me
+        people = shown.members
+        phase = .signedIn
     }
 }

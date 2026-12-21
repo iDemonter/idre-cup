@@ -131,7 +131,7 @@ jobs:
           cat server.log | tail -5
 
       - name: Снимки экрана в симуляторе
-        timeout-minutes: 41
+        timeout-minutes: 44
         run: |
           APP=build/Build/Products/Debug-iphonesimulator/IdreCup.app
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "
@@ -152,11 +152,28 @@ jobs:
           limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           shoot() {
             # $1 = имя файла, $2 = сколько секунд ждать, остальное = параметры запуска
+            # -guest YES: без ключа профиля приложение показало бы экран входа, а здесь снимаются разделы.
             name="$1"; pause="$2"; shift 2
-            limit 60 xcrun simctl launch "$DEVICE" com.idemonter.idrecup "$@" || echo "::warning::Снимок $name: приложение не запустилось"
+            limit 60 xcrun simctl launch "$DEVICE" com.idemonter.idrecup "$@" -guest YES || echo "::warning::Снимок $name: приложение не запустилось"
             sleep "$pause"
             limit 60 xcrun simctl io "$DEVICE" screenshot "shots/$name.png" || echo "::warning::Снимок $name: не снят"
             limit 60 xcrun simctl terminate "$DEVICE" com.idemonter.idrecup || true
+          }
+          # Снимок с данными архива с сервера. Приложение записывает, чем кончился каждый запрос архива
+          # (-archiveCheck YES → Documents/archive-check.txt): экран ошибки вместо данных — не снимок, а провал прогона.
+          # Провал отмечается в archive-failed.txt и роняет задание отдельным шагом, когда снимки уже сохранены.
+          shoot_archive() {
+            name="$1"
+            check="$(limit 60 xcrun simctl get_app_container "$DEVICE" com.idemonter.idrecup data || true)/Documents/archive-check.txt"
+            rm -f "$check"
+            shoot "$@" -archiveCheck YES
+            if [ ! -s "$check" ]; then
+              echo "::error::Снимок $name: приложение не запросило архив с сервера"
+              echo "$name: запросов архива не было" >> archive-failed.txt
+            elif grep -q "^failed" "$check"; then
+              echo "::error::Снимок $name: архив с сервера не загрузился: $(grep "^failed" "$check" | tr "\n" ";")"
+              echo "$name: $(grep "^failed" "$check" | tr "\n" ";")" >> archive-failed.txt
+            fi
           }
           echo "::notice::Симулятор запущен, приложение установлено"
           shoot model-overview 25 -section map -look Модель
@@ -184,24 +201,119 @@ jobs:
           shoot model-vast-home 12 -section map -look Модель -preset Väst -homeLat 61.88634 -homeLon 12.83393
           # Камера нарочно поставлена вверх ногами: на снимке модель должна стоять как обычно.
           shoot model-flip 12 -section map -look Модель -preset Nord -flipTest YES
+          # Первый запуск: экран входа и шаг «имя и аватар». Сам вход через Apple в симуляторе не пройти.
+          shoot signin 8 -onboarding welcome
+          shoot signin-name 8 -onboarding name -onboardingName Иван
           shoot day-demo 10 -section day -demo YES
           # Запись идёт, человек на подъёмнике: главный экран на склоне.
           shoot day-live 10 -section day -demoLive YES
           shoot map-live 14 -section map -look Модель -preset Nord -demoLive YES
           shoot satellite-vast-home 25 -section map -look Спутник -preset Väst -homeLat 61.88634 -homeLon 12.83393
+          # «Мои сезоны» на выдуманном архиве (ArchiveDemo.swift): два сезона, два курорта, день вне каталога.
+          # Сервер для этих снимков не нужен: так видны и состояния «пусто», «нет связи», «загрузка».
+          SEASONS="-section rating -showProfile YES -seasonsDemo full"
+          shoot seasons 10 $SEASONS -profileRoute seasons
+          shoot seasons-all 10 $SEASONS -profileRoute seasons -seasonsPick all
+          shoot seasons-day 10 $SEASONS -profileRoute day
+          shoot seasons-day-offcatalog 10 $SEASONS -profileRoute day -archiveDay demo-2026-02-22
+          shoot seasons-trail 10 $SEASONS -profileRoute trail
+          shoot seasons-replay 25 $SEASONS -profileRoute day -dayReplay YES -replayAt 0.55
+          shoot seasons-empty 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo empty
+          shoot seasons-offline 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo offline
+          shoot seasons-unreadable 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo unreadable
+          shoot seasons-loading 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo loading
+
+          # Группа и кубок как событие на выдуманной группе (GroupsDemo.swift): имена выдуманные, сервер не нужен.
+          # admin — идёт кубок, я админ и в составе; watching — я участник не из состава; between — следующий кубок назначен;
+          # idle — кубка нет и не назначен; empty — новая группа из одного человека; full — восемь человек.
+          GROUP="-section rating -showProfile YES -groupsDemo"
+          shoot group 10 $GROUP admin -profileRoute group
+          shoot group-member 8 $GROUP watching -profileRoute group
+          shoot group-between 8 $GROUP idle -profileRoute group
+          shoot group-empty 8 $GROUP empty -profileRoute group
+          shoot group-full 8 $GROUP full -profileRoute group
+          shoot group-offline 8 $GROUP offline -profileRoute group
+          shoot group-loading 8 $GROUP loading -profileRoute group
+          shoot group-season 8 $GROUP admin -profileRoute groupSeason
+          shoot group-create 8 $GROUP idle -profileRoute newGroup -groupWay create
+          shoot group-join-taken 8 $GROUP idle -profileRoute newGroup -joinCode SNOW27
+          shoot profile-groups 8 $GROUP admin
+          shoot cup-new 8 $GROUP idle -profileRoute newCup
+          shoot cup-edit 8 $GROUP between -profileRoute cup
+          shoot cup-running 8 $GROUP admin -profileRoute cup
+          shoot cup-view 8 $GROUP watching -profileRoute cup
+          shoot cup-past 8 $GROUP admin -profileRoute pastCup
+          shoot cup-past-unsaved 8 $GROUP admin -profileRoute pastCup -cupID demo-idre-2025
+          shoot cup-past-offline 8 $GROUP offline -profileRoute pastCup
+          # Вкладки кубка, когда кубка нет (зачёт сезона вместо пустого экрана) и когда человек не в составе.
+          shoot rating-nocup 8 -section rating -groupsDemo idle
+          shoot rating-nocup-next 8 -section rating -groupsDemo between
+          shoot rating-watching 8 -section rating -ratingTab week -groupsDemo watching
+          shoot duels-nocup 8 -section duels -groupsDemo idle
+          shoot evening-nocup 8 -section evening -groupsDemo between
 
           # Связка с сервером: демо-кубок на сервере, запущенном прямо здесь.
           if [ -f demo.json ]; then
             SERVER=http://127.0.0.1:8080
             TOKEN=$(python3 -c "import json; print(json.load(open('demo.json'))['tokens']['Иван'])")
-            shoot join 10 -section rating -serverURL $SERVER
+            # Профиль без группы. Вход через Apple в симуляторе не пройти, поэтому профиль создаётся запросом
+            # «без Apple», а ключ передаётся параметром запуска. Имя нарочно совпадает с участником демо-кубка:
+            # вход по коду покажет состояние «такое имя в группе уже есть».
+            CODE=$(python3 -c "import json; print(json.load(open('demo.json'))['code'])")
+            SOLO=$(curl -fsS -X POST -H "Content-Type: application/json" -d '{"name":"Иван","device":"iPhone"}' $SERVER/v1/profile | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])" || true)
+            if [ -n "$SOLO" ]; then
+              shoot_archive rating-nogroup 12 -section rating -serverURL $SERVER -token "$SOLO"
+              # У нового профиля дней ещё нет: тот же экран с личными цифрами сезона из выдуманного архива.
+              shoot rating-nogroup-season 12 -section rating -seasonsDemo full -serverURL $SERVER -token "$SOLO"
+              shoot day-nogroup 15 -section day -serverURL $SERVER -token "$SOLO"
+              shoot profile-nogroup 12 -section rating -showProfile YES -serverURL $SERVER -token "$SOLO"
+              shoot group-new 12 -section rating -showProfile YES -profileRoute newGroup -groupWay create -serverURL $SERVER -token "$SOLO"
+              shoot group-join-name-taken 14 -section rating -showProfile YES -profileRoute newGroup -joinCode "$CODE" -serverURL $SERVER -token "$SOLO"
+            else
+              echo "::warning::Профиль без группы не создан: снимки без группы пропущены"
+            fi
             shoot rating-day 12 -section rating -serverURL $SERVER -token "$TOKEN"
             shoot rating-offline 12 -section rating -offlineTest YES -serverURL $SERVER -token "$TOKEN"
             shoot rating-week 12 -section rating -ratingTab week -serverURL $SERVER -token "$TOKEN"
             shoot rating-crowns 12 -section rating -ratingTab crowns -serverURL $SERVER -token "$TOKEN"
             shoot rating-season 12 -section rating -ratingTab season -serverURL $SERVER -token "$TOKEN"
             shoot day-conditions 15 -section day -serverURL $SERVER -token "$TOKEN"
+            # Личный план Ивана из seed-demo.js: карточка лыжной школы, свой домик и место сбора на картах.
+            shoot day-school 15 -section day -serverURL $SERVER -token "$TOKEN"
+            shoot model-cabin 25 -section map -look Модель -focusPlace "Наш домик" -serverURL $SERVER -token "$TOKEN"
+            shoot satellite-school 30 -section map -look Спутник -focusPlace "Väst mellan" -serverURL $SERVER -token "$TOKEN"
             shoot profile 12 -section rating -showProfile YES -serverURL $SERVER -token "$TOKEN"
+            shoot profile-group 12 -section rating -showProfile YES -profileRoute group -serverURL $SERVER -token "$TOKEN"
+            # «Мои сезоны» с настоящего сервера: архив демо-кубка (у Ивана два сезона, Idre Fjäll и Åre).
+            shoot_archive seasons-server 12 -section rating -showProfile YES -profileRoute seasons -serverURL $SERVER -token "$TOKEN"
+            shoot_archive seasons-all-server 12 -section rating -showProfile YES -profileRoute seasons -seasonsPick all -serverURL $SERVER -token "$TOKEN"
+            # Самый свежий день (Idre Fjäll) и самый свежий день на втором курорте (Åre: лифты с названиями).
+            DAYS=$(curl -fsS -H "Authorization: Bearer $TOKEN" $SERVER/v1/profile/seasons/all | python3 -c "
+          import json, sys
+          days = json.load(sys.stdin)['days']
+          other = [d for d in days if d['resort'] not in (None, days[0]['resort'])]
+          print(days[0]['id'], other[0]['id'] if other else '')
+          " || true)
+            DAY=$(echo "$DAYS" | cut -d" " -f1)
+            DAY2=$(echo "$DAYS" | cut -d" " -f2)
+            if [ -n "$DAY" ]; then
+              shoot_archive seasons-day-server 12 -section rating -showProfile YES -profileRoute day -archiveDay "$DAY" -serverURL $SERVER -token "$TOKEN"
+              shoot_archive seasons-replay-server 25 -section rating -showProfile YES -profileRoute day -archiveDay "$DAY" -dayReplay YES -replayAt 0.9 -serverURL $SERVER -token "$TOKEN"
+            else
+              echo "::error::Архив дней с сервера не получен: снимки дня из архива не сняты"
+              echo "seasons-day-server: сервер не отдал дни" >> archive-failed.txt
+            fi
+            if [ -n "$DAY2" ]; then
+              shoot_archive seasons-day-server-other 12 -section rating -showProfile YES -profileRoute day -archiveDay "$DAY2" -serverURL $SERVER -token "$TOKEN"
+            fi
+            shoot_archive seasons-trail-server 12 -section rating -showProfile YES -profileRoute trail -archiveTrail idre:28 -serverURL $SERVER -token "$TOKEN"
+            # Второй телефон того же профиля (вход по коду возврата), чтобы в списке было что отключать.
+            RESTORE=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/profile/restore-code | python3 -c "import json,sys; print(json.load(sys.stdin)['code'])" || true)
+            if [ -n "$RESTORE" ]; then
+              curl -fsS -X POST -H "Content-Type: application/json" -d "{\"code\":\"$RESTORE\",\"device\":\"iPhone 14\"}" $SERVER/v1/profile/restore > /dev/null || true
+            fi
+            shoot profile-devices 12 -section rating -showProfile YES -profileRoute devices -serverURL $SERVER -token "$TOKEN"
+            shoot profile-delete 12 -section rating -showProfile YES -profileRoute delete -serverURL $SERVER -token "$TOKEN"
             shoot duels 12 -section duels -serverURL $SERVER -token "$TOKEN"
             # Глазами зрителя: Олег видит вызов Юли Ивану, приём ставок на него ещё открыт.
             VIEWER=$(python3 -c "import json; print(json.load(open('demo.json'))['tokens']['Олег'])")
@@ -222,6 +334,43 @@ jobs:
             shoot duels-new 12 -section duels -newDuel YES -serverURL $SERVER -token "$TOKEN"
             shoot model-trail 25 -section map -look Модель -preset Nord -selectTrail 28 -serverURL $SERVER -token "$TOKEN"
             shoot map-resorts 15 -section map -look Модель -resortPicker YES -serverURL $SERVER -token "$TOKEN"
+          fi
+
+          # Экраны группы и кубка на живом сервере — в самом конце, чтобы не состарить демо-кубок для снимков выше. Вторая демо-группа (DEMO_GROUPS=1): в ней есть прошедший кубок с итогом
+          # и Даша — участница вне состава идущего кубка. Группа отдельная, прежние снимки демо-кубка от неё не меняются.
+          if [ -f demo.json ] && DEMO_GROUPS=1 DATABASE_URL="postgres://$(whoami)@127.0.0.1:5432/idrecup" node server/tools/seed-demo.js http://127.0.0.1:8080 > demo-groups.json 2> seed-groups-error.txt; then
+            SERVER=http://127.0.0.1:8080
+            pick() { python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
+            ask() { curl -fsS -H "Authorization: Bearer $1" "$SERVER$2"; }
+            ADMIN=$(pick "d['tokens']['Иван']" < demo-groups.json || true)
+            GUEST=$(pick "d['tokens']['Даша']" < demo-groups.json || true)
+            GROUP_CODE=$(pick "d['code']" < demo-groups.json || true)
+            GROUP_ID=$(ask "$ADMIN" /v1/groups | pick "d['activeGroup']" || true)
+            CUP_ID=$(ask "$ADMIN" "/v1/groups/$GROUP_ID" | pick "d['group']['cup']['id']" || true)
+            PAST_ID=$(ask "$ADMIN" "/v1/groups/$GROUP_ID" | pick "d['group']['pastCups'][0]['id']" || true)
+            LIVE="-section rating -showProfile YES -serverURL $SERVER -token"
+            shoot group-server 12 $LIVE "$ADMIN" -profileRoute group
+            shoot group-member-server 12 $LIVE "$GUEST" -profileRoute group
+            shoot group-season-server 12 $LIVE "$ADMIN" -profileRoute groupSeason
+            shoot profile-groups-server 12 $LIVE "$ADMIN"
+            shoot cup-running-server 12 $LIVE "$ADMIN" -profileRoute cup -cupID "$CUP_ID"
+            shoot cup-past-server 12 $LIVE "$ADMIN" -profileRoute pastCup -cupID "$PAST_ID"
+            shoot rating-watching-server 12 -section rating -ratingTab week -serverURL $SERVER -token "$GUEST"
+            shoot duels-watching-server 12 -section duels -serverURL $SERVER -token "$GUEST"
+            # Новая группа без кубка: профиль создаёт её запросом, как это сделает форма «Новая группа».
+            FRESH=$(curl -fsS -X POST -H "Content-Type: application/json" -d '{"name":"Иван","device":"iPhone"}' $SERVER/v1/profile | pick "d['token']" || true)
+            if [ -n "$FRESH" ] && curl -fsS -X POST -H "Authorization: Bearer $FRESH" -H "Content-Type: application/json" -d '{"name":"Снежная компания"}' $SERVER/v1/groups > /dev/null; then
+              shoot rating-nocup-server 12 -section rating -serverURL $SERVER -token "$FRESH"
+              shoot group-empty-server 12 $LIVE "$FRESH" -profileRoute group
+              shoot cup-new-server 12 $LIVE "$FRESH" -profileRoute newCup
+            fi
+            # Вход по коду профилем с именем, которое в группе занято: в предупреждении — название группы.
+            NAMESAKE=$(curl -fsS -X POST -H "Content-Type: application/json" -d '{"name":"Иван","device":"iPhone"}' $SERVER/v1/profile | pick "d['token']" || true)
+            if [ -n "$NAMESAKE" ]; then
+              shoot group-join-taken-server 14 $LIVE "$NAMESAKE" -profileRoute newGroup -joinCode "$GROUP_CODE"
+            fi
+          else
+            echo "::warning::Снимки группы на живом сервере пропущены: $(head -c 300 seed-groups-error.txt 2>/dev/null)"
           fi
 
       # Live Activity: карточка экрана блокировки (та же вёрстка, показанная внутри приложения)
@@ -248,6 +397,7 @@ jobs:
         run: |
           mkdir -p shots
           cp demo-log.txt shots/ 2>/dev/null || true
+          cp archive-failed.txt shots/ 2>/dev/null || true
           cd shots
           ls -la
           git init -q -b screenshots
@@ -257,6 +407,17 @@ jobs:
           git add -A
           git commit -q -m "Снимки экрана: $GITHUB_SHA"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screenshots
+
+      # Снимки «с сервера» должны показывать данные: экран ошибки на них — провал прогона (см. shoot_archive).
+      - name: "Проверка: архив с сервера на снимках"
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -s archive-failed.txt ]; then
+            cat archive-failed.txt
+            echo "::error::На снимках с сервера вместо данных архива экран ошибки: $(tr "\n" " " < archive-failed.txt)"
+            exit 1
+          fi
+          [ -f demo.json ] || echo "::warning::Демо-сервер не поднялся: снимки архива с сервера не сняты и не проверены"
 
   testflight:
     name: TestFlight

@@ -10,7 +10,8 @@ struct AvatarView: View {
     @State private var image: UIImage?
 
     var body: some View {
-        let isMe = person.id == session.me?.id
+        // Свой — участник выбранного кубка или сам профиль (без группы).
+        let isMe = session.isMe(person.id)
         ZStack {
             if let image {
                 Image(uiImage: image)
@@ -50,7 +51,9 @@ struct AvatarView: View {
     }
 }
 
-/// «Рейтинг»: вход в кубок, рейтинг дня и общий зачёт. Макет: Figma, экран 01.
+/// «Рейтинг»: рейтинг дня и общий зачёт группы; без группы — свои цифры и приглашение её собрать.
+/// Между кубками — зачёт сезона группы и карточка «Кубка сейчас нет» (`NoCupCard`).
+/// Макеты: Figma, экран 01 и 154:6480 «Рейтинг · без группы».
 struct RatingScreen: View {
     enum Mode: String, CaseIterable {
         case day = "Сегодня"
@@ -69,6 +72,12 @@ struct RatingScreen: View {
     /// Насколько часы сервера впереди часов телефона на момент загрузки событий, секунды.
     @State private var eventsOffset: Double = 0
     @State private var showsProfile: Bool
+    /// Лист профиля, открытый сразу на «Моих сезонах»: ссылка с доски без группы.
+    @State private var showsSeasons = false
+    /// Лист «Новая группа» с доски без группы: создать или войти по коду.
+    @State private var newGroupWay: NewGroupScreen.Way?
+    /// Лист профиля, открытый сразу на форме нового кубка: кнопка админа между кубками.
+    @State private var showsNewCup = false
 
     init() {
         // Для снимков экрана: -ratingTab week -showProfile YES.
@@ -79,7 +88,9 @@ struct RatingScreen: View {
     }
 
     var body: some View {
-        Group {
+        // ZStack, а не Group: листы держатся за общий контейнер и не закрываются, когда меняется фаза
+        // (вошёл в группу из листа — доска без группы сменилась рейтингом).
+        ZStack {
             switch session.phase {
             case .loading:
                 ProgressView()
@@ -88,12 +99,45 @@ struct RatingScreen: View {
             case .noServer:
                 noServer
             case .signedOut:
-                JoinView()
+                signedOutNote
+            case .profileOnly:
+                soloBoard
             case .signedIn:
                 board
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.base.ignoresSafeArea())
+        .sheet(isPresented: $showsProfile) {
+            ProfileScreen()
+                .environmentObject(session)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $showsSeasons) {
+            ProfileScreen(start: [.seasons])
+                .environmentObject(session)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $showsNewCup) {
+            ProfileScreen(start: [.group, .newCup])
+                .environmentObject(session)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(item: $newGroupWay) { way in
+            NewGroupScreen(way: way, back: nil, onClose: { newGroupWay = nil }, onDone: { newGroupWay = nil })
+                .environmentObject(session)
+                .preferredColorScheme(.dark)
+        }
+    }
+
+    /// Ключа нет, а экран входа не показан: запуск для снимков (-guest YES) или связка ключей ещё не ответила.
+    private var signedOutNote: some View {
+        ScrollView {
+            EmptyState(symbol: "person.crop.circle", title: "Вход не выполнен", text: "Рейтинг появится после входа в профиль.")
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+        }
     }
 
     private var noServer: some View {
@@ -124,24 +168,63 @@ struct RatingScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    // MARK: - Без группы
+
+    /// Профиль без группы: свои цифры и карточка «Катайтесь вместе». Макет: Figma 154:6480.
+    private var soloBoard: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                // Личные цифры текущего сезона из архива дней; группа для них не нужна.
+                SoloSeasonFigures {
+                    showsSeasons = true
+                }
+                JoinGroupCard(
+                    onCreate: { newGroupWay = .create },
+                    onJoin: { newGroupWay = .join }
+                )
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .refreshable {
+            await session.refresh()
+        }
+        .task {
+            // Пока экран открыт, проверяем, не появилась ли группа (вошёл с другого телефона).
+            while !Task.isCancelled {
+                await session.refresh()
+                try? await Task.sleep(for: .seconds(20))
+            }
+        }
+    }
+
     // MARK: - Рейтинг
 
     private var board: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                Picker("", selection: $mode) {
-                    ForEach(Mode.allCases, id: \.self) { item in
-                        Text(item.rawValue).tag(item)
+                if case .none(let next) = session.cupMoment {
+                    betweenCups(next)
+                } else {
+                    if session.cupMoment == .watching {
+                        HintBanner(symbol: "eye.fill", text: "Вы в группе, но не в составе этого кубка: таблица и события видны, очки кубка вам не идут. Состав отмечает админ. Ваши дни идут в зачёт сезона.")
                     }
-                }
-                .pickerStyle(.segmented)
+                    Picker("", selection: $mode) {
+                        ForEach(Mode.allCases, id: \.self) { item in
+                            Text(item.rawValue).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
 
-                switch mode {
-                case .day: dayList
-                case .week: weekList
-                case .crowns: crownList
-                case .season: seasonList
+                    switch mode {
+                    case .day: dayList
+                    case .week: weekList
+                    case .crowns: crownList
+                    case .season: SeasonBoard(season: season)
+                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -163,15 +246,34 @@ struct RatingScreen: View {
                 try? await Task.sleep(for: .seconds(20))
             }
         }
-        .sheet(isPresented: $showsProfile) {
-            ProfileScreen()
-                .environmentObject(session)
-                .preferredColorScheme(.dark)
-        }
+    }
+
+    /// Между кубками: что будет дальше и зачёт сезона группы — он идёт всегда, в кубке участники или нет.
+    @ViewBuilder
+    private func betweenCups(_ next: GroupCup?) -> some View {
+        let isAdmin = session.group?.isAdmin == true
+        let maker = isAdmin ? "Кубок создаёте вы: даты, курорт, приз и состав." : "Кубок создаёт админ группы."
+        let text = next == nil
+            ? "Между кубками идёт зачёт сезона: каждый день на склоне приносит очки. " + maker
+            : "До первого дня идёт зачёт сезона: каждый день на склоне приносит очки. Рейтинг дня, дуэли и события начнутся вместе с кубком."
+        NoCupCard(
+            text: text,
+            next: next,
+            button: isAdmin && next == nil ? "Создать кубок" : nil,
+            action: { showsNewCup = true }
+        )
+        let shown = session.groupSeason ?? season
+        SectionTitle(GroupFormat.seasonTitle(shown))
+        SeasonBoard(season: shown)
     }
 
     private func load() async {
         await session.refresh()
+        guard session.cupIsOn else {
+            // Кубка нет: нужен только зачёт сезона. Он приходит вместе с группой; запасной путь — прежний запрос.
+            if session.groupSeason == nil, let reply = await session.season() { season = reply }
+            return
+        }
         async let freshDay = session.day()
         async let freshStandings = session.standings()
         if let reply = await freshDay {
@@ -199,19 +301,27 @@ struct RatingScreen: View {
                     .foregroundStyle(Palette.textPrimary)
             }
             Spacer()
-            if let me = session.me {
+            // Участник выбранного кубка, а без группы — сам профиль.
+            if let me = session.myself {
                 Button {
                     showsProfile = true
                 } label: {
                     AvatarView(person: me, size: 44)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Профиль")
             }
         }
     }
 
     private var overline: String {
-        var parts = [session.cup?.name ?? "Кубок"]
+        guard session.phase == .signedIn else {
+            return "Сезон \(Session.seasonName()) · без группы"
+        }
+        if !session.cupIsOn, let group = session.group {
+            return "\(group.name) · зачёт сезона"
+        }
+        var parts = [session.group?.cup?.name ?? session.cup?.name ?? "Кубок"]
         if let number = day?.dayNumber {
             parts.append("день \(number)")
         }
@@ -464,92 +574,6 @@ struct RatingScreen: View {
         )
     }
 
-    // MARK: - Сезон
-
-    /// Сезон: каждый катается где хочет, очки копятся с начала до конца сезона.
-    @ViewBuilder
-    private var seasonList: some View {
-        if let season {
-            let rules = season.rules
-            note("Сезон \(Format.date(season.from)) – \(Format.date(season.to)): Idre, Åre, Vemdalen, горки Стокгольма. День на склоне +\(rules.dayPoints), +1 за каждые \(rules.verticalPer) м перепада (до \(rules.verticalMax)), катались вместе на одном курорте +\(rules.meetPoints), корона сезона +\(rules.crownPoints).")
-            VStack(spacing: 8) {
-                ForEach(season.rows) { row in
-                    rowCard(
-                        place: row.days > 0 ? row.place : nil,
-                        person: person(row.id, row.name),
-                        detail: Text(row.days > 0
-                            ? "\(row.days) \(Format.plural(row.days, "день", "дня", "дней")) · \(Format.meters(row.vertical)) м · \(Format.kmh(row.topSpeed)) км/ч"
-                            : "ещё не катался в этом сезоне"),
-                        points: String(row.points),
-                        footnote: seasonFootnote(row)
-                    )
-                }
-            }
-            if let mine = season.rows.first(where: { $0.id == session.me?.id }), !mine.history.isEmpty {
-                sectionTitle("МОИ ДНИ")
-                VStack(spacing: 6) {
-                    ForEach(mine.history) { day in
-                        HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(Format.date(day.date)) · \(day.resorts.joined(separator: ", "))")
-                                    .font(Typo.subheadline)
-                                    .foregroundStyle(Palette.textPrimary)
-                                    .lineLimit(1)
-                                Text("\(Format.meters(day.vertical)) м · \(day.runs) \(Format.plural(day.runs, "спуск", "спуска", "спусков")) · \(Format.kmh(day.topSpeed)) км/ч\(day.met ? " · вместе" : "")")
-                                    .font(Typo.caption1)
-                                    .foregroundStyle(Palette.textSecondary)
-                            }
-                            Spacer()
-                            Text("+\(day.points)")
-                                .font(Typo.callout)
-                                .foregroundStyle(Palette.accentText)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                    }
-                }
-            }
-            if !season.crowns.isEmpty {
-                sectionTitle("КОРОНЫ СЕЗОНА · \(season.crowns.count)")
-                VStack(spacing: 6) {
-                    ForEach(season.crowns) { crown in
-                        let isMine = crown.holder.id == session.me?.id
-                        HStack(spacing: 10) {
-                            Image(systemName: "crown.fill")
-                                .foregroundStyle(isMine ? Palette.accentText : Palette.textSecondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text([crown.label, crown.name].compactMap { $0 }.joined(separator: " "))
-                                    .font(Typo.subheadline)
-                                    .foregroundStyle(Palette.textPrimary)
-                                    .lineLimit(1)
-                                Text("\(crown.resort) · \(crown.holder.name ?? "?") \(Format.lap(crown.holder.seconds))\(crown.mine.map { isMine ? "" : " · моё \(Format.lap($0))" } ?? "")")
-                                    .font(Typo.caption1)
-                                    .foregroundStyle(Palette.textSecondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                    }
-                }
-            }
-        } else {
-            SkeletonList()
-        }
-    }
-
-    private func seasonFootnote(_ row: SeasonReply.Row) -> Text? {
-        var parts: [Text] = []
-        if !row.resorts.isEmpty { parts.append(Text(row.resorts.joined(separator: ", "))) }
-        if row.meets > 0 { parts.append(Text("вместе \(row.meets)")) }
-        if row.crowns > 0 { parts.append(Text("корон \(row.crowns)")) }
-        if row.bestDay > 0 { parts.append(Text("лучший день \(Format.meters(row.bestDay)) м")) }
-        return joined(parts)
-    }
-
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
             .font(Typo.overline)
@@ -571,163 +595,6 @@ struct RatingScreen: View {
     }
 
     private func rowCard(place: Int?, person: Person, detail: Text, points: String, footnote: Text?, delta: Int? = nil) -> some View {
-        let isMe = person.id == session.me?.id
-        return HStack(spacing: 12) {
-            VStack(spacing: 0) {
-                Text(place.map { String($0) } ?? "–")
-                    .font(Typo.headline)
-                    .foregroundStyle(place == 1 ? Palette.accentText : Palette.textSecondary)
-                if let delta {
-                    RankDelta(change: delta)
-                }
-            }
-            .frame(width: 26)
-            AvatarView(person: person, size: 42)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(person.name)
-                    .font(Typo.callout)
-                    .foregroundStyle(Palette.textPrimary)
-                    .lineLimit(1)
-                detail
-                    .font(Typo.caption1)
-                    .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                if let footnote {
-                    footnote
-                        .font(Typo.caption2)
-                        .foregroundStyle(Palette.textSecondary.opacity(0.75))
-                        .lineLimit(3)
-                }
-            }
-            Spacer(minLength: 8)
-            Text(points)
-                .font(Typo.numberM)
-                .foregroundStyle(Palette.accentText)
-                .fixedSize()
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .stroke(Palette.accent.opacity(isMe ? 0.7 : 0), lineWidth: 1.5)
-        )
-    }
-}
-
-/// Первый экран для того, кто ещё не в кубке: войти по коду или создать свой.
-private struct JoinView: View {
-    enum Way: String, CaseIterable {
-        case join = "Войти по коду"
-        case create = "Создать кубок"
-    }
-
-    @EnvironmentObject private var session: Session
-    @State private var way: Way = .join
-    @State private var name = ""
-    @State private var code = ""
-    @State private var cupName = "Idre Cup 2027"
-    @State private var anywhere = false
-
-    /// Восемь знаков = код возврата от админа: имя вводить не нужно.
-    private var isRestore: Bool {
-        code.trimmingCharacters(in: .whitespaces).count == 8
-    }
-
-    private var isReady: Bool {
-        let hasName = !name.trimmingCharacters(in: .whitespaces).isEmpty
-        if way == .join, isRestore { return true }
-        return hasName && (way == .join ? code.count >= 6 : !cupName.trimmingCharacters(in: .whitespaces).isEmpty)
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("IDRE FJÄLL · ЯНВАРЬ 2027")
-                        .font(Typo.overline)
-                        .foregroundStyle(Palette.textSecondary)
-                    Text("Idre Cup")
-                        .font(Typo.largeTitle)
-                        .foregroundStyle(Palette.textPrimary)
-                    Text("Неделя на склоне, шесть зачётных дней. Проигравшие кормят победителя ужином.")
-                        .font(Typo.footnote)
-                        .foregroundStyle(Palette.textSecondary)
-                        .padding(.top, 4)
-                }
-
-                Picker("", selection: $way) {
-                    ForEach(Way.allCases, id: \.self) { item in
-                        Text(item.rawValue).tag(item)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                field("Как вас зовут", text: $name)
-                    .textContentType(.givenName)
-
-                if way == .join {
-                    field("Код кубка, 6 знаков", text: $code)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                        .font(.system(size: 20, weight: .heavy, design: .monospaced))
-                    Text("Код кубка: 6 знаков. Если вы уже были в кубке и сменили телефон, введите код возврата из 8 знаков, его выдаёт админ.")
-                        .font(Typo.caption1)
-                        .foregroundStyle(Palette.textSecondary)
-                } else {
-                    field("Название кубка", text: $cupName)
-                    Toggle(isOn: $anywhere) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Пробный кубок")
-                                .font(Typo.subheadline)
-                                .foregroundStyle(Palette.textPrimary)
-                            Text("Считать спуски где угодно, а не только в Idre Fjäll. Для проверки дома.")
-                                .font(Typo.caption1)
-                                .foregroundStyle(Palette.textSecondary)
-                        }
-                    }
-                    .tint(Palette.accent)
-                    .padding(14)
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                }
-
-                if let problem = session.problem {
-                    Text(problem)
-                        .font(Typo.caption1)
-                        .foregroundStyle(Palette.error)
-                }
-
-                Button {
-                    Task {
-                        let cleanName = name.trimmingCharacters(in: .whitespaces)
-                        if way == .join, isRestore {
-                            await session.restore(code: code.trimmingCharacters(in: .whitespaces))
-                        } else if way == .join {
-                            await session.join(name: cleanName, code: code.trimmingCharacters(in: .whitespaces))
-                        } else {
-                            await session.createCup(name: cleanName, cupName: cupName.trimmingCharacters(in: .whitespaces), anywhere: anywhere)
-                        }
-                    }
-                } label: {
-                    Text(way == .create ? "Создать кубок" : (isRestore ? "Вернуться в кубок" : "Войти в кубок"))
-                }
-                .buttonStyle(IdreButtonStyle())
-                .disabled(!isReady || session.isBusy)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
-        }
-        .scrollDismissesKeyboard(.interactively)
-    }
-
-    private func field(_ title: String, text: Binding<String>) -> some View {
-        TextField("", text: text, prompt: Text(title).foregroundStyle(Palette.textSecondary.opacity(0.7)))
-            .font(Typo.headline)
-            .foregroundStyle(Palette.textPrimary)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        LeaderboardRow(place: place, person: person, detail: detail, points: points, footnote: footnote, delta: delta, isMe: person.id == session.me?.id)
     }
 }

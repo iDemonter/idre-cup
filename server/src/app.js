@@ -11,12 +11,21 @@ const rulesPath = fileURLToPath(new URL("../config/rules.json", import.meta.url)
  * @param {{ db?: import("pg").Pool | null, version?: string, attemptLimit?: number }} options
  * attemptLimit: сколько раз за 10 минут с одного адреса можно создать кубок или войти по коду.
  * autoEvents: сервер сам назначает события дня по расписанию.
+ * appleAudience: идентификатор приложения, для которого Apple выдаёт токен входа (Sign in with Apple).
  */
-export function createApp({ db = null, version = "dev", attemptLimit = 30, autoEvents = true, fetcher = globalThis.fetch } = {}) {
+export function createApp({
+  db = null,
+  version = "dev",
+  attemptLimit = 30,
+  autoEvents = true,
+  fetcher = globalThis.fetch,
+  appleAudience = "com.idemonter.idrecup",
+} = {}) {
   // Правила и очки. Меняются правкой config/rules.json и перезапуском сервера, без новой сборки приложения.
   const rules = JSON.parse(readFileSync(rulesPath, "utf8"));
 
   const app = express();
+  app.locals.rules = rules; // тесты меняют правила на ходу
   app.disable("x-powered-by");
   app.use(express.json({ limit: "2mb" }));
 
@@ -39,7 +48,7 @@ export function createApp({ db = null, version = "dev", attemptLimit = 30, autoE
   });
 
   if (db && typeof db.connect === "function") {
-    mountApi(app, { db, rules, attemptLimit, autoEvents, fetcher });
+    mountApi(app, { db, rules, attemptLimit, autoEvents, fetcher, appleAudience });
   }
 
   app.use((_req, res) => {
@@ -49,7 +58,8 @@ export function createApp({ db = null, version = "dev", attemptLimit = 30, autoE
   // eslint-disable-next-line no-unused-vars
   app.use((error, _req, res, _next) => {
     if (error instanceof ApiError) {
-      res.status(error.status).json({ error: error.code, message: error.message });
+      // details — что отказ сообщает сверх кода: название группы при занятом имени, мешающий кубок.
+      res.status(error.status).json({ error: error.code, message: error.message, ...(error.details ?? {}) });
       return;
     }
     if (error?.type === "entity.parse.failed" || error?.type === "entity.too.large") {
