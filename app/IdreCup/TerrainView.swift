@@ -41,6 +41,8 @@ struct TerrainView: UIViewRepresentable {
     let scenery: SceneryData?
     @Binding var selectedPlace: SceneryData.Place?
     @Binding var selectedID: Int?
+    /// Свои места из личного плана: домик и сбор лыжной школы. Видны всегда, нажатие открывает карточку.
+    var familyPlaces: [SceneryData.Place] = []
     /// Раскраска горы в бандле: «terrain» у Idre, «terrain-are» у Åre.
     var textureName = "terrain"
     /// Что сегодня закрыто: эти трассы и лифты бледнеют.
@@ -83,6 +85,7 @@ struct TerrainView: UIViewRepresentable {
         coordinator.showMe(here ?? path.last)
         coordinator.showHome(home)
         coordinator.showFriends(friends)
+        coordinator.showFamily(familyPlaces)
         return view
     }
 
@@ -112,6 +115,9 @@ struct TerrainView: UIViewRepresentable {
         if friends != coordinator.friends {
             coordinator.showFriends(friends)
         }
+        if familyPlaces != coordinator.familyPlaces {
+            coordinator.showFamily(familyPlaces)
+        }
     }
 
     // MARK: - Сцена
@@ -136,6 +142,9 @@ struct TerrainView: UIViewRepresentable {
         /// Кружки друзей. Меняются с главного потока, читаются при отрисовке: отсюда замок.
         private var friendNodes: [String: (node: SCNNode, photoKey: String)] = [:]
         private var friendList: [SCNNode] = []
+        /// Свои места из личного плана (домик, сбор школы). Как друзья: меняются с главного потока, читаются при отрисовке.
+        private(set) var familyPlaces: [SceneryData.Place] = []
+        private var familyList: [SCNNode] = []
         private let friendLock = NSLock()
 
         /// Одна единица сцены = 100 м.
@@ -489,6 +498,29 @@ struct TerrainView: UIViewRepresentable {
             friendLock.unlock()
         }
 
+        /// Свои места: яркий кружок, виден всегда. План приходит с сервера позже сцены —
+        /// значки добавляются в готовую сцену, саму сцену не перестраиваем.
+        func showFamily(_ places: [SceneryData.Place]) {
+            familyPlaces = places
+            friendLock.lock()
+            let old = familyList
+            friendLock.unlock()
+            old.forEach { $0.removeFromParentNode() }
+            var next: [SCNNode] = []
+            for (index, place) in places.enumerated() where terrain.contains(east: place.east, north: place.north) {
+                let image = Self.symbolImage(place.symbol, fill: UIColor.token(Palette.accent), tint: UIColor.token(Palette.onAccent))
+                let node = Self.badgeNode(image: image)
+                node.name = "family-\(index)"
+                node.renderingOrder = 105
+                node.position = point(place.east, place.north, lift: 20)
+                touchable.addChildNode(node)
+                next.append(node)
+            }
+            friendLock.lock()
+            familyList = next
+            friendLock.unlock()
+        }
+
         /// Кружок друга: фото или значок, белая обводка, чтобы читался на снегу.
         private static func friendImage(icon: PersonIcon, photo: UIImage?) -> UIImage {
             let side: CGFloat = 96
@@ -724,6 +756,11 @@ struct TerrainView: UIViewRepresentable {
                     parent.selectedID = id
                     return
                 }
+                if name.hasPrefix("family-"), let index = Int(name.dropFirst(7)), familyPlaces.indices.contains(index) {
+                    parent.selectedID = nil
+                    parent.selectedPlace = familyPlaces[index]
+                    return
+                }
                 if name.hasPrefix("place-"), let index = Int(name.dropFirst(6)), let places = parent.scenery?.places, places.indices.contains(index) {
                     parent.selectedID = nil
                     parent.selectedPlace = places[index]
@@ -763,7 +800,18 @@ struct TerrainView: UIViewRepresentable {
             // Друзья: всегда видны, значки трасс под ними прячутся.
             friendLock.lock()
             let friendsNow = friendList
+            let familyNow = familyList
             friendLock.unlock()
+
+            // Свои места: постоянный размер на экране, видны всегда и никого не вытесняют.
+            for node in familyNow {
+                let dx = Double(node.position.x - eye.x)
+                let dy = Double(node.position.y - eye.y)
+                let dz = Double(node.position.z - eye.z)
+                let away = max((dx * dx + dy * dy + dz * dz).squareRoot(), 0.01)
+                let scale = Float(28 * away * spread / heightPoints)
+                node.scale = SCNVector3(scale, scale, scale)
+            }
             for node in friendsNow {
                 let dx = Double(node.position.x - eye.x)
                 let dy = Double(node.position.y - eye.y)

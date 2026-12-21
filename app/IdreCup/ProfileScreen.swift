@@ -14,20 +14,36 @@ struct ProfileScreen: View {
         case newGroup
         case devices
         case delete
+        /// «Мои сезоны», прошлый день (идентификатор дня) и история по трассе (трасса и сезон; без сезона — за всё время).
+        case seasons
+        case day(String)
+        case trail(String, String?)
     }
 
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
 
-    @State private var path: [Route] = ProfileScreen.launchPath
+    @State private var path: [Route]
     @State private var name = ""
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var asksSignOut = false
     @State private var restoreCode: RestoreCode?
+    /// Сезоны профиля: подпись строки «Мои сезоны».
+    @State private var seasons: MySeasonsReply?
 
-    /// Для снимков экрана: `-profileRoute group|newGroup|devices|delete` сразу открывает этот экран.
+    /// `start` — экраны, открытые сразу: вкладка рейтинга без группы ведёт прямо в «Мои сезоны».
+    init(start: [Route]? = nil) {
+        _path = State(initialValue: start ?? ProfileScreen.launchPath)
+    }
+
+    /// Для снимков экрана: `-profileRoute group|newGroup|devices|delete|seasons|day|trail` сразу открывает этот экран.
+    /// День и трассу задают `-archiveDay` и `-archiveTrail`; без них — день и трасса из демо-архива.
     private static var launchPath: [Route] {
-        switch UserDefaults.standard.string(forKey: "profileRoute") {
+        let defaults = UserDefaults.standard
+        switch defaults.string(forKey: "profileRoute") {
+        case "seasons": return [.seasons]
+        case "day": return [.seasons, .day(defaults.string(forKey: "archiveDay") ?? ArchiveDemo.bestDayID)]
+        case "trail": return [.seasons, .trail(defaults.string(forKey: "archiveTrail") ?? "idre:28", nil)]
         case "group": return [.group]
         case "newGroup": return [.newGroup]
         case "devices": return [.devices]
@@ -57,6 +73,12 @@ struct ProfileScreen: View {
                     }
                     if session.profile != nil, session.hasAppleLogin == false {
                         appleRow
+                    }
+                    if session.profile != nil || ArchiveDemo.mode != nil {
+                        NavigationLink(value: Route.seasons) {
+                            NavRow(symbol: "chart.bar.fill", title: "Мои сезоны", caption: seasonsCaption)
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     SectionTitle("МОИ ГРУППЫ")
@@ -116,6 +138,10 @@ struct ProfileScreen: View {
         .task(id: session.profile?.id) {
             await session.loadDevices()
         }
+        .task(id: session.profile?.id) {
+            // Сервер без архива дней ответит ошибкой: тогда у строки остаётся общая подпись.
+            if let fresh = try? await session.mySeasons() { seasons = fresh }
+        }
         .onChange(of: pickedPhoto) { _, item in
             guard let item else { return }
             Task {
@@ -153,7 +179,33 @@ struct ProfileScreen: View {
             DevicesScreen(onClose: { dismiss() })
         case .delete:
             DeleteProfileScreen(onClose: { dismiss() })
+        case .seasons:
+            SeasonsScreen(onClose: { dismiss() })
+        case .day(let id):
+            PastDayScreen(id: id, back: cameFromTrail ? "Трасса" : "Мои сезоны", onClose: { dismiss() })
+        case .trail(let trail, let season):
+            TrailHistoryScreen(trail: trail, season: season, onClose: { dismiss() })
         }
+    }
+
+    // MARK: - Мои сезоны
+
+    /// День открыт из истории по трассе: «назад» ведёт к ней, а не к списку сезона.
+    private var cameFromTrail: Bool {
+        guard path.count >= 2, case .trail = path[path.count - 2] else { return false }
+        return true
+    }
+
+    /// «2026/27 · 6 дней · 9 840 м»: текущий сезон, а если в нём ещё не катались — итог за всё время.
+    private var seasonsCaption: String {
+        guard let seasons else { return "Дни, личные рекорды и история по трассам" }
+        if let current = seasons.seasons.first(where: { $0.id == seasons.current }), current.days > 0 {
+            return "\(current.name) · \(Archive.daysCount(current.days)) · \(Format.meters(current.vertical)) м"
+        }
+        if seasons.all.days > 0 {
+            return "Всё время · \(Archive.daysCount(seasons.all.days)) · \(Format.meters(seasons.all.vertical)) м"
+        }
+        return "Ещё не катались: первый день появится здесь сам"
     }
 
     // MARK: - Я

@@ -62,7 +62,6 @@ struct RatingScreen: View {
     }
 
     @EnvironmentObject private var session: Session
-    @EnvironmentObject private var tracker: Tracker
     @State private var mode: Mode
     @State private var day: DayReply?
     @State private var standings: StandingsReply?
@@ -72,6 +71,8 @@ struct RatingScreen: View {
     /// Насколько часы сервера впереди часов телефона на момент загрузки событий, секунды.
     @State private var eventsOffset: Double = 0
     @State private var showsProfile: Bool
+    /// Лист профиля, открытый сразу на «Моих сезонах»: ссылка с доски без группы.
+    @State private var showsSeasons = false
     /// Лист «Новая группа» с доски без группы: создать или войти по коду.
     @State private var newGroupWay: NewGroupScreen.Way?
 
@@ -106,6 +107,11 @@ struct RatingScreen: View {
         .background(Palette.base.ignoresSafeArea())
         .sheet(isPresented: $showsProfile) {
             ProfileScreen()
+                .environmentObject(session)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $showsSeasons) {
+            ProfileScreen(start: [.seasons])
                 .environmentObject(session)
                 .preferredColorScheme(.dark)
         }
@@ -161,13 +167,9 @@ struct RatingScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                // Личных цифр сезона сервер без группы пока не отдаёт (появятся с архивом дней, шаг 2).
-                // Поэтому показано то, что телефон знает сам: сегодняшний день из трека.
-                // Ссылки «Мои сезоны» из макета здесь нет по той же причине.
-                SectionTitle("МОИ ЦИФРЫ · СЕГОДНЯ")
-                HStack(spacing: Spacing.l) {
-                    StatChartTile(title: "Перепад", value: "\(Format.meters(tracker.stats.vertical)) м")
-                    StatChartTile(title: "Спуски", value: String(tracker.stats.runs))
+                // Личные цифры текущего сезона из архива дней; группа для них не нужна.
+                SoloSeasonFigures {
+                    showsSeasons = true
                 }
                 JoinGroupCard(
                     onCreate: { newGroupWay = .create },

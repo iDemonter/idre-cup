@@ -32,7 +32,7 @@
 | TabItem | Активна: Да / Нет | `RootView.swift` · `sectionBar` | вынести | [25:119](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-119) |
 | SectionBar | Стиль: Сплошной (сейчас) / Стекло (предложение 1) | `RootView.swift` · `sectionBar` | вынести | [25:172](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-172) |
 | ScreenHeader | Справа: Аватар / Кнопка / Закрыть / Нет; свойство «Выбор» — стрелка у названия (карта: выбор курорта) | `header` в `RatingScreen`, `DuelsScreen`, `MapScreen`, `MyDayScreen`, `EveningScreen`, `ProfileScreen` | вынести | [25:197](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-197) |
-| NoticeBanner | Тип: Подсказка / Предупреждение / Ошибка / Нет связи / Демо | `note()`, `warning()` в `RatingScreen`, `DuelsScreen`; `MyDayScreen` · `demoBanner`, `deniedNote`; «Нет связи» — `StateViews.swift` · `NoticeBanner` (в `RootView`); «Предупреждение» в профиле и группе — `ProfileRows.swift` · `WarningBanner` | вынести; «Нет связи» и `WarningBanner` — есть | [25:214](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-214) |
+| NoticeBanner | Тип: Подсказка / Предупреждение / Ошибка / Нет связи / Демо | `note()`, `warning()` в `RatingScreen`, `DuelsScreen`; `MyDayScreen` · `demoBanner`, `deniedNote`; «Нет связи» — `StateViews.swift` · `NoticeBanner` (в `RootView`); «Предупреждение» в профиле и группе — `ProfileRows.swift` · `WarningBanner`; «Подсказка» в «Моих сезонах» — `SeasonParts.swift` · `HintBanner` | вынести; «Нет связи», `WarningBanner` и `HintBanner` — есть | [25:214](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-214) |
 | MapChip | Стиль: Обычный / Выбран / Жильё | `MapScreen.swift` · `presetChip()`, `homeChip` | вынести | [25:225](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-225) |
 | IconButton | Вид: Закрыть / Ещё / Поделиться | `MapScreen.swift` · кнопка в `pisteCard()`; «Закрыть» в листах профиля — `ProfileRows.swift` · `SheetNavBar` | вынести | [25:233](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-233) |
 | FieldView | Состояние: Пусто / Заполнено / Фокус | `ProfileRows.swift` · `FieldView` (свойство `isHighlighted` — обводка акцентом) | есть | [25:241](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-241) |
@@ -46,10 +46,10 @@
 | EventCard | Состояние: Идёт / Итог | `EventsCard.swift` · `running()`, `finished()` | есть (`EventsCard`) | [121:781](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-781) |
 | EventEntry | Выполнил: Нет / Да | `EventsCard.swift` · строка участника в `running()` | вынести | [121:746](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-746) |
 | DuelCard | Состояние: Вызов / Идёт / Итог | `DuelsScreen.swift` · `incomingCard()`, `runningCard()`, `pastRow()` | вынести | [123:749](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=123-749) |
-| StatTile | Вид: Награда / Показатель | `EveningScreen.swift` · `tile()`, `MyDayScreen.swift` · `volumeItem()` | вынести | [28:224](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-224) |
+| StatTile | Вид: Награда / Показатель | «Показатель» — `SeasonParts.swift` · `StatTile` (история по трассе); прежние места — `EveningScreen.swift` · `tile()`, `MyDayScreen.swift` · `volumeItem()` | есть; прежние места перевести на `StatTile` | [28:224](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-224) |
 | SpeedCard | Данные: Есть / Нет | — (заменён DayHero, 17.11.2026) | убран | [28:240](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-240) |
 | VolumeCard | — | — (заменён DayHero, 17.11.2026) | убран | [28:242](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-242) |
-| SegmentRow | Тип: Спуск / Подъём | `MyDayScreen.swift` · `segmentRow()` | вынести | [106:628](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-628); прежний вид — [28:274](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-274) |
+| SegmentRow | Тип: Спуск / Подъём | `SegmentRow.swift` (в `MyDayScreen` и `PastDayScreen`) | есть | [106:628](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-628); прежний вид — [28:274](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-274) |
 | SegmentListCard | — | `MyDayScreen.swift` · `segmentList` | вынести | [106:629](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-629); прежний вид — [37:409](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-409) |
 | RecordingStatusPill | Состояние: Выключена / Идёт / Пауза | — (заменён RecordBar, 16.12.2026) | убран | [37:460](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-460) |
 | RecordingCard | — | — (заменён DayFacts, 16.12.2026) | убран | [37:461](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-461) |
@@ -62,7 +62,7 @@
 |---|---|---|---|---|
 | CeremonyLine | — | `EveningScreen.swift` · `line()` | вынести | [30:88](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=30-88) |
 | CeremonySection | — | `EveningScreen.swift` · `section()` | вынести | [30:94](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=30-94) |
-| ReplayButton | — | `EveningScreen.swift` · `replayButton` | вынести | [30:121](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=30-121) |
+| ReplayButton | — | `ReplayButton.swift` (в `EveningScreen` и `PastDayScreen`) | есть | [30:121](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=30-121) |
 | GameCard | Состояние: Старт / Итоги | `EveningScreen.swift` · `gameCard`, `results()` | вынести | [30:157](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=30-157) |
 | GameRow | — | `EveningScreen.swift` · `results()` | вынести | [125:747](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=125-747) |
 | QuizCard | — (до начала; идущая — QuizLive) | `EveningScreen.swift` · `quizCard` | вынести | [125:938](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=125-938) |
@@ -102,7 +102,7 @@
 | GroupRow | Выбрана: Да / Нет | `ProfileRows.swift` · `GroupRow` (в `ProfileScreen`: нажатие переключает группу) | есть | [151:1008](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1008) |
 | DeviceRow | Вид: Этот / Другой | `ProfileRows.swift` · `DeviceRow` (в `DevicesScreen`) | есть | [151:1025](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1025) |
 | JoinGroupCard | — | `JoinGroupCard.swift` (в `RatingScreen`, пока у профиля нет группы) | есть | [151:1083](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1083) |
-| StatChartTile | Вид: Столбики А / Столбики Б / Точки / Число | `StatChartTile.swift` — пока только вид «Число»; столбики и точки появятся с архивом дней (шаг 2) | есть (вид «Число») | [143:1013](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-1013) |
+| StatChartTile | Вид: Столбики А / Столбики Б / Точки / Число | `StatChartTile.swift` · `chart`: `.bars` (перепад и спуски по дням, последний день выделен), `.dots` (дни на склоне), `.note` и `.none` (число с подписью и без) | есть | [143:1013](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-1013) |
 
 Экраны шага 1 и их макеты (тёмная тема):
 
@@ -121,11 +121,51 @@
 
 Отличия от макетов, которые ждут решения или следующих шагов:
 
-- «Мои сезоны» (строка в профиле, ссылка на вкладке рейтинга, строка в списке удаляемого) — шаг 2, в коде их нет.
-- «Мои цифры» без группы: сервер пока не отдаёт личные цифры сезона, поэтому плитки показывают сегодняшний день из трека на телефоне («Перепад», «Спуски»), без графиков.
+- «Мои сезоны» (строка в профиле, ссылка и плитки на вкладке рейтинга, строка в списке удаляемого) сделаны шагом 2: см. раздел «Мои сезоны» ниже.
 - Код возврата: в макетах его нет (в заметке к разделу он помечен как нерешённый). В коде оставлены две текстовые ссылки — «Войти по коду возврата» на экране входа и получение своего кода в «Входе и устройствах», пока Apple ID не привязан: иначе человек без Apple ID не перейдёт на новый телефон.
 - Привязка Apple ID для тех, кто вошёл прежней сборкой: строка «Привязать Apple ID» в профиле и кнопка в «Входе и устройствах» собраны из `NavRow` и `IdreButton`, отдельного макета нет.
 - Подписи `GroupRow`: числа участников в невыбранных группах сервер не отдаёт, показаны только даты кубка. В предупреждении «имя занято» нет названия группы: сервер его в этом ответе не сообщает.
+
+
+## Мои сезоны
+
+Шаг 2 предложения 16 (21.12.2026): личная статистика профиля из архива дней на сервере (`server/API.md`, раздел «Мои сезоны»). Группа не нужна. Запросы и модели — `Archive.swift`; выдуманный архив для снимков и состояний — `ArchiveDemo.swift` (`-seasonsDemo full|empty|offline|unreadable|loading`).
+
+| Компонент Figma | Варианты | Код | Статус | Узел |
+|---|---|---|---|---|
+| StatChartTile | Вид: Столбики А / Столбики Б / Точки / Число | `StatChartTile.swift` (плитки итогов сезона и «Мои цифры» без группы) | есть | [143:1013](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-1013) |
+| RecordRow | свойства «Символ», «Название», «Значение», «Где», «Когда» | `SeasonParts.swift` · `RecordRow` (нажатие открывает день или историю по трассе) | есть | [151:1026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1026) |
+| SeasonDayRow | — | `SeasonParts.swift` · `SeasonDayRow` (день, трасса, проход) | есть | [50:720](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-720) |
+| PisteTimeChart | — | `PisteTimeChart.swift` (Swift Charts: линия по проходам, лучший — закрашенная точка) | есть | [151:1034](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1034) |
+| StatTile | Вид: Показатель | `SeasonParts.swift` · `StatTile` (проходы, лучшее и среднее время трассы) | есть | [28:224](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-224) |
+| NoticeBanner | Тип: Подсказка | `SeasonParts.swift` · `HintBanner` («Прошлый день: только просмотр») | есть | [25:214](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-214) |
+| DayFacts | — | `RideCard.swift` · `DayFacts(stats:lead:name:)` | есть | [97:596](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-596) |
+| ReplayButton | — | `ReplayButton.swift` | есть | [30:121](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=30-121) |
+| SegmentRow | Тип: Спуск / Подъём | `SegmentRow.swift` | есть | [106:628](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-628) |
+| SegmentedPicker | Выбрано: 1 / 2 / 3 | системный `Picker(.segmented)` в `SeasonsScreen`; больше трёх вариантов — системное меню | есть | [121:710](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-710) |
+
+| Экран | Код | Макет |
+|---|---|---|
+| Мои сезоны | `SeasonsScreen.swift` | [156:6615](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=156-6615) |
+| День · только просмотр | `PastDayScreen.swift` | [156:6839](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=156-6839) |
+| История по трассе | `TrailHistoryScreen.swift` | [156:6929](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=156-6929) |
+| Рейтинг · без группы, «Мои цифры» | `SoloSeasonFigures.swift` (в `RatingScreen` · `soloBoard`) | [154:6480](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6480) |
+| Профиль, строка «Мои сезоны» | `ProfileScreen.swift` | [155:6511](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6511) |
+| Удалить профиль, строка «„Мои сезоны“ и рекорды» | `DeleteProfileScreen.swift` | [155:6660](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6660) |
+| Повтор прошлого дня | `ReplayView.swift` (с `day` и `model`): свой трек линией на модели курорта | отдельного макета нет |
+
+Собрано из готового, своих компонентов в Figma не имеют: «Показать все N дней» (`SeasonParts.swift` · `ShowAllButton`, текстовая кнопка), состояние «не загрузилось» (`ArchiveFailureView` поверх EmptyState: «Нет связи» — только когда сервер не ответил; «Не удалось прочитать ответ» — ответ пришёл, но не разобран; остальное — «Не удалось загрузить» с текстом сервера), загрузка (SkeletonList), пустой сезон (EmptyState).
+
+Отличия от макетов:
+
+- День: первой строкой DayFacts добавлен «Итог дня» (перепад, спуски, скорость). В макете 156:6839 этих цифр на экране нет.
+- «СПУСКИ И ПОДЪЁМЫ · N»: в коде N — число участков, спусков и подъёмов вместе; в макете стоит 14 при 14 спусках и 14 подъёмах.
+- Макетов нет у состояний: загрузка, нет связи, ответ сервера не прочитан, пустой сезон, день вне каталога курортов (вместо кнопки повтора — пояснение), повтор прошлого дня.
+- Лучшее время в рекордах сервер выбирает по средней скорости прохода, а не по секундам: трассы разной длины по секундам не сравнить.
+- История по трассе: значок трассы — ShapedPisteBadge (форма по сложности, как на карте и в «Моём дне»); в макете 156:6929 — квадрат.
+- Выбор сезона: до трёх вариантов — сегменты, как в макете; больше — меню (сегменты с четырьмя сезонами не читаются).
+- Столбики в плитках «Перепад» и «Спуски» — по одному на день сезона (последние восемь); в макете 156:6615 их восемь при шести днях.
+- Часы повтора прошлого дня идут по поясу курорта (`timeZone` дня), а не телефона.
 
 ## Условия, сезон, другие курорты
 
@@ -141,7 +181,7 @@
 | DayBrief | — | `DayBrief.swift` (в «Моём дне» до записи; во время записи и на паузе вместо неё ConditionsStrip) | есть | [63:530](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=63-530) |
 | MapWeatherChip | — | `MapWeatherChip.swift` (под названием курорта в шапке карты; погода и условия открытого курорта) | есть | [82:5174](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=82-5174) |
 | LeaderboardRow (в «Сезоне» и «В других местах») | Вид: Обычная / Своя; в «В других местах» — без места и очков | `RatingScreen.swift` · `seasonList`, `dayList` (`rowCard()`) | вынести | [121:737](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-737) |
-| SeasonDayRow | — | `RatingScreen.swift` · `seasonList`, «МОИ ДНИ» | вынести | [50:720](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-720) |
+| SeasonDayRow | — | `SeasonParts.swift` · `SeasonDayRow` (дни, трассы и проходы в «Моих сезонах»); `RatingScreen.swift` · `seasonList`, «МОИ ДНИ» — ещё своя вёрстка | есть; рейтинг перевести на `SeasonDayRow` | [50:720](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-720) |
 | SeasonCrownRow | Своя: Да / Нет | `RatingScreen.swift` · `seasonList`, «КОРОНЫ СЕЗОНА» | вынести | [50:735](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-735) |
 | OtherResortsChip | Состояние: Обычный / Выбран | `MapScreen.swift` · `otherResortsChip` | вынести | [50:743](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-743) |
 | OtherResortsMenu | — (системное `Menu`, разделы по регионам) | `MapScreen.swift` · `otherResortsChip`, `OtherResorts.swift` | есть (системное меню) | [50:744](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-744) |
@@ -188,8 +228,6 @@
 | NavRow | свойства «Символ», «Значок», «Название», «Подпись», «Подпись видна», «Значение», «Значение видно», «Шеврон» | 16 · строка-переход в профиле и формах | новое | [151:986](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-986) |
 | GroupRow | Выбрана: Да / Нет | 16 · группа в профиле, нажатие переключает группу | новое | [151:1008](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1008) |
 | DeviceRow | Вид: Этот / Другой | 16 · телефоны профиля, «Отключить» у чужого | новое | [151:1025](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1025) |
-| RecordRow | свойства «Символ», «Название», «Значение», «Где», «Когда» | 16 · личный рекорд в «Моих сезонах» | новое | [151:1026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1026) |
-| PisteTimeChart | — | 16 · история по трассе: время каждого прохода, лучшее выделено (в коде — Swift Charts) | новое | [151:1034](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1034) |
 | CupHistoryRow | Состояние: Идёт / Будет / Прошёл | 16 · кубок в списке группы | новое | [151:1082](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1082) |
 | JoinGroupCard | — | 16 · вкладка рейтинга, пока у профиля нет группы: «Создать группу», «Войти по коду» | новое | [151:1083](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1083) |
 | GroupCard | свойства «Название», «Подробности», «Код» | 16 · карточка группы с кодом приглашения; вид как у CupCard | новое | [151:1095](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1095) |
@@ -283,7 +321,7 @@
 |---|---|---|---|---|
 | RecordBar | Состояние: Идёт / Дремлет / Пауза (в коде ещё «Нет сигнала GPS») | `app/IdreCup/RecordBar.swift` | есть | [97:568](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-568) |
 | RideCard | Сейчас: Подъём / Спуск | `app/IdreCup/RideCard.swift` | есть | [97:595](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-595) |
-| DayFacts | — | `app/IdreCup/RideCard.swift` · `DayFacts` (вместо RecordingCard) | есть | [97:596](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-596) |
+| DayFacts | — | `app/IdreCup/RideCard.swift` · `DayFacts` (вместо RecordingCard); в `MyDayScreen` по треку телефона, в `PastDayScreen` по записи дня с сервера | есть | [97:596](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-596) |
 | PisteStatus | Статус: Открыта / Закрыта / Нет данных | `app/IdreCup/SlopeStatus.swift` · `OpenStatusLabel` | есть | [97:618](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-618) |
 | MapLegendSheet | — | `app/IdreCup/MapLegendSheet.swift`; перечёркнутый лифт — `ClosedMark` (вместо MapLegend внизу карты) | есть | [97:619](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-619) |
 | MapControlButton | «Где я» 56 pt, «Вид» 48 pt, стекло | `MapScreen.swift` · `meButton`, `lookMenu` | есть (функции) | [31:296](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-296) |
@@ -291,3 +329,13 @@
 | DayHero, «Запись» | одна строка: максимум, перепад, спуски, километры | `app/IdreCup/DayHero.swift` · `compact` | есть | [42:415](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=42-415) |
 | NoStatusNote | — | `app/IdreCup/MapScreen.swift` · `noStatusNote` | вынести | [106:556](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-556) |
 | DemoButton | — | `app/IdreCup/MyDayScreen.swift` · `demoButton` | вынести | [106:668](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-668) |
+
+## Семья: домик и лыжная школа (20.12.2026)
+
+Раздел Figma: [Компоненты · семья](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-770), макеты — «Экраны — сейчас», [Семья: домик и лыжная школа](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-6443). Поведение — `docs/spec-additions-family-2026-12.md`. Видно только участнику с личным планом на сервере.
+
+| Компонент Figma | Варианты | Код | Статус | Узел |
+|---|---|---|---|---|
+| FamilyPlaceBadge | Вид: Домик / Сбор школы | `app/IdreCup/Family.swift` · `FamilyPlaceBadge`; на 3D-модели — `TerrainView.swift` · `symbolImage` с `accent` | есть | [135:776](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-776) |
+| SkiSchoolCard | Состояние: Идёт / До начала / Закончилась | `app/IdreCup/Family.swift` · `SkiSchoolCard` | есть | [135:849](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-849) |
+| SkiSchoolRow | — | `app/IdreCup/Family.swift` · `SkiSchoolCard.row` | вынести | [135:777](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-777) |

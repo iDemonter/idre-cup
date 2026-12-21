@@ -108,25 +108,35 @@ struct RideCard: View {
 }
 
 /// Итог дня под главными цифрами (Figma: DayFacts 97:596): лучший спуск, трассы, подъёмы, путь.
+/// Сегодня строки считаются по треку на телефоне, у прошлого дня («Мои сезоны») — по записи с сервера.
 struct DayFacts: View {
-    @ObservedObject var tracker: Tracker
-
-    private struct Fact: Identifiable {
+    struct Fact: Identifiable {
         let title: String
         let value: String
         var id: String { title }
     }
 
-    private var facts: [Fact] {
-        let stats = tracker.stats
+    let facts: [Fact]
+
+    /// Сегодняшний день: имена трасс и лифтов узнаёт трекер.
+    init(tracker: Tracker) {
+        facts = Self.facts(stats: tracker.stats) { tracker.name(of: $0) }
+    }
+
+    /// Любой день: `lead` — строки сверху, `name` — трасса или лифт участка.
+    init(stats: DayStats, lead: [Fact] = [], name: (TrackSegment) -> SlopeName?) {
+        facts = lead + Self.facts(stats: stats, name: name)
+    }
+
+    private static func facts(stats: DayStats, name: (TrackSegment) -> SlopeName?) -> [Fact] {
         let runs = stats.segments.filter { $0.kind == .run }
         let lifts = stats.segments.filter { $0.kind == .lift }
         var items: [Fact] = []
         if let best = runs.max(by: { $0.topSpeed < $1.topSpeed }) {
-            let place = tracker.name(of: best)?.title ?? "в \(Format.clock(best.start))"
+            let place = name(best)?.title ?? "в \(Format.clock(best.start))"
             items.append(Fact(title: "Лучший спуск", value: "\(place) · \(Format.kmh(best.topSpeed)) км/ч"))
         }
-        let names = runs.compactMap { tracker.name(of: $0) }
+        let names = runs.compactMap { name($0) }
         let counts = Dictionary(grouping: names, by: \.key)
         if !counts.isEmpty {
             var text = "\(counts.count) \(Format.plural(counts.count, "разная", "разные", "разных"))"

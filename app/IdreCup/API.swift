@@ -37,6 +37,8 @@ struct MeReply: Codable {
     var cup: CupInfo
     var me: Person
     var participants: [Person]
+    /// Мой личный план. Его даёт и профиль (GET /v1/profile); здесь он нужен серверу без профилей.
+    var plan: FamilyPlan? = nil
 }
 
 struct CupReply: Decodable {
@@ -80,6 +82,8 @@ struct ProfileReply: Codable {
     var profile: Profile
     var cups: [CupEntry]
     var activeCup: String?
+    /// Личный план профиля (жильё, занятия детей): есть только у тех, кому его положили на сервере.
+    var plan: FamilyPlan? = nil
 }
 
 /// Ответ запросов, которые выдают ключ профиля: вход через Apple, профиль без Apple, код возврата.
@@ -89,6 +93,7 @@ struct ProfileEntryReply: Decodable {
     let profile: Profile
     let cups: [CupEntry]
     let activeCup: String?
+    let plan: FamilyPlan?
     let token: String
 }
 

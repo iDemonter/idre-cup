@@ -45,6 +45,8 @@ final class Session: ObservableObject {
     @Published private(set) var awaitsName = false
     @Published private(set) var cup: CupInfo?
     @Published private(set) var me: Person?
+    /// Личный план: свой домик и лыжная школа детей. Принадлежит профилю (GET /v1/profile) и не зависит от группы.
+    @Published private(set) var plan: FamilyPlan?
     @Published private(set) var people: [Person] = []
     /// Где сейчас остальные участники (без меня).
     @Published private(set) var friends: [LivePosition] = []
@@ -250,6 +252,7 @@ final class Session: ObservableObject {
     private func remember(_ reply: ProfileReply) {
         profile = reply.profile
         groups = reply.cups
+        plan = reply.plan
         if !isTokenTemporary, let data = try? JSONEncoder().encode(reply) {
             defaults.set(data, forKey: profileCacheKey)
         }
@@ -344,6 +347,7 @@ final class Session: ObservableObject {
         do {
             let reply: MeReply = try await api.send("GET", "/v1/me")
             remember(reply)
+            plan = reply.plan
             phase = .signedIn
         } catch let failure as ApiFailure where failure.code == "bad_token" || failure.code == "no_token" {
             forget()
@@ -360,6 +364,7 @@ final class Session: ObservableObject {
         token = nil
         hasKey = false
         profile = nil
+        plan = nil
         groups = []
         devices = nil
         hasAppleLogin = nil
@@ -397,7 +402,7 @@ final class Session: ObservableObject {
         uploadedUntil = nil
         pendingApple = nil
         awaitsName = false
-        remember(ProfileReply(profile: entry.profile, cups: entry.cups, activeCup: entry.activeCup))
+        remember(ProfileReply(profile: entry.profile, cups: entry.cups, activeCup: entry.activeCup, plan: entry.plan))
         if let active = entry.cups.first(where: { $0.cup.id == entry.activeCup }) {
             apply(MeReply(cup: active.cup, me: active.me, participants: [active.me]))
             phase = .signedIn
@@ -762,6 +767,25 @@ final class Session: ObservableObject {
         guard let api, hasProfile else { return nil }
         let path = "/v1/resorts/" + (id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)
         return try? await api.send("GET", path)
+    }
+
+    // MARK: - Мои сезоны
+
+    /// Личный запрос профиля (архив дней, Archive.swift): группа не нужна. Ошибку отдаёт вызвавшему:
+    /// экрану нужно отличать «нет связи» от «пусто».
+    func personal<Reply: Decodable>(_ path: String) async throws -> Reply {
+        // Экран мог открыться раньше, чем сервер ответил на запуск: ждём входа, а не сообщаем «нет связи».
+        var waits = 0
+        while phase == .loading, waits < 150, !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            waits += 1
+        }
+        guard let api else { throw ApiFailure.offline }
+        // Профиля нет — это не «нет связи»: интернет тут ни при чём.
+        guard hasProfile else {
+            throw ApiFailure(code: "no_profile", message: "Профиль ещё не открыт на этом телефоне. Войдите в приложение и попробуйте ещё раз.")
+        }
+        return try await api.send("GET", path)
     }
 
     // MARK: - Вечер

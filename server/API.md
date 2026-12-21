@@ -15,7 +15,7 @@
 | `GET /v1/config` | все | Правила и очки (`config/rules.json`) |
 | `POST /v1/cups` `{cupName, name, startsOn?, prize?, geofence?}` | все | Создаёт новый профиль, кубок и его админа. Ответ: `cup`, `me`, `token`. Ключ в заголовке не читается; с имеющимся ключом — `POST /v1/profile/cups` |
 | `POST /v1/join` `{code, name}` | все | Вход по коду приглашения новым профилем. Ответ: `cup`, `me`, `token`. С имеющимся ключом — `POST /v1/profile/cups/join` |
-| `GET /v1/me` | участник | Активный кубок, я, список участников. Ключ действует, но кубка нет — 401 `bad_token` (так нынешнее приложение узнаёт, что его убрали из кубка) |
+| `GET /v1/me` | участник | Активный кубок, я, список участников. `plan`: мой личный план (тот же, что в `GET /v1/profile`) или `null`, другим участникам не виден. Ключ действует, но кубка нет — 401 `bad_token` (так нынешнее приложение узнаёт, что его убрали из кубка) |
 | `PATCH /v1/cup` `{home}` | участник | Общее жильё: `{lat, lon}` или `null` |
 | `PATCH /v1/cup` `{name?, startsOn?, prize?, geofence?}` | админ | Настройки кубка |
 | `POST /v1/cup/code` | админ | Новый код приглашения, старый перестаёт работать |
@@ -61,7 +61,7 @@
 | Запрос | Кто | Что делает |
 |---|---|---|
 | `POST /v1/profile` `{name, device?}` | все | Профиль без кубка и без Apple. Ответ: `profile`, `token`, `cups: []`, `activeCup: null`. `device` — как телефон назвал себя, виден в списке устройств |
-| `GET /v1/profile` | профиль | `profile` (`id`, `name`, `avatar` — версия или `null`, `createdAt`), `cups` (у каждого `cup`, `me`, `active`), `activeCup` (id или `null`) |
+| `GET /v1/profile` | профиль | `profile` (`id`, `name`, `avatar` — версия или `null`, `createdAt`), `cups` (у каждого `cup`, `me`, `active`), `activeCup` (id или `null`), `plan` — мой личный план (жильё, занятия) или `null`; принадлежит профилю, другим не виден |
 | `PATCH /v1/profile` `{name}` | профиль | Имя профиля. В кубках, где человек назван так же и новое имя свободно, оно меняется следом |
 | `PUT /v1/profile/avatar`, `DELETE /v1/profile/avatar` | профиль | Как `/v1/me/avatar` |
 | `GET /v1/profile/avatar` | профиль | Своя картинка (работает и без кубка) |

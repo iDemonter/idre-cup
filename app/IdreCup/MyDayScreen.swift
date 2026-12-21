@@ -13,6 +13,8 @@ struct MyDayScreen: View {
     @State private var conditions: ConditionsReply?
     /// Показать демо-день (трек строит RootView: ему известны трассы и рельеф).
     let startDemo: () -> Void
+    /// Кнопка «Карта» в карточке лыжной школы: открыть карту на месте сбора.
+    var showOnMap: (FamilyPlan.Place) -> Void = { _ in }
 
     var body: some View {
         ScrollView {
@@ -29,6 +31,8 @@ struct MyDayScreen: View {
                     // На склоне: запись, что сейчас и последний спуск, потом итоги. Погода — полосой ниже.
                     RecordBar(tracker: tracker)
                     alwaysNote
+                    // Лыжная школа детей: когда забрать — важнее последнего спуска.
+                    schoolCard
                     RideCard(tracker: tracker)
                     if hasDay {
                         DayHero(state: tracker.isRecording ? .recording : .paused, stats: tracker.stats)
@@ -40,6 +44,7 @@ struct MyDayScreen: View {
                     // Кнопка записи всегда первая: утром её не надо искать под погодой.
                     recordButton
                     alwaysNote
+                    schoolCard
                     if hasDay || tracker.isDemo {
                         // День накатан: весь итог на одном экране.
                         DayHero(state: .off, stats: tracker.stats)
@@ -121,6 +126,22 @@ struct MyDayScreen: View {
         let from = segment.start.timeIntervalSince1970 - 40
         let to = segment.end.timeIntervalSince1970 + 40
         return trails.first { $0.start >= from && $0.end <= to }
+    }
+
+    // MARK: - Лыжная школа
+
+    /// Карточка лыжной школы в дни занятий из личного плана. Плана нет — карточки нет.
+    /// Время на ней обновляется раз в минуту: «Сбор в …» сменяется на «Забрать в …».
+    @ViewBuilder
+    private var schoolCard: some View {
+        if let plan = session.plan, !tracker.isDemo {
+            TimelineView(.everyMinute) { context in
+                let lessons = plan.lessons(on: context.date)
+                if !lessons.isEmpty {
+                    SkiSchoolCard(lessons: lessons, now: context.date, showOnMap: showOnMap)
+                }
+            }
+        }
     }
 
     // MARK: - Шапка
@@ -247,42 +268,9 @@ struct MyDayScreen: View {
     }
 
     private func segmentRow(_ segment: TrackSegment) -> some View {
-        let isRun = segment.kind == .run
-        let name = tracker.name(of: segment)?.title ?? trail(for: segment).map { "\(Format.trail($0.number)) \($0.name)" }
-        return HStack(spacing: 12) {
-            Image(systemName: isRun ? "arrow.down.right" : "arrow.up.right")
-                .font(.system(size: 13, weight: .heavy))
-                .foregroundStyle(isRun ? Palette.onAccent : Palette.textSecondary)
-                .frame(width: 30, height: 30)
-                .background(isRun ? Palette.accent : Palette.raised, in: Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name ?? (isRun ? "Спуск" : "Подъём"))
-                    .font(Typo.headline)
-                    .foregroundStyle(Palette.textPrimary)
-                    .lineLimit(1)
-                Text(segmentDetails(segment))
-                    .font(Typo.footnote)
-                    .foregroundStyle(Palette.textSecondary)
-                if let trail = trail(for: segment) {
-                    // Зачётное время по створам: его же видит рейтинг.
-                    Text("в зачёт \(Format.lap(trail.seconds))")
-                        .font(Typo.footnote)
-                        .foregroundStyle(Palette.accentText)
-                }
-            }
-            Spacer(minLength: 0)
-            if isRun {
-                Text(Format.kmh(segment.topSpeed))
-                    .font(Typo.numberM)
-                    .foregroundStyle(Palette.accentText)
-            }
-        }
-        .padding(.vertical, 8)
-    }
-
-    private func segmentDetails(_ segment: TrackSegment) -> String {
-        let sign = segment.kind == .run ? "−" : "+"
-        return "\(Format.clock(segment.start)) · \(sign)\(Format.meters(segment.vertical)) м · \(Format.duration(segment.duration))"
+        let passed = trail(for: segment)
+        let name = tracker.name(of: segment)?.title ?? passed.map { "\(Format.trail($0.number)) \($0.name)" }
+        return SegmentRow(segment: segment, name: name, lap: passed?.seconds)
     }
 
     // MARK: - Демо
