@@ -183,7 +183,8 @@ struct ReplayView: View {
                     }
                 }
                 .buttonStyle(.plain)
-            } else if didLoad || session.phase == .signedOut {
+            } else if didLoad || session.phase == .signedOut || session.phase == .profileOnly {
+                // Без группы повтора нет: он собирается из треков участников кубка.
                 Text("За сегодня треков нет: повтор появится после первых спусков.")
                     .font(Typo.caption1)
                     .foregroundStyle(Palette.textSecondary)

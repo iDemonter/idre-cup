@@ -186,7 +186,7 @@ struct DuelsScreen: View {
     @ViewBuilder
     private var content: some View {
         if session.phase != .signedIn {
-            note("Дуэли идут внутри кубка. Войдите в кубок или создайте свой в разделе «Рейтинг».")
+            note("Дуэли идут внутри группы. Создайте группу или войдите по коду в разделе «Рейтинг».")
         } else if let reply {
             board(reply)
         } else if didLoad {

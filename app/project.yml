@@ -50,6 +50,10 @@ targets:
         keychain-access-groups:
           - $(AppIdentifierPrefix)com.idemonter.idrecup
           - $(AppIdentifierPrefix)com.idemonter.idrecup.shared
+        # Вход через Apple (AppleSignIn.swift). У идентификатора приложения на developer.apple.com
+        # должна быть включена возможность Sign in with Apple.
+        com.apple.developer.applesignin:
+          - Default
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.idemonter.idrecup

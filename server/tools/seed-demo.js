@@ -188,7 +188,10 @@ if (process.env.DATABASE_URL) {
       { title: "Лыжная школа", who: "старшая", group: "Patrull nivå 1", from: today, to: inDays(2), start, end, place: { name: "Askes skidområde", lat: 61.89076, lon: 12.82697 } },
     ],
   });
-  await db.query("insert into participant_plans (participant_id, plan) values ($1, $2)", [ids["Иван"], plan]);
+  await db.query(
+    "insert into rider_plans (rider_id, plan) select rider_id, $2 from participants where id = $1",
+    [ids["Иван"], plan],
+  );
   await db.end();
 }
 

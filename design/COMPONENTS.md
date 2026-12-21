@@ -26,16 +26,16 @@
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
-| IdreButton | Стиль: Основная / Вторичная / Удаление × Состояние: Обычная / Нажата / Неактивна × Размер: Большая / Обычная | `MyDayScreen.swift` · `bigButton()`, `DuelsScreen.swift` · `actionLabel()`, `EveningScreen.swift` · `actionButton()` | вынести (одна вьюха или `ButtonStyle`) | [25:60](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-60) |
+| IdreButton | Стиль: Основная / Вторичная / Удаление × Состояние: Обычная / Нажата / Неактивна × Размер: Большая / Обычная | `ProfileRows.swift` · `IdreButton` (вход, профиль, группа); прежние места — `MyDayScreen.swift` · `bigButton()`, `DuelsScreen.swift` · `actionLabel()`, `EveningScreen.swift` · `actionButton()` | есть; прежние места перевести на `IdreButton` | [25:60](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-60) |
 | RecordButton | Состояние: Старт / Запись / Пауза / Демо | `MyDayScreen.swift` · `recordButton` | вынести | [25:84](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-84) |
-| SegmentedPicker | Выбрано: 1 / 2 / 3 / 4; свойства «Сегмент 3 виден», «Сегмент 4 виден» | системный `Picker(.segmented)` (`RatingScreen.swift` · `Mode`: Сегодня / Неделя / Короны / Сезон, `NewDuelSheet`, `JoinView`) | есть | [121:710](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-710) |
+| SegmentedPicker | Выбрано: 1 / 2 / 3 / 4; свойства «Сегмент 3 виден», «Сегмент 4 виден» | системный `Picker(.segmented)` (`RatingScreen.swift` · `Mode`: Сегодня / Неделя / Короны / Сезон, `NewDuelSheet`, `NewGroupScreen`) | есть | [121:710](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-710) |
 | TabItem | Активна: Да / Нет | `RootView.swift` · `sectionBar` | вынести | [25:119](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-119) |
 | SectionBar | Стиль: Сплошной (сейчас) / Стекло (предложение 1) | `RootView.swift` · `sectionBar` | вынести | [25:172](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-172) |
 | ScreenHeader | Справа: Аватар / Кнопка / Закрыть / Нет; свойство «Выбор» — стрелка у названия (карта: выбор курорта) | `header` в `RatingScreen`, `DuelsScreen`, `MapScreen`, `MyDayScreen`, `EveningScreen`, `ProfileScreen` | вынести | [25:197](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-197) |
-| NoticeBanner | Тип: Подсказка / Предупреждение / Ошибка / Нет связи / Демо | `note()`, `warning()` в `RatingScreen`, `DuelsScreen`; `MyDayScreen` · `demoBanner`, `deniedNote`; «Нет связи» — `StateViews.swift` · `NoticeBanner` (в `RootView`) | вынести; «Нет связи» — есть | [25:214](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-214) |
+| NoticeBanner | Тип: Подсказка / Предупреждение / Ошибка / Нет связи / Демо | `note()`, `warning()` в `RatingScreen`, `DuelsScreen`; `MyDayScreen` · `demoBanner`, `deniedNote`; «Нет связи» — `StateViews.swift` · `NoticeBanner` (в `RootView`); «Предупреждение» в профиле и группе — `ProfileRows.swift` · `WarningBanner` | вынести; «Нет связи» и `WarningBanner` — есть | [25:214](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-214) |
 | MapChip | Стиль: Обычный / Выбран / Жильё | `MapScreen.swift` · `presetChip()`, `homeChip` | вынести | [25:225](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-225) |
-| IconButton | Вид: Закрыть / Ещё / Поделиться | `MapScreen.swift` · кнопка в `pisteCard()`, `ProfileScreen.swift` | вынести | [25:233](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-233) |
-| FieldView | Состояние: Пусто / Заполнено / Фокус | `RatingScreen.swift` · `JoinView.field()` | вынести | [25:241](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-241) |
+| IconButton | Вид: Закрыть / Ещё / Поделиться | `MapScreen.swift` · кнопка в `pisteCard()`; «Закрыть» в листах профиля — `ProfileRows.swift` · `SheetNavBar` | вынести | [25:233](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-233) |
+| FieldView | Состояние: Пусто / Заполнено / Фокус | `ProfileRows.swift` · `FieldView` (свойство `isHighlighted` — обводка акцентом) | есть | [25:241](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-241) |
 
 ## Карточки
 
@@ -76,12 +76,12 @@
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
-| MeCard | — | `ProfileScreen.swift` · `meCard()` | вынести | [31:120](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-120) |
-| CupCard | — | `ProfileScreen.swift` · `cupCard()` | вынести | [31:132](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-132) |
-| PersonRow | Вид: Я / Участник | `ProfileScreen.swift` · `peopleCard` | вынести | [31:161](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-161) |
-| PeopleCard | — | `ProfileScreen.swift` · `peopleCard` | вынести | [31:162](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-162) |
+| MeCard | — | `ProfileScreen.swift` · `meCard()`; шаг «имя и аватар» — `SignInScreen.swift` · `card` | вынести | [31:120](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-120) |
+| CupCard | — | `GroupScreen.swift` · `cupCard()` | вынести | [31:132](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-132) |
+| PersonRow | Вид: Я / Участник | `GroupScreen.swift` · `peopleCard` | вынести | [31:161](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-161) |
+| PeopleCard | — | `GroupScreen.swift` · `peopleCard` | вынести | [31:162](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-162) |
 | ToggleRow | Включено: Да / Нет | системный `Toggle` в `adminCard()` | есть | [31:219](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-219) |
-| AdminCard | — | `ProfileScreen.swift` · `adminCard()` | вынести | [31:220](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-220) |
+| AdminCard | — | `GroupScreen.swift` · `adminCard()` | вынести | [31:220](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-220) |
 | OpponentCell | Выбран: Нет / Да | `DuelsScreen.swift` · `NewDuelSheet.opponentButton()` | вынести | [31:245](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-245) |
 | PickerRow | — | `DuelsScreen.swift` · `trailPicker` | вынести | [31:246](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-246) |
 | MapLegend | — | — (заменён MapLegendSheet, 16.12.2026) | убран | [31:250](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-250) |
@@ -90,6 +90,42 @@
 | HomeBadge | — | `MapScreen.swift` · `HomeBadge` | есть | [31:297](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-297) |
 | SummitMarker | — | `MapScreen.swift` · `SummitMarker`, `TerrainView.swift` | есть | [31:299](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-299) |
 | SheetBackground | — | системный `.sheet` | макет | [37:464](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-464) |
+
+## Вход, профиль, группа
+
+Шаг 1 предложения 16 (20.12.2026): вход через Apple, профиль отдельно от кубка, работа без группы. Макеты — раздел [«16 · Профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6392) страницы «Экраны — предложения», компоненты — на [листе «профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-977). Поведение — в `docs/spec-additions-profiles-2026-12.md`. Пока «группа» в коде — это кубок.
+
+| Компонент Figma | Варианты | Код | Статус | Узел |
+|---|---|---|---|---|
+| SignInWithAppleButton | Стиль: Белая / Чёрная | `SignInScreen.swift` · `AppleSignInButton` — системная `ASAuthorizationAppleIDButton`; приложение всегда тёмное, поэтому белая. Подпись ставит система на языке телефона | есть (системная) | [151:985](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-985) |
+| NavRow | свойства «Символ», «Название», «Подпись», «Значение», «Шеврон» | `ProfileRows.swift` · `NavRow` | есть | [151:986](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-986) |
+| GroupRow | Выбрана: Да / Нет | `ProfileRows.swift` · `GroupRow` (в `ProfileScreen`: нажатие переключает группу) | есть | [151:1008](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1008) |
+| DeviceRow | Вид: Этот / Другой | `ProfileRows.swift` · `DeviceRow` (в `DevicesScreen`) | есть | [151:1025](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1025) |
+| JoinGroupCard | — | `JoinGroupCard.swift` (в `RatingScreen`, пока у профиля нет группы) | есть | [151:1083](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1083) |
+| StatChartTile | Вид: Столбики А / Столбики Б / Точки / Число | `StatChartTile.swift` — пока только вид «Число»; столбики и точки появятся с архивом дней (шаг 2) | есть (вид «Число») | [143:1013](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-1013) |
+
+Экраны шага 1 и их макеты (тёмная тема):
+
+| Экран | Код | Макет |
+|---|---|---|
+| Вход · первый запуск | `SignInScreen.swift` · `SignInWelcomeStep` | [154:6410](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6410) |
+| Имя и аватар | `SignInScreen.swift` · `SignInNameStep` | [154:6449](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6449) |
+| Рейтинг · без группы | `RatingScreen.swift` · `soloBoard` | [154:6480](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6480) |
+| Профиль | `ProfileScreen.swift` | [155:6511](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6511) |
+| Вход и устройства | `DevicesScreen.swift` | [155:6599](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6599) |
+| Удалить профиль | `DeleteProfileScreen.swift` | [155:6660](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6660) |
+| Новая группа · вход по коду, имя занято | `NewGroupScreen.swift` | [157:6881](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=157-6881) |
+| Группа (прежние карточки кубка, участников и настроек) | `GroupScreen.swift` | отдельного макета нет до шага 3 |
+
+Шапка листов профиля (`ProfileRows.swift` · `SheetNavBar`: «назад» слева, «закрыть» справа) и заголовок раздела (`SectionTitle`) собраны из готовых стилей и своих компонентов в Figma не имеют.
+
+Отличия от макетов, которые ждут решения или следующих шагов:
+
+- «Мои сезоны» (строка в профиле, ссылка на вкладке рейтинга, строка в списке удаляемого) — шаг 2, в коде их нет.
+- «Мои цифры» без группы: сервер пока не отдаёт личные цифры сезона, поэтому плитки показывают сегодняшний день из трека на телефоне («Перепад», «Спуски»), без графиков.
+- Код возврата: в макетах его нет (в заметке к разделу он помечен как нерешённый). В коде оставлены две текстовые ссылки — «Войти по коду возврата» на экране входа и получение своего кода в «Входе и устройствах», пока Apple ID не привязан: иначе человек без Apple ID не перейдёт на новый телефон.
+- Привязка Apple ID для тех, кто вошёл прежней сборкой: строка «Привязать Apple ID» в профиле и кнопка в «Входе и устройствах» собраны из `NavRow` и `IdreButton`, отдельного макета нет.
+- Подписи `GroupRow`: числа участников в невыбранных группах сервер не отдаёт, показаны только даты кубка. В предупреждении «имя занято» нет названия группы: сервер его в этом ответе не сообщает.
 
 ## Условия, сезон, другие курорты
 
@@ -142,6 +178,25 @@
 | ResortRow | Вид: Курорт / Горка / Здесь | 11 · `ResortPicker.swift` · `ResortRow` (вида «Здесь» пока нет: Idre всегда в «Рядом») | есть | [57:531](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-531) |
 | ResortPickerSheet | — (лист .large) | 11 · `ResortPicker.swift` · `ResortPickerSheet` (меню `otherResortsChip` убрано) | есть | [107:614](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=107-614); макет предложения — [57:532](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-532) |
 | HillInfoSheet | — (лист .medium) | 11 · `ResortPicker.swift` · `HillInfoSheet` (встроен в нижнюю панель карты, не отдельный лист) | есть | [57:619](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-619) |
+| AchievementBadge | Состояние: Получена / Закрыта / Скрытая; свойство «Рисунок» подменяет медаль | 15 · ачивки: медаль в профиле, списке, на листе и в церемонии | новое | [143:878](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-878) |
+| Achievement/… (рисунки медалей) | 18 медалей и «Скрытая»; у Вертикали, Марафона, Путешественника, Дуэлянта и Машиниста — Уровень: 1 / 2 / 3 (бронза, серебро, золото) | 15 · векторные ассеты, по одному на ачивку и уровень; сюжеты сгенерированы в Figma AI, рамку рисует скрипт | новое | [141:1415](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=141-1415) |
+| AchievementCell | свойства «Название», «Подпись» | 15 · ячейка сетки ачивок | новое | [143:879](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-879) |
+| AchievementRow | Состояние: В процессе / Получена / Описание | 15 · строка списка ачивок с прогрессом | новое | [143:968](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-968) |
+| StatChartTile | Вид: Столбики А / Столбики Б / Точки / Число | 15 · плитки с цифрами по дням кубка в профиле (не путать с `StatTile`) | новое | [143:1013](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-1013) |
+| StoryCard · слайд «Ачивка» | — | 15 · церемония; если примем — станет вариантом StoryCard «Слайд=Ачивка» | новое | [145:954](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=145-954) |
+| SignInWithAppleButton | Стиль: Белая / Чёрная | 16 · первый запуск; системная кнопка из AuthenticationServices, цвета задаёт система (белая на тёмной теме, чёрная на светлой) | новое (системная) | [151:985](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-985) |
+| NavRow | свойства «Символ», «Значок», «Название», «Подпись», «Подпись видна», «Значение», «Значение видно», «Шеврон» | 16 · строка-переход в профиле и формах | новое | [151:986](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-986) |
+| GroupRow | Выбрана: Да / Нет | 16 · группа в профиле, нажатие переключает группу | новое | [151:1008](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1008) |
+| DeviceRow | Вид: Этот / Другой | 16 · телефоны профиля, «Отключить» у чужого | новое | [151:1025](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1025) |
+| RecordRow | свойства «Символ», «Название», «Значение», «Где», «Когда» | 16 · личный рекорд в «Моих сезонах» | новое | [151:1026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1026) |
+| PisteTimeChart | — | 16 · история по трассе: время каждого прохода, лучшее выделено (в коде — Swift Charts) | новое | [151:1034](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1034) |
+| CupHistoryRow | Состояние: Идёт / Будет / Прошёл | 16 · кубок в списке группы | новое | [151:1082](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1082) |
+| JoinGroupCard | — | 16 · вкладка рейтинга, пока у профиля нет группы: «Создать группу», «Войти по коду» | новое | [151:1083](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1083) |
+| GroupCard | свойства «Название», «Подробности», «Код» | 16 · карточка группы с кодом приглашения; вид как у CupCard | новое | [151:1095](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1095) |
+
+Предложение 15 (20.12.2026) — раздел [«15 · Ачивки и плитки с цифрами»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=146-3647), компоненты — на [листе 20.12.2026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=139-4135). Кода и правил в спецификации пока нет. Золото, серебро и бронза медалей живут внутри рисунков, новых токенов цвета не добавлено. Закрытая медаль в Figma — режим наложения «Яркость» с непрозрачностью 0,55; в коде ему ближе всего `.saturation(0).opacity(0.55)`.
+
+Предложение 16 (20.12.2026) — раздел [«16 · Профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6392), компоненты — на [листе «профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-977). Поведение — в [docs/spec-additions-profiles-2026-12.md](../docs/spec-additions-profiles-2026-12.md); вход в макетах сразу через Apple. 14 экранов в тёмной и светлой теме: первый запуск, профиль, «Мои сезоны», группа, кубок как событие. Кода приложения пока нет. Из готового в экранах: MeCard, SegmentedPicker, FieldView, StatChartTile, StatTile, SeasonDayRow, DayFacts, ReplayButton, SegmentRow, LeaderboardRow, TopThree, PeopleCard, OpponentCell, SeasonCrownRow, NoticeBanner.
 
 ## Токены
 

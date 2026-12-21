@@ -471,16 +471,17 @@ struct MapScreen: View {
             Spacer()
             lookMenu
         }
-        .task(id: session.phase == .signedIn) {
+        // Курорты и условия на них нужны и без группы: хватает профиля.
+        .task(id: session.hasProfile) {
             if otherResorts.isEmpty { otherResorts = await session.resorts() }
         }
-        .task(id: "\(currentResortID)|\(session.phase == .signedIn)") {
+        .task(id: "\(currentResortID)|\(session.hasProfile)") {
             // Погода выбранного курорта: сервер обновляет её не чаще раза в 10 минут.
             let id = currentResortID
             if mapConditions?.resort.id != id { show(conditions: nil) }
             mapResort = id
             conditionsFailed = false
-            while !Task.isCancelled && session.phase == .signedIn {
+            while !Task.isCancelled && session.hasProfile {
                 let fresh = await session.conditions(resort: id)
                 if Task.isCancelled { return }
                 if let fresh { show(conditions: fresh) }

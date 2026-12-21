@@ -11,8 +11,16 @@ const rulesPath = fileURLToPath(new URL("../config/rules.json", import.meta.url)
  * @param {{ db?: import("pg").Pool | null, version?: string, attemptLimit?: number }} options
  * attemptLimit: сколько раз за 10 минут с одного адреса можно создать кубок или войти по коду.
  * autoEvents: сервер сам назначает события дня по расписанию.
+ * appleAudience: идентификатор приложения, для которого Apple выдаёт токен входа (Sign in with Apple).
  */
-export function createApp({ db = null, version = "dev", attemptLimit = 30, autoEvents = true, fetcher = globalThis.fetch } = {}) {
+export function createApp({
+  db = null,
+  version = "dev",
+  attemptLimit = 30,
+  autoEvents = true,
+  fetcher = globalThis.fetch,
+  appleAudience = "com.idemonter.idrecup",
+} = {}) {
   // Правила и очки. Меняются правкой config/rules.json и перезапуском сервера, без новой сборки приложения.
   const rules = JSON.parse(readFileSync(rulesPath, "utf8"));
 
@@ -39,7 +47,7 @@ export function createApp({ db = null, version = "dev", attemptLimit = 30, autoE
   });
 
   if (db && typeof db.connect === "function") {
-    mountApi(app, { db, rules, attemptLimit, autoEvents, fetcher });
+    mountApi(app, { db, rules, attemptLimit, autoEvents, fetcher, appleAudience });
   }
 
   app.use((_req, res) => {

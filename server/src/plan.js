@@ -1,9 +1,16 @@
-// Личный план участника: своё жильё и занятия (например, лыжная школа детей).
-// План лежит только в базе (таблица participant_plans) и отдаётся только самому участнику в GET /v1/me.
+// Личный план: своё жильё и занятия (например, лыжная школа детей).
+// План принадлежит профилю и лежит только в базе (таблица rider_plans). Отдаётся только владельцу
+// в GET /v1/me и GET /v1/profile; при смене или выходе из группы не теряется.
 // Через API его не записать: план кладёт владелец сервера командой src/plan-cli.js.
 // В репозиторий настоящие планы не попадают: в них адреса и расписание семьи.
 
 export class PlanError extends Error {}
+
+/** План профиля или null. */
+export async function loadPlan(db, riderId) {
+  const found = await db.query("select plan from rider_plans where rider_id = $1", [riderId]);
+  return found.rows[0]?.plan ?? null;
+}
 
 const MAX_TEXT = 40;
 const MAX_LESSONS = 6;
