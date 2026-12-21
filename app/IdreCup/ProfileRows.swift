@@ -236,41 +236,8 @@ struct IdreButton: View {
                 Text(title)
                     .font(size == .large ? Typo.headline : Typo.subheadline)
             }
-            .foregroundStyle(ink)
-            .frame(maxWidth: .infinity, minHeight: 20)
-            .padding(.horizontal, Spacing.screen)
-            .padding(.vertical, size == .large ? Spacing.l : Spacing.m)
-            .background(fill, in: shape)
-            .overlay {
-                // Большая вторичная кнопка — с тонкой обводкой, как в макете «Отмена».
-                if kind == .secondary, size == .large {
-                    shape.stroke(Palette.border, lineWidth: 1.5)
-                }
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-    }
-
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: size == .large ? Radius.card : Radius.control, style: .continuous)
-    }
-
-    private var fill: Color {
-        switch kind {
-        case .primary: return Palette.accent
-        case .secondary: return Palette.raised
-        case .destructive: return Palette.error
-        }
-    }
-
-    private var ink: Color {
-        switch kind {
-        case .primary: return Palette.onAccent
-        case .secondary: return Palette.textPrimary
-        case .destructive: return Palette.personInk
-        }
+        .buttonStyle(IdreButtonStyle(kind: kind, size: size))
     }
 }
 

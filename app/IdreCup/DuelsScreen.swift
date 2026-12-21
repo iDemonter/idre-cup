@@ -451,15 +451,9 @@ struct DuelsScreen: View {
                     Image(systemName: "flag.checkered.2.crossed")
                     Text("Вызвать на дуэль")
                 }
-                .font(Typo.headline)
-                .foregroundStyle(Palette.onAccent)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(Palette.accent, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IdreButtonStyle())
             .disabled(!isOpen)
-            .opacity(isOpen ? 1 : 0.4)
             Text(buttonHint(isBusy: isBusy, left: left))
                 .font(Typo.caption2)
                 .foregroundStyle(Palette.textSecondary)
@@ -829,15 +823,9 @@ private struct NewDuelSheet: View {
             Task { await send() }
         } label: {
             Text(opponent.map { "Вызвать: \($0.name)" } ?? "Выбери соперника")
-                .font(Typo.headline)
-                .foregroundStyle(Palette.onAccent)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(Palette.accent, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IdreButtonStyle())
         .disabled(!canSend)
-        .opacity(canSend ? 1 : 0.4)
     }
 
     private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {

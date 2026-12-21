@@ -106,7 +106,6 @@ struct NewGroupScreen: View {
             join()
         }
         .disabled(!isJoinReady || session.isBusy)
-        .opacity(isJoinReady && !session.isBusy ? 1 : 0.4)
     }
 
     /// «В группе «Снежная компания» уже есть Иван». Прежний сервер название группы не отдаёт: тогда без него.
@@ -187,7 +186,6 @@ struct NewGroupScreen: View {
             }
         }
         .disabled(cleanGroupTitle.isEmpty || session.isBusy)
-        .opacity(!cleanGroupTitle.isEmpty && !session.isBusy ? 1 : 0.4)
     }
 
     private var cleanGroupTitle: String {

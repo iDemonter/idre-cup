@@ -366,7 +366,6 @@ private struct SignInNameStep: View {
                 Task { await session.finishSignUp(name: entered, avatar: image) }
             }
             .disabled(!canContinue)
-            .opacity(canContinue ? 1 : 0.4)
 
             Text("Дальше — сразу приложение. Группу можно создать позже.")
                 .font(Typo.caption1)

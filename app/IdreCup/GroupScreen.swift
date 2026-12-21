@@ -191,7 +191,6 @@ struct GroupScreen: View {
                 open(.newCup)
             }
             .disabled(!isOpen)
-            .opacity(isOpen ? 1 : 0.4)
             if !isOpen {
                 Text("Новый кубок можно создать, когда закончится текущий. Создаёт админ.")
                     .font(Typo.caption1)
