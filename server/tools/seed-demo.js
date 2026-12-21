@@ -1,6 +1,8 @@
 // Демо-кубок для проверки приложения: пять участников и треки за три дня у вершины Idre Fjäll.
 // Запуск при работающем сервере:  node tools/seed-demo.js http://127.0.0.1:8080
 // С переменной DATABASE_URL (та же база, что у сервера) в демо появляются законченная и идущая дуэли.
+// С переменной DEMO_PAST_CUP=1 в группе демо появляется ещё и прошедший кубок «Idre Cup 2026» с сохранённым итогом
+// (для экранов группы и прошедшего кубка). Без неё демо прежнее: снимки экрана, снятые с него, не меняются.
 // Печатает код кубка и токены участников (JSON).
 
 const server = (process.argv[2] ?? "http://127.0.0.1:8080").replace(/\/$/, "");
@@ -158,6 +160,36 @@ const game = await call("POST", "/v1/games", { token: created.token, body: {} })
 const reactionTimes = { Иван: [231, 248, 219], Олег: [265, 240, 252], Анна: [214, null, 226], Макс: [198, 207, 221], Юля: [289, 274, 301] };
 for (const [name, times] of Object.entries(reactionTimes)) {
   await call("POST", `/v1/games/${game.game.id}/result`, { token: tokens[name], body: { times } });
+}
+
+// Прошедший кубок группы — только по просьбе: его дни попадают в зачёт сезона и в «Мои сезоны»,
+// и снимки экрана обычного демо от этого изменились бы. Месяц назад, два дня, в составе четверо из пяти.
+if (process.env.DEMO_PAST_CUP === "1") {
+  const group = (await call("GET", "/v1/groups", { token: created.token })).activeGroup;
+  const first = now - 30 * 86_400;
+  const pastSpeeds = { Иван: [[18, 16], [19.5]], Олег: [[20, 17], [17, 16]], Анна: [[16], [16.5, 15]], Макс: [[21], []] };
+  for (const [index, [name, days]] of Object.entries(pastSpeeds).entries()) {
+    for (const [dayIndex, speeds] of days.entries()) {
+      let start = first + dayIndex * 86_400 - speeds.length * 420;
+      const points = [];
+      for (const speed of speeds) {
+        const one = lap(start, speed, index * 150 - 300);
+        points.push(...one);
+        start = one.at(-1)[0] + 60;
+      }
+      if (points.length > 0) await call("POST", "/v1/tracks", { token: tokens[name], body: { points } });
+    }
+  }
+  await call("POST", `/v1/groups/${group}/cups`, {
+    token: created.token,
+    body: {
+      name: "Idre Cup 2026",
+      startsOn: new Date((first - 86_400) * 1000).toISOString().slice(0, 10),
+      days: 3,
+      prize: "Глинтвейн",
+      members: Object.keys(pastSpeeds).map((name) => ids[name]),
+    },
+  });
 }
 
 // «Мои сезоны»: архив дней считается после приёма трека с задержкой, а запрос списка сезонов досчитывает его сразу.
