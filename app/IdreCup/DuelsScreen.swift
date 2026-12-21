@@ -121,7 +121,8 @@ struct DuelsScreen: View {
         .sensoryFeedback(trigger: goodNews) { old, new in
             new.count == 2 && old.count == 2 && (new[0] > old[0] || new[1] > old[1]) ? .success : nil
         }
-        .task {
+        // Экран может открыться раньше, чем сессия войдёт: со сменой состояния загрузка начинается заново, а не через 10 секунд.
+        .task(id: session.phase) {
             // Пока экран открыт, дуэли обновляются сами.
             while !Task.isCancelled {
                 await load()
