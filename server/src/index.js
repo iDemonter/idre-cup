@@ -33,6 +33,9 @@ const app = createApp({
   appleAudience: process.env.APPLE_AUDIENCE || undefined,
 });
 
+// Архив катания: пересчёт, который ждал в очереди при прошлой остановке сервера, подбирается после запуска.
+app.locals.archive?.catchUp().catch((error) => console.error("Архив катания: пересчёт после запуска не удался", error));
+
 const server = app.listen(port, () => {
   console.log(`Idre Cup server ${version} слушает порт ${port}`);
 });

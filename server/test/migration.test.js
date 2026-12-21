@@ -12,6 +12,8 @@ import { freshDb, lap, options, startServer, tinyPng } from "./support.js";
 const folder = new URL("../db/migrations/", import.meta.url);
 const sqlOf = (file) => readFileSync(new URL(file, folder), "utf8");
 const rollbackSql = readFileSync(new URL("../db/rollback/011-profiles.sql", import.meta.url), "utf8");
+// Более поздние миграции ссылаются на riders и откатываются первыми.
+const laterRollbackSql = readFileSync(new URL("../db/rollback/012-ride-archive.sql", import.meta.url), "utf8");
 const hash = (token) => createHash("sha256").update(token).digest("hex");
 
 // Ключи телефонов, выданные «прежним» сервером.
@@ -221,6 +223,9 @@ test("миграция 011: повторный запуск ничего не м
 
 test("откат 011: прежняя схема, прежний вход по participants, затем 011 применяется снова", options, async () => {
   const points = await count("track_points");
+  // Пересчёт архива, который ещё идёт после приёма точек, должен закончиться до удаления его таблиц.
+  await server.app.locals.archive.idle();
+  await db.query(laterRollbackSql);
   await db.query(rollbackSql);
 
   assert.equal((await oldAuth(keys.ivan)).rows[0]?.id, ids.ivan);

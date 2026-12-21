@@ -32,7 +32,7 @@ export async function startServer(db, extra = {}) {
     });
     return { status: res.status, body: await res.json() };
   }
-  return { base, call, close: () => server.close() };
+  return { base, call, app, close: () => server.close() };
 }
 
 // Трек у вершины Idre Fjäll: подъём на 200 м и спуск с заданной скоростью, точка в секунду.

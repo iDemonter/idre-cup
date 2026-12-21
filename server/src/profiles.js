@@ -291,6 +291,8 @@ export function mountProfiles(app, deps) {
       }
       await forgetNames(client, riderId);
       await client.query("delete from track_points where rider_id = $1", [riderId]);
+      // Архив катания: дни, а с ними спуски и пройденные трассы.
+      await client.query("delete from ride_days where rider_id = $1", [riderId]);
       await client.query("delete from rider_keys where rider_id = $1", [riderId]);
       await client.query("delete from rider_logins where rider_id = $1", [riderId]);
       // Участия остаются строками ради истории кубков (дуэли, события), но без имени, ключа и картинки.

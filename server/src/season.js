@@ -60,7 +60,17 @@ export function loadResorts(rules) {
   for (const resort of catalog) {
     resorts.push(
       prepare(
-        { id: resort.id, name: resort.name, region: resort.region, lat: resort.center[0], lon: resort.center[1], radiusKm: resort.radiusKm, lifts: resort.lifts },
+        {
+          id: resort.id,
+          name: resort.name,
+          region: resort.region,
+          lat: resort.center[0],
+          lon: resort.center[1],
+          radiusKm: resort.radiusKm,
+          lifts: resort.lifts,
+          // Пояс курорта: по нему архив катания берёт местную дату (archive.js). Без поля — Europe/Stockholm.
+          timezone: resort.timezone,
+        },
         resort.trails.map((trail) => ({
           id: trail.id,
           label: trail.ref,
