@@ -100,7 +100,9 @@ struct NewCupScreen: View {
 
         SectionTitle("КТО ЕДЕТ · \(pickedCount(group)) ИЗ \(group.members.count)")
         lineup(group)
-        Text("В таблицу, пары и события попадут только отмеченные. Добавить человека можно и после начала.")
+        // Неразрывный пробел: «начала.» одно на строку не уходит. Без него на экране 402 pt слово стояло ровно
+        // на границе ширины, и текст терял последнюю строку.
+        Text("В таблицу, пары и события попадут только отмеченные. Добавить человека можно и после\u{00A0}начала.")
             .font(Typo.footnote)
             .foregroundStyle(Palette.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -203,48 +205,31 @@ struct NewCupScreen: View {
         group.members.filter { draft.members.contains($0.id) }.count
     }
 
-    /// Сетка состава: четыре в ряд, на узком телефоне — три. Обычная, не ленивая: участников не больше восьми,
-    /// а под `LazyVGrid` подпись ниже теряла последнюю строку.
     private func lineup(_ group: GroupDetail) -> some View {
-        ViewThatFits(in: .horizontal) {
-            lineupRows(group, columns: 4)
-            lineupRows(group, columns: 3)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func lineupRows(_ group: GroupDetail, columns: Int) -> some View {
-        let people = group.members
-        let starts = Array(stride(from: 0, to: people.count, by: columns))
-        return VStack(alignment: .leading, spacing: Spacing.m) {
-            ForEach(starts, id: \.self) { start in
-                HStack(spacing: Spacing.l) {
-                    ForEach(people[start..<min(start + columns, people.count)]) { person in
-                        lineupCell(person)
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 78, maximum: 78), spacing: Spacing.l, alignment: .leading)],
+            alignment: .leading,
+            spacing: Spacing.m
+        ) {
+            ForEach(group.members) { person in
+                let isPicked = draft.members.contains(person.id)
+                // В идущем кубке тех, кто уже в составе, не убрать.
+                let isLocked = hasStarted && cup?.members.contains(person.id) == true
+                if canEdit, !isLocked {
+                    Button {
+                        if isPicked {
+                            draft.members.remove(person.id)
+                        } else {
+                            draft.members.insert(person.id)
+                        }
+                    } label: {
+                        OpponentCell(person: person, isPicked: isPicked)
                     }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func lineupCell(_ person: Person) -> some View {
-        let isPicked = draft.members.contains(person.id)
-        // В идущем кубке тех, кто уже в составе, не убрать.
-        let isLocked = hasStarted && cup?.members.contains(person.id) == true
-        if canEdit, !isLocked {
-            Button {
-                if isPicked {
-                    draft.members.remove(person.id)
+                    .buttonStyle(.plain)
                 } else {
-                    draft.members.insert(person.id)
+                    OpponentCell(person: person, isPicked: isPicked)
                 }
-            } label: {
-                OpponentCell(person: person, isPicked: isPicked)
             }
-            .buttonStyle(.plain)
-        } else {
-            OpponentCell(person: person, isPicked: isPicked)
         }
     }
 
