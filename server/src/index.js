@@ -36,6 +36,13 @@ const app = createApp({
 // Архив катания: пересчёт, который ждал в очереди при прошлой остановке сервера, подбирается после запуска.
 app.locals.archive?.catchUp().catch((error) => console.error("Архив катания: пересчёт после запуска не удался", error));
 
+// Итоги кубков, у которых настал срок (полдень следующего дня после кубка): при запуске и дальше раз в 10 минут.
+if (app.locals.groups) {
+  const saveDue = () => app.locals.groups.saveDue();
+  saveDue();
+  setInterval(saveDue, 600_000).unref();
+}
+
 const server = app.listen(port, () => {
   console.log(`Idre Cup server ${version} слушает порт ${port}`);
 });

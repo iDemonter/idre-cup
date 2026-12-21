@@ -27,7 +27,8 @@ export function mountProfiles(app, deps) {
     checkSeat,
     findCupByCode,
     activeParticipant,
-    loadPeople,
+    loadMembers,
+    currentCupSql,
     issueRestoreCode,
     enterByRestoreCode,
     cleanName,
@@ -51,10 +52,13 @@ export function mountProfiles(app, deps) {
     return value.trim().replace(/\s+/g, " ").slice(0, 40) || null;
   }
 
-  /** Кубки профиля: кубок, я в нём и отметка, какой выбран на этом телефоне. */
+  // Участие в группе вместе с её текущим кубком: для прежних запросов это и есть «кубок» человека.
+  const MEMBERSHIP = `${currentCupSql("participants.group_id")} as cup_id, ${PERSON_COLUMNS}`;
+
+  /** Кубки профиля: текущий кубок каждой его группы, я в ней и отметка, какая выбрана на этом телефоне. */
   async function riderCups(riderId, me) {
     const mine = await db.query(
-      `select cup_id, ${PERSON_COLUMNS} from participants where rider_id = $1 and removed_at is null order by joined_at, id`,
+      `select ${MEMBERSHIP} from participants where rider_id = $1 and removed_at is null order by joined_at, id`,
       [riderId],
     );
     if (mine.rows.length === 0) return [];
@@ -94,10 +98,10 @@ export function mountProfiles(app, deps) {
     const name = cleanName(req.body?.name);
     const old = req.rider.name;
     await db.query("update riders set name = $1 where id = $2", [name, req.rider.id]);
-    const mine = await db.query("select id, cup_id, name from participants where rider_id = $1 and removed_at is null", [req.rider.id]);
+    const mine = await db.query("select id, group_id, name from participants where rider_id = $1 and removed_at is null", [req.rider.id]);
     for (const row of mine.rows) {
-      if (row.name !== old) continue; // в этом кубке имя уточняли отдельно
-      const people = await loadPeople(row.cup_id);
+      if (row.name !== old) continue; // в этой группе имя уточняли отдельно
+      const people = await loadMembers(row.group_id);
       if (people.some((other) => other.id !== row.id && other.name.toLowerCase() === name.toLowerCase())) continue;
       await db.query("update participants set name = $1 where id = $2", [name, row.id]);
     }
@@ -130,8 +134,8 @@ export function mountProfiles(app, deps) {
     limit(req);
     const cup = await findCupByCode(req.body?.code);
     const already = await db.query(
-      `select cup_id, ${PERSON_COLUMNS} from participants where cup_id = $1 and rider_id = $2 and removed_at is null`,
-      [cup.id, req.rider.id],
+      `select ${PERSON_COLUMNS} from participants where group_id = $1 and rider_id = $2 and removed_at is null`,
+      [cup.group_id, req.rider.id],
     );
     if (already.rows.length > 0) {
       // Уже в этом кубке: просто выбираем его на этом телефоне.
@@ -157,17 +161,19 @@ export function mountProfiles(app, deps) {
   });
 
   // --- Выбрать активный кубок на этом телефоне. Остальные запросы кубка (/v1/me, /v1/day, …) дальше идут в него.
+  // Выбирается группа кубка: подходит id любого её кубка, а в ответе — её текущий.
   app.put("/v1/profile/active-cup", riderAuth, async (req, res) => {
     const cupId = typeof req.body?.cup === "string" && UUID.test(req.body.cup) ? req.body.cup : null;
     const found = cupId
-      ? await db.query(`select cup_id, ${PERSON_COLUMNS} from participants where cup_id = $1 and rider_id = $2 and removed_at is null`, [
-          cupId,
-          req.rider.id,
-        ])
+      ? await db.query(
+          `select ${MEMBERSHIP} from participants
+           where group_id = (select group_id from cups where id = $1) and rider_id = $2 and removed_at is null`,
+          [cupId, req.rider.id],
+        )
       : { rows: [] };
     if (found.rows.length === 0) throw new ApiError(404, "no_cup", "Вы не участвуете в таком кубке");
     await setActive(db, req.key.id, found.rows[0].id);
-    res.json({ cups: await riderCups(req.rider.id, found.rows[0]), activeCup: cupId });
+    res.json({ cups: await riderCups(req.rider.id, found.rows[0]), activeCup: found.rows[0].cup_id });
   });
 
   // --- Мои устройства и способы входа.
@@ -231,14 +237,14 @@ export function mountProfiles(app, deps) {
   });
 
   /**
-   * Имя человека в сохранённых итогах событий и игр его кубков: итог хранится готовым JSON вместе с именами
+   * Имя человека в сохранённых итогах событий, игр и кубков его групп: итог хранится готовым JSON вместе с именами
    * (и в вопросах викторины про день). Очки и места остаются, имя заменяется.
    */
   async function forgetNames(client, riderId) {
-    const mine = await client.query("select id, cup_id, name from participants where rider_id = $1", [riderId]);
+    const mine = await client.query("select id, group_id, name from participants where rider_id = $1", [riderId]);
     if (mine.rows.length === 0) return;
     const ids = new Set(mine.rows.map((row) => row.id));
-    const cups = [...new Set(mine.rows.map((row) => row.cup_id))];
+    const groupIds = [...new Set(mine.rows.map((row) => row.group_id))];
     const scrub = (value, names) => {
       if (typeof value === "string") {
         if (names.includes(value)) return GONE;
@@ -252,17 +258,24 @@ export function mountProfiles(app, deps) {
       }
       return value;
     };
-    const namesIn = (cupId) => mine.rows.filter((row) => row.cup_id === cupId).map((row) => row.name);
-    const events = await client.query("select id, cup_id, results from events where cup_id = any($1::uuid[]) and results is not null", [cups]);
+    const namesIn = (groupId) => mine.rows.filter((row) => row.group_id === groupId).map((row) => row.name);
+    const events = await client.query(
+      `select e.id, c.group_id, e.results from events e join cups c on c.id = e.cup_id
+       where c.group_id = any($1::uuid[]) and e.results is not null`,
+      [groupIds],
+    );
     for (const event of events.rows) {
-      const cleaned = scrub(event.results, namesIn(event.cup_id));
+      const cleaned = scrub(event.results, namesIn(event.group_id));
       if (JSON.stringify(cleaned) !== JSON.stringify(event.results)) {
         await client.query("update events set results = $2 where id = $1", [event.id, JSON.stringify(cleaned)]);
       }
     }
-    const games = await client.query("select id, cup_id, results, questions from games where cup_id = any($1::uuid[])", [cups]);
+    const games = await client.query(
+      `select g.id, c.group_id, g.results, g.questions from games g join cups c on c.id = g.cup_id where c.group_id = any($1::uuid[])`,
+      [groupIds],
+    );
     for (const game of games.rows) {
-      const names = namesIn(game.cup_id);
+      const names = namesIn(game.group_id);
       const results = scrub(game.results, names);
       const questions = scrub(game.questions, names);
       if (JSON.stringify([results, questions]) !== JSON.stringify([game.results, game.questions])) {
@@ -273,6 +286,17 @@ export function mountProfiles(app, deps) {
         ]);
       }
     }
+    // Сохранённые итоги прошедших кубков: это единственное, что в них меняется после записи.
+    const saved = await client.query(
+      `select r.cup_id, c.group_id, r.results from cup_results r join cups c on c.id = r.cup_id where c.group_id = any($1::uuid[])`,
+      [groupIds],
+    );
+    for (const item of saved.rows) {
+      const cleaned = scrub(item.results, namesIn(item.group_id));
+      if (JSON.stringify(cleaned) !== JSON.stringify(item.results)) {
+        await client.query("update cup_results set results = $2 where cup_id = $1", [item.cup_id, JSON.stringify(cleaned)]);
+      }
+    }
   }
 
   // --- Удалить профиль вместе с треками. Делает только владелец; вернуть нельзя.
@@ -281,11 +305,11 @@ export function mountProfiles(app, deps) {
     await inTransaction(async (client) => {
       // Строка профиля запирается: приём точек с другого телефона дождётся конца удаления и ничего не запишет.
       await client.query("select 1 from riders where id = $1 for update", [riderId]);
-      // Как и при удалении участника: кубок с другими людьми не остаётся без админа.
+      // Как и при удалении участника: группа с другими людьми не остаётся без админа.
       const led = await client.query(
-        `select c.name from participants p join cups c on c.id = p.cup_id
+        `select g.name from participants p join groups g on g.id = p.group_id
          where p.rider_id = $1 and p.removed_at is null and p.is_admin
-           and exists (select 1 from participants o where o.cup_id = p.cup_id and o.id <> p.id and o.removed_at is null)
+           and exists (select 1 from participants o where o.group_id = p.group_id and o.id <> p.id and o.removed_at is null)
          limit 1`,
         [riderId],
       );
@@ -306,12 +330,12 @@ export function mountProfiles(app, deps) {
          where rider_id = $1`,
         [riderId],
       );
-      // Кубок, в котором никого не осталось, удаляется целиком: с названием, призом и местом жилья.
-      // По его коду больше не войти, и кубка без админа не бывает.
+      // Группа, в которой никого не осталось, удаляется целиком: с кубками, их призами и местом жилья.
+      // По её коду больше не войти, и группы без админа не бывает.
       await client.query(
-        `delete from cups c
-         where exists (select 1 from participants p where p.cup_id = c.id and p.rider_id = $1)
-           and not exists (select 1 from participants o where o.cup_id = c.id and o.removed_at is null)`,
+        `delete from groups g
+         where exists (select 1 from participants p where p.group_id = g.id and p.rider_id = $1)
+           and not exists (select 1 from participants o where o.group_id = g.id and o.removed_at is null)`,
         [riderId],
       );
       await client.query(
