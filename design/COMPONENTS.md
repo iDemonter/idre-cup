@@ -41,7 +41,7 @@
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
-| LeaderboardRow | Вид: Обычная / Своя; свойства «Сноска видна», «Стрелка видна» | `RatingScreen.swift` · `rowCard()` | вынести | [121:737](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-737) |
+| LeaderboardRow | Вид: Обычная / Своя; свойства «Сноска видна», «Стрелка видна» | `LeaderboardRow.swift` · `LeaderboardRow` (рейтинг дня, недели и сезона, зачёт на экране группы, итог прошедшего кубка) | есть | [121:737](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-737) |
 | CrownRow | Вид: Обычная / Своя | `RatingScreen.swift` · `crownCard()` | вынести | [28:136](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-136) |
 | EventCard | Состояние: Идёт / Итог | `EventsCard.swift` · `running()`, `finished()` | есть (`EventsCard`) | [121:781](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-781) |
 | EventEntry | Выполнил: Нет / Да | `EventsCard.swift` · строка участника в `running()` | вынести | [121:746](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-746) |
@@ -77,12 +77,12 @@
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
 | MeCard | — | `ProfileScreen.swift` · `meCard()`; шаг «имя и аватар» — `SignInScreen.swift` · `card` | вынести | [31:120](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-120) |
-| CupCard | — | `GroupScreen.swift` · `cupCard()` | вынести | [31:132](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-132) |
-| PersonRow | Вид: Я / Участник | `GroupScreen.swift` · `peopleCard` | вынести | [31:161](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-161) |
-| PeopleCard | — | `GroupScreen.swift` · `peopleCard` | вынести | [31:162](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-162) |
+| CupCard | — | `LegacyGroupScreen.swift` · `cupCard()` (сервер без групп); на сервере с группами её заменяет `GroupCard` | вынести | [31:132](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-132) |
+| PersonRow | Вид: Я / Участник | `GroupScreen.swift` · `peopleCard()`, `LegacyGroupScreen.swift` · `peopleCard` | вынести | [31:161](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-161) |
+| PeopleCard | — | `GroupScreen.swift` · `peopleCard()`, `LegacyGroupScreen.swift` · `peopleCard` | вынести | [31:162](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-162) |
 | ToggleRow | Включено: Да / Нет | системный `Toggle` в `adminCard()` | есть | [31:219](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-219) |
-| AdminCard | — | `GroupScreen.swift` · `adminCard()` | вынести | [31:220](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-220) |
-| OpponentCell | Выбран: Нет / Да | `DuelsScreen.swift` · `NewDuelSheet.opponentButton()` | вынести | [31:245](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-245) |
+| AdminCard | — | `LegacyGroupScreen.swift` · `adminCard()` (только сервер без групп) | вынести | [31:220](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-220) |
+| OpponentCell | Выбран: Нет / Да | `GroupParts.swift` · `OpponentCell` (состав в «Новом кубке»); `DuelsScreen.swift` · `NewDuelSheet.opponentButton()` — ещё своя вёрстка | есть; дуэли перевести на `OpponentCell` | [31:245](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-245) |
 | PickerRow | — | `DuelsScreen.swift` · `trailPicker` | вынести | [31:246](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-246) |
 | MapLegend | — | — (заменён MapLegendSheet, 16.12.2026) | убран | [31:250](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-250) |
 | MapBottomPanel | Вид: Зоны / Карточка трассы; плавающая стеклянная панель над таб-баром | `MapScreen.swift` · `bottomPanel` | есть (функция) | [106:613](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-613); прежний вид — [37:408](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-408) |
@@ -115,7 +115,7 @@
 | Вход и устройства | `DevicesScreen.swift` | [155:6599](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6599) |
 | Удалить профиль | `DeleteProfileScreen.swift` | [155:6660](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6660) |
 | Новая группа · вход по коду, имя занято | `NewGroupScreen.swift` | [157:6881](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=157-6881) |
-| Группа (прежние карточки кубка, участников и настроек) | `GroupScreen.swift` | отдельного макета нет до шага 3 |
+| Группа на сервере без групп (прежние карточки кубка, участников и настроек) | `LegacyGroupScreen.swift` | отдельного макета нет; на сервере с группами — «Группа» из шага 3 ниже |
 
 Шапка листов профиля (`ProfileRows.swift` · `SheetNavBar`: «назад» слева, «закрыть» справа) и заголовок раздела (`SectionTitle`) собраны из готовых стилей и своих компонентов в Figma не имеют.
 
@@ -124,7 +124,49 @@
 - «Мои сезоны» (строка в профиле, ссылка и плитки на вкладке рейтинга, строка в списке удаляемого) сделаны шагом 2: см. раздел «Мои сезоны» ниже.
 - Код возврата: в макетах его нет (в заметке к разделу он помечен как нерешённый). В коде оставлены две текстовые ссылки — «Войти по коду возврата» на экране входа и получение своего кода в «Входе и устройствах», пока Apple ID не привязан: иначе человек без Apple ID не перейдёт на новый телефон.
 - Привязка Apple ID для тех, кто вошёл прежней сборкой: строка «Привязать Apple ID» в профиле и кнопка в «Входе и устройствах» собраны из `NavRow` и `IdreButton`, отдельного макета нет.
-- Подписи `GroupRow`: числа участников в невыбранных группах сервер не отдаёт, показаны только даты кубка. В предупреждении «имя занято» нет названия группы: сервер его в этом ответе не сообщает.
+- Подписи `GroupRow` и предупреждение «имя занято» на сервере без групп: числа участников в невыбранных группах и названия группы он не отдаёт. На сервере с группами (шаг 3) в строке — число участников и кубок, в предупреждении — название группы.
+
+## Группа и кубок как событие
+
+Шаг 3 предложения 16 (21.12.2026): группа живёт годами, кубок — событие в ней. Макеты — тот же раздел [«16 · Профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6392), запросы — `server/API.md`, раздел «Группы и кубки». Модели — `Groups.swift`, запросы — `GroupsSession.swift`; выдуманная группа для снимков и состояний — `GroupsDemo.swift` (`-groupsDemo admin|watching|between|idle|empty|full|offline|loading`). Сервер без групп отвечает на новые запросы 404: тогда приложение работает как раньше (`session.usesGroups == false`, `LegacyGroupScreen`).
+
+| Компонент Figma | Варианты | Код | Статус | Узел |
+|---|---|---|---|---|
+| GroupCard | — | `GroupParts.swift` · `GroupCard` (название, состав, код приглашения, «Поделиться») | есть | [151:1095](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1095) |
+| CupHistoryRow | Вид: Идёт / Прошёл | `GroupParts.swift` · `CupHistoryRow` (метка «ДЕНЬ 2 ИЗ 7» или победитель с короной) | есть | [151:1082](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1082) |
+| LeaderboardRow | Вид: Обычная / Своя | `LeaderboardRow.swift` · `LeaderboardRow` (тройка зачёта сезона на экране группы, места с 4-го в прошедшем кубке) | есть | [121:737](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-737) |
+| OpponentCell | Выбран: Нет / Да | `GroupParts.swift` · `OpponentCell` («Кто едет» в `NewCupScreen`) | есть | [31:245](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-245) |
+| StatTile | Вид: Награда | `GroupParts.swift` · `AwardTile` (майки прошедшего кубка: чей зачёт, кто, результат). Имя в коде другое: `StatTile` уже занят видом «Показатель» с другим набором полей | есть | [28:224](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-224) |
+| SeasonCrownRow | Своя: Да / Нет | `LeaderboardRow.swift` · `SeasonCrownRow` (короны кубка и сезона) | есть | [50:735](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-735) |
+| TopThree | — | `Podium.swift` · `TopThree` (итог прошедшего кубка) | есть | [85:544](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=85-544) |
+| PeopleCard, PersonRow | Вид: Я / Участник | `GroupScreen.swift` · `peopleCard()` | вынести | [31:162](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-162) |
+| EmptyState | — | `GroupParts.swift` · `NoCupCard` («Кубка сейчас нет» на вкладках «Рейтинг», «Дуэли», «Вечер»), `GroupScreen.swift` · `GroupFailureView` (группа или кубок не загрузились) | есть | [28:297](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-297) |
+
+Экраны шага 3 и их макеты (тёмная тема):
+
+| Экран | Код | Макет |
+|---|---|---|
+| Новая группа | `NewGroupScreen.swift` · `createForm` | [157:6842](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=157-6842) |
+| Вход по коду · имя занято | `NewGroupScreen.swift` · `joinForm` | [157:6881](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=157-6881) |
+| Группа | `GroupScreen.swift` | [157:6935](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=157-6935) |
+| Новый кубок, правка и просмотр идущего или будущего | `NewCupScreen.swift` | [157:7139](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=157-7139) |
+| Прошедший кубок | `PastCupScreen.swift` | [157:7227](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=157-7227) |
+| Зачёт сезона группы целиком | `GroupScreen.swift` · `GroupSeasonScreen` (`LeaderboardRow.swift` · `SeasonBoard`) | отдельного макета нет: тот же список, что на вкладке «Сезон» |
+
+Без отдельных макетов, собрано из готовых компонентов — стоит дорисовать в Figma:
+
+- Вкладки «Рейтинг», «Дуэли» и «Вечер», когда кубка нет: `NoCupCard` (EmptyState) и ниже зачёт сезона (`SeasonBoard`). Когда человек в группе, но не в составе идущего кубка: `HintBanner` сверху, кнопки вызова на дуэль нет.
+- Состояния экрана группы: один участник и заполненная группа — `HintBanner` под карточкой группы; группа без кубков — строка текста вместо списка; «нет связи» и загрузка — `GroupFailureView` и `SkeletonList`.
+- Экран кубка для того, кто не админ: та же форма без кнопок, с `HintBanner`. В идущем кубке у админа — `HintBanner` «состав можно только дополнять».
+- Прошедший кубок, итог которого ещё не сохранён: `EmptyState`.
+
+Отличия от макетов:
+
+- «Прошедший кубок»: в макете «Приз — ужин за счёт остальных — достался Максу», в коде «Приз: ужин за счёт остальных. Победитель — Макс.» — склонять имена приложение не умеет.
+- «Новый кубок»: даты выбираются двумя системными `DatePicker`, которые раскрываются под строкой «Даты»; курорт — меню из `cupResorts` (пока он один, строка без шеврона). В макете раскрытого выбора нет.
+- «Группа»: кнопка «Новый кубок» и подпись под ней видны только админу; у остальных её нет. Действия с участником — системное меню на «⋯»: имя в группе, передать админа, убрать из группы; подтверждения — системные диалоги.
+- В правке идущего кубка у админа осталась строка «Запустить событие сейчас» (`NavRow` с меню): раньше она жила в настройках кубка, в макетах шага 3 её нет.
+- Не перенесено на сервер с группами (в макетах шага 3 этого нет): «пробный кубок» (счёт вне Idre, `geofence`), свои даты сезона, новый код приглашения, код возврата для участника от админа. На сервере без групп всё это по-прежнему в `LegacyGroupScreen`.
 
 
 ## Мои сезоны
@@ -180,9 +222,9 @@
 | HourForecast | — | `Conditions.swift` · ряд прогноза по часам | вынести | [50:639](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-639) |
 | DayBrief | — | `DayBrief.swift` (в «Моём дне» до записи; во время записи и на паузе вместо неё ConditionsStrip) | есть | [63:530](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=63-530) |
 | MapWeatherChip | — | `MapWeatherChip.swift` (под названием курорта в шапке карты; погода и условия открытого курорта) | есть | [82:5174](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=82-5174) |
-| LeaderboardRow (в «Сезоне» и «В других местах») | Вид: Обычная / Своя; в «В других местах» — без места и очков | `RatingScreen.swift` · `seasonList`, `dayList` (`rowCard()`) | вынести | [121:737](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-737) |
-| SeasonDayRow | — | `SeasonParts.swift` · `SeasonDayRow` (дни, трассы и проходы в «Моих сезонах»); `RatingScreen.swift` · `seasonList`, «МОИ ДНИ» — ещё своя вёрстка | есть; рейтинг перевести на `SeasonDayRow` | [50:720](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-720) |
-| SeasonCrownRow | Своя: Да / Нет | `RatingScreen.swift` · `seasonList`, «КОРОНЫ СЕЗОНА» | вынести | [50:735](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-735) |
+| LeaderboardRow (в «Сезоне» и «В других местах») | Вид: Обычная / Своя; в «В других местах» — без места и очков | `LeaderboardRow.swift` · `LeaderboardRow` (в `SeasonBoard` и `RatingScreen.swift` · `dayList`) | есть | [121:737](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-737) |
+| SeasonDayRow | — | `SeasonParts.swift` · `SeasonDayRow` (дни, трассы и проходы в «Моих сезонах»); `LeaderboardRow.swift` · `SeasonBoard`, «МОИ ДНИ» — ещё своя вёрстка | есть; зачёт сезона перевести на `SeasonDayRow` | [50:720](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-720) |
+| SeasonCrownRow | Своя: Да / Нет | `LeaderboardRow.swift` · `SeasonCrownRow` (короны сезона в `SeasonBoard`, короны прошедшего кубка) | есть | [50:735](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-735) |
 | OtherResortsChip | Состояние: Обычный / Выбран | `MapScreen.swift` · `otherResortsChip` | вынести | [50:743](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-743) |
 | OtherResortsMenu | — (системное `Menu`, разделы по регионам) | `MapScreen.swift` · `otherResortsChip`, `OtherResorts.swift` | есть (системное меню) | [50:744](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=50-744) |
 
@@ -234,7 +276,7 @@
 
 Предложение 15 (20.12.2026) — раздел [«15 · Ачивки и плитки с цифрами»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=146-3647), компоненты — на [листе 20.12.2026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=139-4135). Кода и правил в спецификации пока нет. Золото, серебро и бронза медалей живут внутри рисунков, новых токенов цвета не добавлено. Закрытая медаль в Figma — режим наложения «Яркость» с непрозрачностью 0,55; в коде ему ближе всего `.saturation(0).opacity(0.55)`.
 
-Предложение 16 (20.12.2026) — раздел [«16 · Профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6392), компоненты — на [листе «профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-977). Поведение — в [docs/spec-additions-profiles-2026-12.md](../docs/spec-additions-profiles-2026-12.md); вход в макетах сразу через Apple. 14 экранов в тёмной и светлой теме: первый запуск, профиль, «Мои сезоны», группа, кубок как событие. Кода приложения пока нет. Из готового в экранах: MeCard, SegmentedPicker, FieldView, StatChartTile, StatTile, SeasonDayRow, DayFacts, ReplayButton, SegmentRow, LeaderboardRow, TopThree, PeopleCard, OpponentCell, SeasonCrownRow, NoticeBanner.
+Предложение 16 (20.12.2026) — раздел [«16 · Профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6392), компоненты — на [листе «профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-977). Поведение — в [docs/spec-additions-profiles-2026-12.md](../docs/spec-additions-profiles-2026-12.md); вход в макетах сразу через Apple. 14 экранов в тёмной и светлой теме: первый запуск, профиль, «Мои сезоны», группа, кубок как событие. Код: шаги 1–3 — разделы «Вход, профиль, группа», «Мои сезоны» и «Группа и кубок как событие» выше. Из готового в экранах: MeCard, SegmentedPicker, FieldView, StatChartTile, StatTile, SeasonDayRow, DayFacts, ReplayButton, SegmentRow, LeaderboardRow, TopThree, PeopleCard, OpponentCell, SeasonCrownRow, NoticeBanner.
 
 ## Токены
 

@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Новая группа: создать свою или войти по коду приглашения. Тем же профилем, без нового ключа.
-/// Макет: Figma 157:6881 «Вход по коду · имя занято».
+/// Создаётся именно группа: кубок в ней позже заводит админ (`NewCupScreen`).
+/// Макеты: Figma 157:6842 «Новая группа» и 157:6881 «Вход по коду · имя занято».
 struct NewGroupScreen: View {
     enum Way: String, CaseIterable, Identifiable {
         case create = "Создать"
@@ -24,6 +25,8 @@ struct NewGroupScreen: View {
     @State private var anywhere = false
     /// Имя, которое в группе уже занято. Пока оно есть, показано поле «Имя в этой группе».
     @State private var takenName: String?
+    /// Название группы, в которой имя занято: сервер отдаёт его вместе с отказом.
+    @State private var takenGroup: String?
     @State private var groupName = ""
     /// Для снимка экрана (-joinCode): запрос на вход уходит сам, один раз.
     @State private var sendsAtOnce: Bool
@@ -76,6 +79,7 @@ struct NewGroupScreen: View {
         .onChange(of: code) { _, _ in
             // Другой код — другая группа: занятое имя к ней не относится.
             takenName = nil
+            takenGroup = nil
         }
         .task(id: session.hasProfile) {
             // Сразу после запуска профиль ещё загружается: ждём его, иначе запросу не с чем идти.
@@ -105,9 +109,10 @@ struct NewGroupScreen: View {
         .opacity(isJoinReady && !session.isBusy ? 1 : 0.4)
     }
 
-    /// Название группы сервер в ответе «имя занято» не отдаёт, поэтому в тексте его нет.
+    /// «В группе «Снежная компания» уже есть Иван». Прежний сервер название группы не отдаёт: тогда без него.
     private func takenNote(_ name: String) -> String {
-        let start = name.isEmpty ? "Такое имя в этой группе уже есть." : "В этой группе уже есть \(name)."
+        let place = takenGroup.map { "В группе «\($0)»" } ?? "В этой группе"
+        let start = name.isEmpty ? "\(place) такое имя уже есть." : "\(place) уже есть \(name)."
         return start + " Уточните имя для этой группы: в профиле оно останется прежним."
     }
 
@@ -131,11 +136,12 @@ struct NewGroupScreen: View {
         let askedCode = cleanCode
         let askedName = takenName == nil ? nil : cleanGroupName
         Task {
-            switch await session.joinGroup(code: askedCode, name: askedName) {
+            switch await session.enterGroup(code: askedCode, name: askedName) {
             case .joined:
                 onDone()
-            case .nameTaken:
-                let taken = askedName ?? session.profile?.name ?? ""
+            case .nameTaken(let group, let name):
+                let taken = name ?? askedName ?? session.profile?.name ?? ""
+                takenGroup = group
                 takenName = taken
                 if cleanGroupName.isEmpty { groupName = taken }
             case .failed:
@@ -149,33 +155,39 @@ struct NewGroupScreen: View {
     @ViewBuilder
     private var createForm: some View {
         FieldView(label: "Название группы", prompt: "Например, «Снежная компания»", text: $groupTitle)
-        Toggle(isOn: $anywhere) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Пробная группа")
-                    .font(Typo.subheadline)
-                    .foregroundStyle(Palette.textPrimary)
-                Text("Считать спуски где угодно, а не только в Idre Fjäll. Для проверки дома.")
-                    .font(Typo.caption1)
-                    .foregroundStyle(Palette.textSecondary)
+        if !session.usesGroups {
+            // Прежний сервер: группа — это кубок, и пробный режим задаётся при создании.
+            Toggle(isOn: $anywhere) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Пробная группа")
+                        .font(Typo.subheadline)
+                        .foregroundStyle(Palette.textPrimary)
+                    Text("Считать спуски где угодно, а не только в Idre Fjäll. Для проверки дома.")
+                        .font(Typo.caption1)
+                        .foregroundStyle(Palette.textSecondary)
+                }
             }
+            .tint(Palette.accent)
+            .padding(14)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
-        .tint(Palette.accent)
-        .padding(14)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        Text("Вы станете админом. Остальные войдут по коду приглашения. Треки и статистика каждого остаются в его профиле.")
+            .font(Typo.footnote)
+            .foregroundStyle(Palette.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
         problemText
         IdreButton(title: "Создать группу", size: .large) {
             let title = cleanGroupTitle
             Task {
-                if await session.createGroup(name: title, anywhere: anywhere) { onDone() }
+                let done = session.usesGroups
+                    ? await session.startGroup(name: title)
+                    : await session.createGroup(name: title, anywhere: anywhere)
+                if done { onDone() }
             }
         }
         .disabled(cleanGroupTitle.isEmpty || session.isBusy)
         .opacity(!cleanGroupTitle.isEmpty && !session.isBusy ? 1 : 0.4)
-        Text("Вы станете админом группы. Остальные войдут по коду приглашения.")
-            .font(Typo.caption1)
-            .foregroundStyle(Palette.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .multilineTextAlignment(.center)
     }
 
     private var cleanGroupTitle: String {

@@ -121,7 +121,8 @@ struct DuelsScreen: View {
         .sensoryFeedback(trigger: goodNews) { old, new in
             new.count == 2 && old.count == 2 && (new[0] > old[0] || new[1] > old[1]) ? .success : nil
         }
-        .task {
+        // Экран может открыться раньше, чем сессия войдёт: со сменой состояния загрузка начинается заново, а не через 10 секунд.
+        .task(id: session.phase) {
             // Пока экран открыт, дуэли обновляются сами.
             while !Task.isCancelled {
                 await load()
@@ -140,7 +141,7 @@ struct DuelsScreen: View {
     }
 
     private func load() async {
-        guard session.phase == .signedIn else { return }
+        guard session.phase == .signedIn, session.cupIsOn else { return }
         let fresh = await session.duels()
         if let fresh {
             reply = fresh
@@ -187,7 +188,12 @@ struct DuelsScreen: View {
     private var content: some View {
         if session.phase != .signedIn {
             note("Дуэли идут внутри группы. Создайте группу или войдите по коду в разделе «Рейтинг».")
+        } else if case .none(let next) = session.cupMoment {
+            NoCupCard(text: "Дуэли идут только во время кубка. Между кубками копится зачёт сезона: он на вкладке «Рейтинг».", next: next)
         } else if let reply {
+            if session.cupMoment == .watching {
+                HintBanner(symbol: "eye.fill", text: "Вы не в составе этого кубка: дуэли видны, но вызывать и принимать вызовы могут только те, кто едет. Состав отмечает админ.")
+            }
             board(reply)
         } else if didLoad {
             note("Не удалось загрузить дуэли: нет связи или сервер ещё не обновлён. Потяните экран вниз, чтобы попробовать снова.")
@@ -218,7 +224,12 @@ struct DuelsScreen: View {
         ForEach(outgoing) { duel in
             outgoingCard(duel)
         }
-        if reply.duels.isEmpty, reply.left > 0 {
+        if session.cupMoment == .watching {
+            // Не в составе: вызвать на дуэль нельзя, кнопки нет.
+            if reply.duels.isEmpty {
+                note("Дуэлей в этом кубке пока нет.")
+            }
+        } else if reply.duels.isEmpty, reply.left > 0 {
             EmptyState(
                 symbol: "flag.2.crossed.fill",
                 title: "Дуэлей пока нет",
@@ -337,7 +348,7 @@ struct DuelsScreen: View {
 
     /// Ставки зрителей внизу карточки дуэли.
     private func betsBlock(_ duel: Duel) -> some View {
-        DuelBets(duel: duel, myID: session.me?.id, clockOffset: clockOffset) { pick in
+        DuelBets(duel: duel, myID: session.me?.id, clockOffset: clockOffset, isWatching: session.cupMoment == .watching) { pick in
             Task { await bet(duel, on: pick) }
         }
     }
@@ -537,6 +548,8 @@ struct DuelBets: View {
     let myID: String?
     /// Насколько часы сервера впереди часов телефона, секунды.
     let clockOffset: Double
+    /// Участнику группы вне состава кубка сервер ставку не принимает: ему виден только счёт.
+    var isWatching = false
     let bet: (String) -> Void
 
     var body: some View {
@@ -582,7 +595,7 @@ struct DuelBets: View {
 
     /// Ставить может только зритель и только пока приём открыт.
     private func canBet(_ bets: Duel.Bets) -> Bool {
-        bets.open && !duel.involves(myID)
+        bets.open && !isWatching && !duel.involves(myID)
     }
 
     private func name(_ id: String) -> String {
@@ -749,7 +762,9 @@ private struct NewDuelSheet: View {
 
     @ViewBuilder
     private var opponents: some View {
-        let others = session.people.filter { $0.id != session.me?.id }
+        // На сервере с группами `people` — вся группа, а вызвать можно только того, кто в составе кубка.
+        let lineup = session.group?.cup?.members
+        let others = session.people.filter { $0.id != session.me?.id && (lineup?.contains($0.id) ?? true) }
         if others.isEmpty {
             Text("В кубке пока никого, кроме тебя. Позови друзей кодом из профиля.")
                 .font(Typo.caption1)
