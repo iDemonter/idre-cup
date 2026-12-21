@@ -34,7 +34,9 @@ struct NewGroupScreen: View {
         self.onDone = onDone
         // Для снимка экрана: -joinCode XXXXXX открывает «Войти по коду» с этим кодом и сразу отправляет его.
         let asked = UserDefaults.standard.string(forKey: "joinCode")?.trimmingCharacters(in: .whitespaces) ?? ""
-        _way = State(initialValue: asked.isEmpty ? way : .join)
+        // Тоже для снимка: -groupWay create открывает вкладку «Создать».
+        let first: Way = UserDefaults.standard.string(forKey: "groupWay") == "create" ? .create : way
+        _way = State(initialValue: asked.isEmpty ? first : .join)
         _code = State(initialValue: asked)
         _sendsAtOnce = State(initialValue: !asked.isEmpty)
     }
