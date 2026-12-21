@@ -193,6 +193,18 @@ jobs:
           shoot day-live 10 -section day -demoLive YES
           shoot map-live 14 -section map -look Модель -preset Nord -demoLive YES
           shoot satellite-vast-home 25 -section map -look Спутник -preset Väst -homeLat 61.88634 -homeLon 12.83393
+          # «Мои сезоны» на выдуманном архиве (ArchiveDemo.swift): два сезона, два курорта, день вне каталога.
+          # Сервер для этих снимков не нужен: так видны и состояния «пусто», «нет связи», «загрузка».
+          SEASONS="-section rating -showProfile YES -seasonsDemo full"
+          shoot seasons 10 $SEASONS -profileRoute seasons
+          shoot seasons-all 10 $SEASONS -profileRoute seasons -seasonsPick all
+          shoot seasons-day 10 $SEASONS -profileRoute day
+          shoot seasons-day-offcatalog 10 $SEASONS -profileRoute day -archiveDay demo-2026-02-22
+          shoot seasons-trail 10 $SEASONS -profileRoute trail
+          shoot seasons-replay 25 $SEASONS -profileRoute day -dayReplay YES -replayAt 0.55
+          shoot seasons-empty 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo empty
+          shoot seasons-offline 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo offline
+          shoot seasons-loading 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo loading
 
           # Связка с сервером: демо-кубок на сервере, запущенном прямо здесь.
           if [ -f demo.json ]; then
@@ -205,6 +217,8 @@ jobs:
             SOLO=$(curl -fsS -X POST -H "Content-Type: application/json" -d '{"name":"Иван","device":"iPhone"}' $SERVER/v1/profile | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])" || true)
             if [ -n "$SOLO" ]; then
               shoot rating-nogroup 12 -section rating -serverURL $SERVER -token "$SOLO"
+              # У нового профиля дней ещё нет: тот же экран с личными цифрами сезона из выдуманного архива.
+              shoot rating-nogroup-season 12 -section rating -seasonsDemo full -serverURL $SERVER -token "$SOLO"
               shoot day-nogroup 15 -section day -serverURL $SERVER -token "$SOLO"
               shoot profile-nogroup 12 -section rating -showProfile YES -serverURL $SERVER -token "$SOLO"
               shoot group-new 12 -section rating -showProfile YES -profileRoute newGroup -groupWay create -serverURL $SERVER -token "$SOLO"
@@ -220,6 +234,16 @@ jobs:
             shoot day-conditions 15 -section day -serverURL $SERVER -token "$TOKEN"
             shoot profile 12 -section rating -showProfile YES -serverURL $SERVER -token "$TOKEN"
             shoot profile-group 12 -section rating -showProfile YES -profileRoute group -serverURL $SERVER -token "$TOKEN"
+            # «Мои сезоны» с настоящего сервера: архив демо-кубка (три дня Ивана в Idre Fjäll).
+            shoot seasons-server 12 -section rating -showProfile YES -profileRoute seasons -serverURL $SERVER -token "$TOKEN"
+            DAY=$(curl -fsS -H "Authorization: Bearer $TOKEN" $SERVER/v1/profile/seasons/all | python3 -c "import json,sys; print(json.load(sys.stdin)['days'][0]['id'])" || true)
+            if [ -n "$DAY" ]; then
+              shoot seasons-day-server 12 -section rating -showProfile YES -profileRoute day -archiveDay "$DAY" -serverURL $SERVER -token "$TOKEN"
+              shoot seasons-replay-server 25 -section rating -showProfile YES -profileRoute day -archiveDay "$DAY" -dayReplay YES -replayAt 0.9 -serverURL $SERVER -token "$TOKEN"
+            else
+              echo "::warning::Архив дней с сервера не получен: снимки дня из архива пропущены"
+            fi
+            shoot seasons-trail-server 12 -section rating -showProfile YES -profileRoute trail -archiveTrail idre:28 -serverURL $SERVER -token "$TOKEN"
             # Второй телефон того же профиля (вход по коду возврата), чтобы в списке было что отключать.
             RESTORE=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/profile/restore-code | python3 -c "import json,sys; print(json.load(sys.stdin)['code'])" || true)
             if [ -n "$RESTORE" ]; then

@@ -764,6 +764,15 @@ final class Session: ObservableObject {
         return try? await api.send("GET", path)
     }
 
+    // MARK: - Мои сезоны
+
+    /// Личный запрос профиля (архив дней, Archive.swift): группа не нужна. Ошибку отдаёт вызвавшему:
+    /// экрану нужно отличать «нет связи» от «пусто».
+    func personal<Reply: Decodable>(_ path: String) async throws -> Reply {
+        guard let api, hasProfile else { throw ApiFailure.offline }
+        return try await api.send("GET", path)
+    }
+
     // MARK: - Вечер
 
     func ceremony() async -> Ceremony? {
