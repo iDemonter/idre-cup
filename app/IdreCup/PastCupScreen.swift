@@ -46,8 +46,8 @@ struct PastCupScreen: View {
         .background(Palette.base.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await load() }
-        // Экран открыт раньше, чем пришла группа (запуск сразу на нём): загрузка повторится, когда она появится.
-        .task(id: session.group?.id) { await load() }
+        // Экран открыт раньше, чем пришли профиль и группа (запуск сразу на нём): загрузка повторится, когда они появятся.
+        .task(id: [session.group?.id ?? "", session.hasProfile ? "profile" : ""]) { await load() }
     }
 
     private func load() async {

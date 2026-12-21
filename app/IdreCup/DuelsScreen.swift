@@ -347,7 +347,7 @@ struct DuelsScreen: View {
 
     /// Ставки зрителей внизу карточки дуэли.
     private func betsBlock(_ duel: Duel) -> some View {
-        DuelBets(duel: duel, myID: session.me?.id, clockOffset: clockOffset) { pick in
+        DuelBets(duel: duel, myID: session.me?.id, clockOffset: clockOffset, isWatching: session.cupMoment == .watching) { pick in
             Task { await bet(duel, on: pick) }
         }
     }
@@ -547,6 +547,8 @@ struct DuelBets: View {
     let myID: String?
     /// Насколько часы сервера впереди часов телефона, секунды.
     let clockOffset: Double
+    /// Участнику группы вне состава кубка сервер ставку не принимает: ему виден только счёт.
+    var isWatching = false
     let bet: (String) -> Void
 
     var body: some View {
@@ -592,7 +594,7 @@ struct DuelBets: View {
 
     /// Ставить может только зритель и только пока приём открыт.
     private func canBet(_ bets: Duel.Bets) -> Bool {
-        bets.open && !duel.involves(myID)
+        bets.open && !isWatching && !duel.involves(myID)
     }
 
     private func name(_ id: String) -> String {
