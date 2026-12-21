@@ -2,8 +2,9 @@
 // У Ивана для «Моих сезонов» есть ещё прошлый сезон и дни на Åre.
 // Запуск при работающем сервере:  node tools/seed-demo.js http://127.0.0.1:8080
 // С переменной DATABASE_URL (та же база, что у сервера) в демо появляются законченная и идущая дуэли.
-// С переменной DEMO_PAST_CUP=1 в группе демо появляется ещё и прошедший кубок «Idre Cup 2026» с сохранённым итогом
-// (для экранов группы и прошедшего кубка). Без неё демо прежнее: снимки экрана, снятые с него, не меняются.
+// С переменной DEMO_GROUPS=1 в группе демо появляются ещё прошедший кубок «Idre Cup 2026» с сохранённым итогом
+// и шестой участник вне состава идущего кубка (для экранов группы и прошедшего кубка; API.md, «Группы и кубки» →
+// «Демо-данные»). Без неё демо прежнее: снимки экрана, снятые с него, не меняются.
 // Печатает код кубка и токены участников (JSON).
 
 const server = (process.argv[2] ?? "http://127.0.0.1:8080").replace(/\/$/, "");
@@ -163,9 +164,10 @@ for (const [name, times] of Object.entries(reactionTimes)) {
   await call("POST", `/v1/games/${game.game.id}/result`, { token: tokens[name], body: { times } });
 }
 
-// Прошедший кубок группы — только по просьбе: его дни попадают в зачёт сезона и в «Мои сезоны»,
-// и снимки экрана обычного демо от этого изменились бы. Месяц назад, два дня, в составе четверо из пяти.
-if (process.env.DEMO_PAST_CUP === "1") {
+// Группа для экранов группы и прошедшего кубка — только по просьбе: дни прошедшего кубка попадают в зачёт сезона
+// и в «Мои сезоны», а шестой участник — в список людей, и снимки экрана обычного демо от этого изменились бы.
+// Прошедший кубок: месяц назад, три дня, в составе четверо из пяти.
+if (process.env.DEMO_GROUPS === "1") {
   const group = (await call("GET", "/v1/groups", { token: created.token })).activeGroup;
   const first = now - 30 * 86_400;
   const pastSpeeds = { Иван: [[18, 16], [19.5]], Олег: [[20, 17], [17, 16]], Анна: [[16], [16.5, 15]], Макс: [[21], []] };
@@ -181,6 +183,15 @@ if (process.env.DEMO_PAST_CUP === "1") {
       if (points.length > 0) await call("POST", "/v1/tracks", { token: tokens[name], body: { points } });
     }
   }
+  // Спуски по трассам, чтобы у прошедшего кубка были короны: 28-я у Ивана, 20-я и 31-я у Олега, 24-я у Макса.
+  const pastRides = [
+    ["Макс", 24, first + 2 * 3600, 18],
+    ["Олег", 28, first + 86_400 + 3600, 14], ["Иван", 28, first + 86_400 + 4200, 15.5],
+    ["Анна", 20, first + 86_400 + 4800, 13], ["Олег", 20, first + 86_400 + 5400, 15], ["Олег", 31, first + 86_400 + 6600, 13],
+  ];
+  for (const [name, number, start, speed] of pastRides) {
+    await call("POST", "/v1/tracks", { token: tokens[name], body: { points: ride(number, start, speed) } });
+  }
   await call("POST", `/v1/groups/${group}/cups`, {
     token: created.token,
     body: {
@@ -191,6 +202,11 @@ if (process.env.DEMO_PAST_CUP === "1") {
       members: Object.keys(pastSpeeds).map((name) => ids[name]),
     },
   });
+  // Даша вошла в группу новым запросом уже во время кубка: она в группе и в зачёте сезона, но не в составе кубка.
+  const dasha = await call("POST", "/v1/profile", { body: { name: "Даша" } });
+  tokens["Даша"] = dasha.token;
+  await call("POST", "/v1/groups/join", { token: dasha.token, body: { code: created.cup.code } });
+  await call("POST", "/v1/tracks", { token: dasha.token, body: { points: lap(now - 540, 17.3, 450) } });
 }
 
 // «Мои сезоны»: у Ивана есть ещё прошлый сезон и второй курорт (Åre), чтобы было что показать в списке сезонов,

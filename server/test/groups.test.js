@@ -3,9 +3,12 @@
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
 import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { migrate } from "../src/migrate.js";
-import { cupDate, freshDb, lap, noonOf, options, startServer, tinyPng, trailRide } from "./support.js";
+import { cupDate, databaseUrl, freshDb, lap, noonOf, options, startServer, tinyPng, trailRide } from "./support.js";
 
 let db;
 let server;
@@ -681,4 +684,45 @@ test("удаление профиля стирает имя в сохранён�
   assert.equal(after_.cup.winner.name, "Удалён");
   assert.equal(JSON.stringify(after_.results).includes("Олег"), false);
   assert.equal(after_.results.savedAt, before.savedAt);
+});
+
+test("демо с DEMO_GROUPS=1: идущий кубок, прошедший кубок с итогом и коронами, участник вне состава", options, async () => {
+  // Как в сборке приложения: сид идёт по HTTP к работающему серверу, а время дуэлей и событий сдвигает в его базе.
+  const schemaUrl = `${databaseUrl}${databaseUrl.includes("?") ? "&" : "?"}options=-c%20search_path%3Dgroups_test`;
+  const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(new URL("../tools/seed-demo.js", import.meta.url)), server.base], {
+    env: { ...process.env, DATABASE_URL: schemaUrl, DEMO_GROUPS: "1" },
+  });
+  const demo = JSON.parse(stdout);
+  assert.deepEqual(Object.keys(demo).sort(), ["code", "server", "tokens"], "вывод сида прежний: его читает сборка приложения");
+  assert.deepEqual(Object.keys(demo.tokens), ["Иван", "Олег", "Анна", "Макс", "Юля", "Даша"]);
+  const ivan = { token: demo.tokens["Иван"] };
+
+  const mine = (await get(ivan, "/v1/groups")).body;
+  assert.equal(mine.groups.length, 1);
+  assert.equal(mine.groups[0].members, 6);
+  const group = (await get(ivan, `/v1/groups/${mine.activeGroup}`)).body.group;
+  const id = Object.fromEntries(group.members.map((item) => [item.name, item.id]));
+  assert.deepEqual([group.name, group.code, group.me.name, group.me.isAdmin], ["Idre Cup 2027", demo.code, "Иван", true]);
+  assert.deepEqual([group.cup.name, group.cup.state, group.cup.day, group.cup.days], ["Idre Cup 2027", "running", 2, 6]);
+  assert.deepEqual(group.cup.members, ["Иван", "Олег", "Анна", "Макс", "Юля"].map((name) => id[name]), "Даша в группе, но не в составе кубка");
+  assert.ok(group.season.rows.find((row) => row.name === "Даша").points > 0);
+  assert.deepEqual(names((await get({ token: demo.tokens["Даша"] }, "/v1/day")).body.rows), ["Анна", "Иван", "Макс", "Олег", "Юля"]);
+
+  assert.equal(group.pastCups.length, 1);
+  const past = group.pastCups[0];
+  assert.deepEqual([past.name, past.state, past.days, past.prize, past.resultsSaved, past.winner.name], ["Idre Cup 2026", "finished", 3, "Глинтвейн", true, "Олег"]);
+  assert.deepEqual([...past.members].sort(), ["Иван", "Олег", "Анна", "Макс"].map((name) => id[name]).sort());
+  const results = (await get(ivan, `/v1/groups/${group.id}/cups/${past.id}`)).body.results;
+  assert.deepEqual(results.rows.slice(0, 2).map((row) => row.name), ["Олег", "Иван"]);
+  assert.deepEqual(results.jerseys, { leader: id["Олег"], crowns: id["Олег"], volume: id["Олег"] });
+  assert.deepEqual(
+    [results.awards.runs.name, results.awards.vertical.name, results.awards.crowns.name, results.awards.topSpeed.name],
+    ["Олег", "Олег", "Олег", "Макс"],
+  );
+  assert.deepEqual(results.crowns.map((crown) => [crown.number, crown.holder.name, crown.mine !== null]), [
+    [20, "Олег", false],
+    [24, "Макс", false],
+    [28, "Иван", true],
+    [31, "Олег", false],
+  ]);
 });
