@@ -136,27 +136,9 @@ struct EveningScreen: View {
     }
 
     private var replayButton: some View {
-        Button {
+        ReplayButton {
             showsReplay = true
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "play.rectangle.fill")
-                    .font(.system(size: 24, weight: .bold))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Повтор дня на карте")
-                        .font(Typo.headline)
-                    Text("Все треки за день одновременно, час за минуту")
-                        .font(Typo.caption1)
-                        .opacity(0.8)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-            }
-            .foregroundStyle(Palette.onAccent)
-            .padding(16)
-            .background(Palette.accent, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
-        .buttonStyle(.plain)
     }
 
 

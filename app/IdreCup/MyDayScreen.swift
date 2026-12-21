@@ -268,42 +268,9 @@ struct MyDayScreen: View {
     }
 
     private func segmentRow(_ segment: TrackSegment) -> some View {
-        let isRun = segment.kind == .run
-        let name = tracker.name(of: segment)?.title ?? trail(for: segment).map { "\(Format.trail($0.number)) \($0.name)" }
-        return HStack(spacing: 12) {
-            Image(systemName: isRun ? "arrow.down.right" : "arrow.up.right")
-                .font(.system(size: 13, weight: .heavy))
-                .foregroundStyle(isRun ? Palette.onAccent : Palette.textSecondary)
-                .frame(width: 30, height: 30)
-                .background(isRun ? Palette.accent : Palette.raised, in: Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name ?? (isRun ? "Спуск" : "Подъём"))
-                    .font(Typo.headline)
-                    .foregroundStyle(Palette.textPrimary)
-                    .lineLimit(1)
-                Text(segmentDetails(segment))
-                    .font(Typo.footnote)
-                    .foregroundStyle(Palette.textSecondary)
-                if let trail = trail(for: segment) {
-                    // Зачётное время по створам: его же видит рейтинг.
-                    Text("в зачёт \(Format.lap(trail.seconds))")
-                        .font(Typo.footnote)
-                        .foregroundStyle(Palette.accentText)
-                }
-            }
-            Spacer(minLength: 0)
-            if isRun {
-                Text(Format.kmh(segment.topSpeed))
-                    .font(Typo.numberM)
-                    .foregroundStyle(Palette.accentText)
-            }
-        }
-        .padding(.vertical, 8)
-    }
-
-    private func segmentDetails(_ segment: TrackSegment) -> String {
-        let sign = segment.kind == .run ? "−" : "+"
-        return "\(Format.clock(segment.start)) · \(sign)\(Format.meters(segment.vertical)) м · \(Format.duration(segment.duration))"
+        let passed = trail(for: segment)
+        let name = tracker.name(of: segment)?.title ?? passed.map { "\(Format.trail($0.number)) \($0.name)" }
+        return SegmentRow(segment: segment, name: name, lap: passed?.seconds)
     }
 
     // MARK: - Демо

@@ -22,6 +22,7 @@ struct DeleteProfileScreen: View {
                 SectionTitle("БУДЕТ УДАЛЕНО")
                 card {
                     fact(symbol: "trash", tint: Palette.error, title: "Треки, дни и спуски", caption: "За все сезоны, вместе с исходными треками")
+                    fact(symbol: "trash", tint: Palette.error, title: "«Мои сезоны» и рекорды", caption: "Итоги, личные рекорды, история по трассам")
                     if !session.groups.isEmpty {
                         fact(symbol: "trash", tint: Palette.error, title: "Место в группах", caption: "\(groupNames): вы пропадёте из зачётов")
                     }
