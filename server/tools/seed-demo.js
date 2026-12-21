@@ -1,4 +1,5 @@
 // Демо-кубок для проверки приложения: пять участников и треки за три дня у вершины Idre Fjäll.
+// У Ивана для «Моих сезонов» есть ещё прошлый сезон и дни на Åre.
 // Запуск при работающем сервере:  node tools/seed-demo.js http://127.0.0.1:8080
 // С переменной DATABASE_URL (та же база, что у сервера) в демо появляются законченная и идущая дуэли.
 // Печатает код кубка и токены участников (JSON).
@@ -158,6 +159,123 @@ const game = await call("POST", "/v1/games", { token: created.token, body: {} })
 const reactionTimes = { Иван: [231, 248, 219], Олег: [265, 240, 252], Анна: [214, null, 226], Макс: [198, 207, 221], Юля: [289, 274, 301] };
 for (const [name, times] of Object.entries(reactionTimes)) {
   await call("POST", `/v1/games/${game.game.id}/result`, { token: tokens[name], body: { times } });
+}
+
+// «Мои сезоны»: у Ивана есть ещё прошлый сезон и второй курорт (Åre), чтобы было что показать в списке сезонов,
+// в итогах «за всё время» и в истории по трассе.
+// - День на Åre девять дней назад идёт обычным путём, как с телефона. Он в нынешнем сезоне, поэтому виден
+//   и в зачёте сезона кубка: у Ивана там на день и на курорт больше.
+// - Прошлый сезон (январь–март) сервер с телефона не примет: точки старше 60 дней он отбрасывает. Они кладутся
+//   прямо в базу, а записи архива строит то же заполнение прошлого, что и на сервере (src/backfill-archive.js).
+//   Нужен DATABASE_URL; без него прошлого сезона в демо нет. В зачёт сезона кубка (с 1 ноября) эти дни не идут.
+const are = JSON.parse(readFileSync(new URL("../config/resorts.json", import.meta.url), "utf8")).resorts.find((resort) => resort.id === "are");
+const round = (value, digits) => Number(value.toFixed(digits));
+
+/** Путь по линии с заданной скоростью, точка в секунду, последняя — в конце линии. Возвращает время после пути. */
+function follow(points, line, start, speed, altFrom, altTo) {
+  const east = 111_320 * Math.cos((line[0][0] * Math.PI) / 180);
+  const lengths = line.slice(1).map(([lat, lon], index) => Math.hypot((lat - line[index][0]) * 111_320, (lon - line[index][1]) * east));
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  let t = start;
+  let index = 0;
+  let before = 0;
+  for (let done = 0; ; done += speed) {
+    const at = Math.min(done, total);
+    while (index < lengths.length - 1 && at > before + lengths[index]) {
+      before += lengths[index];
+      index += 1;
+    }
+    const share = lengths[index] > 0 ? (at - before) / lengths[index] : 0;
+    const [lat1, lon1] = line[index];
+    const [lat2, lon2] = line[index + 1];
+    points.push([t, round(lat1 + (lat2 - lat1) * share, 6), round(lon1 + (lon2 - lon1) * share, 6), round(altFrom + ((altTo - altFrom) * at) / total, 1), speed, 5]);
+    t += 1;
+    if (at >= total) return t;
+  }
+}
+
+// Круг: вверх по линии подъёмника, вниз по трассе. Высоты низа и верха — как на местности.
+const areLap = (liftName, trailId, bottom, top) => ({
+  up: are.lifts.find((lift) => lift.name === liftName).coords,
+  down: are.trails.find((trail) => trail.id === trailId).coords,
+  bottom,
+  top,
+});
+// На Idre Fjäll линий подъёмников у сервера нет: подъём идёт вдоль той же трассы, метров на тридцать восточнее.
+const idreLap = (number, bottom, top) => {
+  const down = trails.find((trail) => trail.number === number).coords;
+  return { up: [...down].reverse().map(([lat, lon]) => [lat, lon + 0.0006]), down, bottom, top };
+};
+const laps = {
+  fjallgard: areLap("Å34 - Fjällgårdsexpressen", "are:104", 633, 806),
+  tott: areLap("Å35 - Tottliften", "are:102", 544, 774),
+  jarven: areLap("B44 - Järvenliften", "are:122", 584, 696),
+  28: idreLap(28, 679, 822),
+  20: idreLap(20, 684, 883),
+  24: idreLap(24, 684, 887),
+  31: idreLap(31, 685, 806),
+};
+
+/** Точки дня с 10:30 по шведскому времени. list — круги: [какой круг, скорость спуска в м/с]. */
+function skiDay(date, list) {
+  const points = [];
+  let t = Date.parse(`${date}T09:30:00Z`) / 1000;
+  let last = null;
+  for (const [key, speed] of list) {
+    const lap = laps[key];
+    // Перед кругом в другом месте — перерыв без точек.
+    if (last && last !== lap) t += 25 * 60;
+    t = follow(points, lap.up, t, 4.5, lap.bottom, lap.top) + 20;
+    t = follow(points, lap.down, t, speed, lap.top, lap.bottom) + 60;
+    last = lap;
+  }
+  return points;
+}
+
+const utcYear = new Date(now * 1000).getUTCFullYear();
+// Сезон идёт с 1 июля: прошлый сезон кончился в этом году, если сейчас июль или позже, иначе — в прошлом.
+const lastSeasonYear = new Date(now * 1000).getUTCMonth() >= 6 ? utcYear : utcYear - 1;
+const lastSeason = [
+  [`${lastSeasonYear}-01-17`, [[28, 13], [20, 14], [28, 14.2], [24, 12], [20, 15]]],
+  [`${lastSeasonYear}-02-14`, [["fjallgard", 13], ["fjallgard", 14.5], ["tott", 12.5], ["tott", 14], ["tott", 15]]],
+  [`${lastSeasonYear}-02-15`, [["tott", 13.5], ["tott", 15.5], ["jarven", 11], ["jarven", 12]]],
+  [`${lastSeasonYear}-03-07`, [[28, 14.6], [31, 12], [20, 15.5], [24, 13.5], [28, 15.2], [20, 16]]],
+];
+const areDay = skiDay(new Date((now - 9 * 86_400) * 1000).toISOString().slice(0, 10), [["fjallgard", 14], ["fjallgard", 15.6], ["tott", 14.8], ["jarven", 12.5]]);
+
+// Сбой здесь не должен ломать демо-кубок: без этих дней «Мои сезоны» просто беднее.
+try {
+  // Сервер принимает не больше 5000 точек за раз.
+  for (let start = 0; start < areDay.length; start += 4000) {
+    await call("POST", "/v1/tracks", { token: tokens["Иван"], body: { points: areDay.slice(start, start + 4000) } });
+  }
+  if (process.env.DATABASE_URL) {
+    const { default: pg } = await import("pg");
+    const { createArchiveStore } = await import("../src/archive-store.js");
+    const { loadResorts } = await import("../src/season.js");
+    const rules = JSON.parse(readFileSync(new URL("../config/rules.json", import.meta.url), "utf8"));
+    const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+    try {
+      const riderId = (await db.query("select rider_id from participants where id = $1", [ids["Иван"]])).rows[0].rider_id;
+      for (const [date, list] of lastSeason) {
+        const points = skiDay(date, list);
+        const column = (index) => points.map((point) => point[index]);
+        await db.query(
+          `insert into track_points (rider_id, participant_id, ts, lat, lon, altitude_m, speed_mps, h_accuracy_m)
+           select $1, $2, to_timestamp(u.t), u.lat, u.lon, u.alt, u.speed, u.acc
+           from unnest($3::double precision[], $4::double precision[], $5::double precision[], $6::real[], $7::real[], $8::real[])
+             as u(t, lat, lon, alt, speed, acc)
+           on conflict do nothing`,
+          [riderId, ids["Иван"], column(0), column(1), column(2), column(3), column(4), column(5)],
+        );
+      }
+      await createArchiveStore({ db, resorts: loadResorts(rules), rules }).backfill({ riderId });
+    } finally {
+      await db.end();
+    }
+  }
+} catch (error) {
+  console.error(`Демо для «Моих сезонов» неполное: ${error.message}`);
 }
 
 // «Мои сезоны»: архив дней считается после приёма трека с задержкой, а запрос списка сезонов досчитывает его сразу.
