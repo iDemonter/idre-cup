@@ -35,9 +35,9 @@ enum HomeDemo {
     static var conditions: ConditionsReply? {
         guard isNear else { return nil }
         let start = (Date().timeIntervalSince1970 / 3_600).rounded(.down) * 3_600
-        let hours = [-1, -2, -2, -2, -3].enumerated().map { index, temp in
-            let time = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: start + Double(index) * 7_200))
-            return #"{"time":"\#(time)","temp":\#(temp),"wind":\#(index == 0 ? 3 : 1),"precipitation":0,"symbol":"cloudy","text":"облачно"}"#
+        let hours = [-1, -1, -2, -2, -2, -2, -2, -2, -3, -3].enumerated().map { index, temp in
+            let time = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: start + Double(index) * 3_600))
+            return #"{"time":"\#(time)","temp":\#(temp),"wind":\#(index < 2 ? 3 : 1),"precipitation":0,"symbol":"cloudy","text":"облачно"}"#
         }
         let json = """
         {
