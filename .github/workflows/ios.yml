@@ -237,6 +237,12 @@ jobs:
           shoot group-between 8 $GROUP idle -profileRoute group
           shoot group-empty 8 $GROUP empty -profileRoute group
           shoot group-full 8 $GROUP full -profileRoute group
+          # Управление: старый кубок без дат, его правка и подтверждения удаления (-removal открывает лист).
+          shoot group-undated 8 $GROUP undated -profileRoute group
+          shoot cup-undated 8 $GROUP undated -profileRoute cup -cupID demo-undated
+          shoot cup-remove-name 10 $GROUP undated -profileRoute cup -cupID demo-undated -removal cup
+          shoot cup-remove 10 $GROUP between -profileRoute cup -removal cup
+          shoot group-remove-name 10 $GROUP undated -profileRoute group -removal group -removalName "Idre Cup"
           shoot group-offline 8 $GROUP offline -profileRoute group
           shoot group-loading 8 $GROUP loading -profileRoute group
           shoot group-season 8 $GROUP admin -profileRoute groupSeason

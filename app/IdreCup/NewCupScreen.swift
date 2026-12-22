@@ -3,6 +3,8 @@ import SwiftUI
 /// Новый кубок и правка идущего или будущего: название, даты, курорт, приз и кто едет. Figma 157:7139.
 /// Создаёт и правит только админ группы; остальные видят то же самое без кнопок.
 /// Состав можно дополнять и после начала, убрать человека — только пока кубок не начался.
+/// Старый кубок без дат (Figma 252:14226) открывается без состава: он появляется вместе с датами.
+/// Любой кубок отсюда можно удалить (`RemovalScreen`).
 struct NewCupScreen: View {
     /// nil — новый кубок; иначе идентификатор кубка группы.
     let cupID: String?
@@ -15,9 +17,14 @@ struct NewCupScreen: View {
     /// Форма заполнена из кубка (или значениями по умолчанию): делается один раз, когда группа известна.
     @State private var isFilled = false
     @State private var picksDates = false
+    /// Старый кубок без дат, на который попали через «Новый кубок»: пока он есть, второй не создать, поэтому правится он.
+    @State private var undatedID: String?
+    @State private var removal: Removal?
+    @State private var isRemoved = false
 
+    private var editedID: String? { cupID ?? undatedID }
     private var cup: GroupCup? {
-        cupID.flatMap { session.group?.findCup($0) }
+        editedID.flatMap { session.group?.findCup($0) }
     }
 
     private var canEdit: Bool { session.group?.isAdmin == true }
@@ -27,11 +34,11 @@ struct NewCupScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 SheetNavBar(back: "Группа", onBack: { dismiss() }, onClose: onClose)
-                Text(cupID == nil ? "Новый кубок" : "Кубок")
+                Text(editedID == nil ? "Новый кубок" : "Кубок")
                     .font(Typo.title2)
                     .foregroundStyle(Palette.textPrimary)
 
-                if let group = session.group, cupID == nil || cup != nil {
+                if let group = session.group, editedID == nil || cup != nil {
                     form(group)
                 } else if session.group == nil {
                     SkeletonList(rows: 4)
@@ -49,13 +56,22 @@ struct NewCupScreen: View {
             fill()
         }
         .onChange(of: session.group?.id) { _, _ in fill() }
+        .task {
+            if await Removal.isAsked("cup"), let cup, let group = session.group { removal = .cup(cup, in: group) }
+        }
+        .sheet(item: $removal, onDismiss: { if isRemoved { dismiss() } }) { removal in
+            RemovalScreen(removal: removal) { isRemoved = true }
+                .environmentObject(session)
+                .preferredColorScheme(.dark)
+        }
     }
 
     /// Правка — из кубка; новый — неделя с сегодняшнего дня, первый курорт из списка и вся группа в составе.
     private func fill() {
         guard !isFilled, let group = session.group else { return }
-        if let cupID {
-            guard let cup = group.findCup(cupID) else { return }
+        if cupID == nil { undatedID = group.undatedCup?.id }
+        if let editedID = cupID ?? group.undatedCup?.id {
+            guard let cup = group.findCup(editedID) else { return }
             draft.name = cup.name
             draft.prize = cup.prize ?? ""
             draft.resort = cup.resort?.id
@@ -63,6 +79,9 @@ struct NewCupScreen: View {
             if let start = cup.startsOn.flatMap(GroupFormat.picked) {
                 draft.startsOn = start
                 draft.endsOn = cup.endsOn.flatMap(GroupFormat.picked) ?? start
+            } else {
+                draft.hasDates = false
+                draft.endsOn = draft.startsOn.addingTimeInterval(6 * 86_400)
             }
         } else {
             draft.resort = group.resorts.first?.id
@@ -85,7 +104,10 @@ struct NewCupScreen: View {
         Group {
             FieldView(label: "Название", prompt: "Например, «Idre Cup 2027»", text: $draft.name)
             Button {
-                withAnimation(.snappy) { picksDates.toggle() }
+                withAnimation(.snappy) {
+                    picksDates.toggle()
+                    draft.hasDates = true
+                }
             } label: {
                 NavRow(symbol: "calendar", title: "Даты", value: datesText)
             }
@@ -98,15 +120,18 @@ struct NewCupScreen: View {
         }
         .disabled(!canEdit)
 
-        SectionTitle("КТО ЕДЕТ · \(pickedCount(group)) ИЗ \(group.members.count)")
-        lineup(group)
-        // Неразрывный пробел: «начала.» одно на строку не уходит. Без него на экране 402 pt слово стояло ровно
-        // на границе ширины, и текст терял последнюю строку.
-        Text("В таблицу, пары и события попадут только отмеченные. Добавить человека можно и после\u{00A0}начала.")
-            .font(Typo.footnote)
-            .foregroundStyle(Palette.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
+        // Без дат в кубке вся группа: кто едет, решают вместе с датами.
+        if draft.hasDates {
+            SectionTitle("КТО ЕДЕТ · \(pickedCount(group)) ИЗ \(group.members.count)")
+            lineup(group)
+            // Неразрывный пробел: «начала.» одно на строку не уходит. Без него на экране 402 pt слово стояло ровно
+            // на границе ширины, и текст терял последнюю строку.
+            Text("В таблицу, пары и события попадут только отмеченные. Добавить человека можно и после\u{00A0}начала.")
+                .font(Typo.footnote)
+                .foregroundStyle(Palette.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
 
         if let warning {
             Text(warning)
@@ -115,7 +140,7 @@ struct NewCupScreen: View {
         }
         if canEdit {
             let isReady = warning == nil && !draft.cleanName.isEmpty && !session.isBusy
-            IdreButton(title: cupID == nil ? "Создать кубок" : "Сохранить", size: .large) {
+            IdreButton(title: editedID == nil ? "Создать кубок" : "Сохранить", size: .large) {
                 Task {
                     if await session.saveCup(draft, editing: cup) { dismiss() }
                 }
@@ -124,13 +149,17 @@ struct NewCupScreen: View {
             if hasStarted {
                 eventMenu
             }
+            if let cup {
+                RemovalLink(title: "Удалить кубок") { removal = .cup(cup, in: group) }
+                    .disabled(session.isBusy)
+            }
         }
     }
 
     /// Что мешает сохранить: ошибка сервера или то, что видно по самой форме.
     private var warning: String? {
         if let problem = session.problem { return problem }
-        guard canEdit else { return nil }
+        guard canEdit, draft.hasDates else { return nil }
         guard let length = GroupFormat.length(GroupFormat.iso(draft.startsOn), GroupFormat.iso(draft.endsOn)) else {
             return "Последний день кубка раньше первого."
         }
@@ -143,7 +172,8 @@ struct NewCupScreen: View {
 
     /// «18–24 янв. 2027».
     private var datesText: String {
-        GroupFormat.range(GroupFormat.iso(draft.startsOn), GroupFormat.iso(draft.endsOn)) ?? ""
+        guard draft.hasDates else { return "не заданы" }
+        return GroupFormat.range(GroupFormat.iso(draft.startsOn), GroupFormat.iso(draft.endsOn)) ?? ""
     }
 
     private var datePickers: some View {
