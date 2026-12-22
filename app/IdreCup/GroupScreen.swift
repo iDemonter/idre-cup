@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Группа, выбранная на этом телефоне: код приглашения, кубки, зачёт сезона, участники. Figma 157:6935.
 /// Группа живёт годами, кубок — событие в ней: идущий или ближайший стоит первым, ниже прошедшие.
-/// Админ создаёт кубок, передаёт права и убирает участников; выйти из группы может каждый.
+/// Админ создаёт кубок, передаёт права, убирает участников, меняет название группы и удаляет её; выйти может каждый.
+/// Единственному участнику показывается только «Удалить группу»: выйти для него — то же самое.
 /// На сервере без групп вместо этого экрана открывается `LegacyGroupScreen`.
 struct GroupScreen: View {
     let onClose: () -> Void
@@ -20,6 +21,10 @@ struct GroupScreen: View {
     @State private var promoted: Person?
     @State private var asksLeave = false
     @State private var explainsAdmin = false
+    @State private var asksGroupName = false
+    @State private var groupName = ""
+    @State private var removal: Removal?
+    @State private var isRemoved = false
 
     var body: some View {
         ScrollView {
@@ -46,6 +51,21 @@ struct GroupScreen: View {
         .refreshable { await load() }
         .task(id: session.group?.id) { await load() }
         .onAppear { session.problem = nil }
+        .task {
+            if await Removal.isAsked("group"), let group = session.group { removal = .group(group) }
+        }
+        .sheet(item: $removal, onDismiss: { if isRemoved { dismiss() } }) { removal in
+            RemovalScreen(removal: removal) { isRemoved = true }
+                .environmentObject(session)
+                .preferredColorScheme(.dark)
+        }
+        .alert("Название группы", isPresented: $asksGroupName) {
+            TextField("Название", text: $groupName)
+            Button("Сохранить") {
+                Task { await session.renameGroup(to: groupName.trimmingCharacters(in: .whitespaces)) }
+            }
+            Button("Отмена", role: .cancel) {}
+        }
         .alert("Имя в группе", isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } })) {
             TextField("Имя", text: $newName)
             Button("Сохранить") {
@@ -117,10 +137,8 @@ struct GroupScreen: View {
                 .font(Typo.caption1)
                 .foregroundStyle(Palette.error)
         }
-        GroupCard(name: group.name, caption: caption(group), code: group.code)
-        if group.members.count < 2 {
-            HintBanner(text: "В группе пока только вы. Отправьте код приглашения: зачёт сезона, кубки и дуэли начинаются со второго человека.")
-        } else if group.isFull {
+        GroupCard(name: group.name, caption: caption(group), code: group.code, onRename: group.isAdmin ? { askGroupName(group.name) } : nil)
+        if group.isFull {
             HintBanner(text: "Группа заполнена: \(group.members.count) из \(group.limit). Новый человек сможет войти, когда кто-то выйдет.")
         }
 
@@ -131,25 +149,20 @@ struct GroupScreen: View {
 
         peopleCard(group)
 
-        Text("После выхода ваши треки и статистика останутся в профиле.")
-            .font(Typo.caption1)
-            .foregroundStyle(Palette.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .multilineTextAlignment(.center)
-        Button {
-            if canLeave {
-                asksLeave = true
-            } else {
-                explainsAdmin = true
+        VStack(spacing: 0) {
+            if !group.isAdmin || group.members.count > 1 {
+                RemovalLink(title: "Выйти из группы") {
+                    if canLeave {
+                        asksLeave = true
+                    } else {
+                        explainsAdmin = true
+                    }
+                }
             }
-        } label: {
-            Text("Выйти из группы")
-                .font(Typo.body)
-                .foregroundStyle(Palette.error)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
+            if group.isAdmin {
+                RemovalLink(title: "Удалить группу") { removal = .group(group) }
+            }
         }
-        .buttonStyle(.plain)
         .disabled(session.isBusy)
     }
 
@@ -160,14 +173,19 @@ struct GroupScreen: View {
         return parts.joined(separator: " · ")
     }
 
+    private func askGroupName(_ name: String) {
+        groupName = name
+        asksGroupName = true
+    }
+
     // MARK: - Кубки
 
     @ViewBuilder
     private func cups(_ group: GroupDetail) -> some View {
         if group.cups.isEmpty {
             Text(group.isAdmin
-                ? "Кубков пока не было. Создайте первый: даты, курорт, приз и кто едет. До него идёт зачёт сезона."
-                : "Кубков пока не было. Кубок создаёт админ группы, а до него идёт зачёт сезона.")
+                ? "Кубков нет. Создайте новый: даты, приз и кто едет."
+                : "Кубков нет. Новый создаёт админ.")
                 .font(Typo.footnote)
                 .foregroundStyle(Palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -186,19 +204,25 @@ struct GroupScreen: View {
         }
         if group.isAdmin {
             // Пока есть незаконченный кубок, второй не создать: кнопка ждёт и объясняет почему.
-            let isOpen = group.cup == nil
+            let isOpen = group.cup == nil && group.undatedCup == nil
             IdreButton(title: "Новый кубок", symbol: "plus", kind: .secondary, size: .large) {
                 open(.newCup)
             }
             .disabled(!isOpen)
             if !isOpen {
-                Text("Новый кубок можно создать, когда закончится текущий. Создаёт админ.")
+                Text(waitNote(group))
                     .font(Typo.caption1)
                     .foregroundStyle(Palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .multilineTextAlignment(.center)
             }
         }
+    }
+
+    /// Почему новый кубок пока не создать.
+    private func waitNote(_ group: GroupDetail) -> String {
+        if let cup = group.undatedCup { return "Сначала задайте даты «\(cup.name)» или удалите его." }
+        return "Новый кубок можно создать, когда закончится текущий. Создаёт админ."
     }
 
     // MARK: - Зачёт сезона

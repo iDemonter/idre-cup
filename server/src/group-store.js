@@ -10,13 +10,26 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // без похожи
 
 /**
  * Текущий кубок группы: незаконченный (идёт, будет или без дат), иначе последний прошедший.
- * Для прежних запросов это и есть «кубок». group — выражение SQL с id группы.
+ * Для прежних запросов это и есть «кубок». group — выражение SQL с id группы, except — кубок, который не считать.
  */
-export const currentCupSql = (group) =>
-  `(select cur.id from cups cur where cur.group_id = ${group}
+export const currentCupSql = (group, except = "null") =>
+  `(select cur.id from cups cur where cur.group_id = ${group} and cur.id is distinct from ${except}::uuid
     order by (cur.starts_on is null or (now() at time zone cur.timezone)::date < cur.starts_on + cur.days) desc,
              cur.starts_on desc nulls last, cur.created_at desc, cur.id
     limit 1)`;
+
+/**
+ * Кубок без дат бывает двух видов. Настоящий — старый кубок, который стал группой: его видят и удаляют. Заготовка —
+ * пустая строка, которую сервер держит в группе без кубка ради прежних сборок: человек её не видит.
+ * Настоящий узнаётся по тому, что задал человек: состав, приз, пробный режим. События и дуэли признаком не служат:
+ * события сервер планирует сам, и заготовка превращалась бы в кубок без ведома админа. cup — имя таблицы в запросе.
+ */
+export const filledUndatedSql = (cup) =>
+  `(${cup}.starts_on is null and (${cup}.prize is not null or not ${cup}.geofence
+    or exists (select 1 from cup_members filled where filled.cup_id = ${cup}.id)))`;
+/** То же и своё название: у заготовки оно всегда как у группы. */
+export const undatedCupSql = (cup) =>
+  `(${filledUndatedSql(cup)} or (${cup}.starts_on is null and ${cup}.name <> (select own.name from groups own where own.id = ${cup}.group_id)))`;
 
 // Кубок, каким его видят прежние запросы: код приглашения и даты сезона берутся у группы.
 // Даты из Postgres приходят строками 2027-01-03, а не объектами Date: так не съезжает часовой пояс.
@@ -118,6 +131,38 @@ export function createGroupStore({ db, rules, ApiError }) {
     return cup.id;
   }
 
+  /**
+   * Удаляет кубок вместе с тем, что ему принадлежит (состав, итог, дуэли со ставками, события, игры — каскадом).
+   * Участники остаются: participants.cup_id ссылается на кубок с on delete cascade, поэтому сначала все они —
+   * и вышедшие тоже — переводятся на другой кубок группы. Если кубок был единственным, его место занимает заготовка.
+   * Возвращает false, если такого кубка в группе уже нет.
+   */
+  async function removeCup(client, groupId, cupId) {
+    const group = await one(client, "select name from groups where id = $1 for update", [groupId]);
+    const cup = await one(client, "select starts_on from cups where id = $1 and group_id = $2 for update", [cupId, groupId]);
+    if (!group || !cup) return false;
+    const nextCup = async () => (await one(client, `select ${currentCupSql("$1", "$2")} as id`, [groupId, cupId])).id;
+    if (!(await nextCup())) {
+      // Кубок без дат в группе один (cups_open_idx): удаляемый уступает это место заготовке.
+      if (!cup.starts_on) await client.query("update cups set starts_on = current_date where id = $1", [cupId]);
+      await insertCup(client, { groupId, name: group.name, from: cupId });
+    }
+    await client.query("update participants set cup_id = $2 where cup_id = $1", [cupId, await nextCup()]);
+    await client.query("delete from cups where id = $1", [cupId]);
+    await syncLegacy(client, groupId);
+    return true;
+  }
+
+  /** Состав кубка — ровно эти участники. Вышедшие из группы не трогаются: они в составе уже не считаются. */
+  async function setRoster(client, cupId, ids) {
+    await client.query(
+      `delete from cup_members m using participants p
+       where m.cup_id = $1 and p.id = m.participant_id and p.removed_at is null and not (p.id = any($2::uuid[]))`,
+      [cupId, ids],
+    );
+    await client.query("insert into cup_members (cup_id, participant_id) select $1, unnest($2::uuid[]) on conflict do nothing", [cupId, ids]);
+  }
+
   /** Все нынешние участники группы — в состав кубка. */
   const fillRoster = (client, cupId) =>
     client.query(
@@ -133,6 +178,9 @@ export function createGroupStore({ db, rules, ApiError }) {
    * по коду и значит участвовать, даже если кубок уже прошёл). У кубка без дат состава нет: в нём вся группа.
    */
   async function addMember(client, { groupId, riderId, name, isAdmin = false, joinCup = false }) {
+    // Вход ждёт, пока админ удаляет кубок или группу: иначе новый участник пропал бы вместе с удаляемым кубком.
+    const group = await one(client, "select 1 from groups where id = $1 for key share", [groupId]);
+    if (!group) throw new ApiError(404, "no_group", "Группы с таким кодом нет");
     const cupId = await currentCupId(client, groupId);
     const person = await one(
       client,
@@ -332,6 +380,8 @@ export function createGroupStore({ db, rules, ApiError }) {
     syncLegacy,
     createGroup,
     insertCup,
+    removeCup,
+    setRoster,
     fillRoster,
     addMember,
     members,

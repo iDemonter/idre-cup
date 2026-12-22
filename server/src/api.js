@@ -2344,6 +2344,11 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     seasonView,
     sendAvatar,
     resorts,
+    // Записать профилю ачивки, условия которых уже выполнены.
+    awardMedals: async (riderId) => {
+      await rideArchive.flush(riderId);
+      await app.locals.achievements.award(riderId);
+    },
     clearStats: () => statsCache.clear(),
   });
 }

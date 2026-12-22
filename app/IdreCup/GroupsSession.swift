@@ -33,6 +33,14 @@ enum GroupJoin: Equatable {
     case failed
 }
 
+/// Чем закончилось удаление кубка или группы.
+enum RemovalOutcome: Equatable {
+    case done
+    /// Сервер просит ввести название: пропали бы чужие результаты.
+    case needsName
+    case failed
+}
+
 /// Последняя известная группа: с ней вкладки сразу после запуска знают, идёт ли кубок, не дожидаясь сервера.
 enum GroupsCache {
     private static let key = "groupCache"
@@ -61,9 +69,11 @@ extension Session {
     var cupMoment: CupMoment {
         guard let group else { return .playing }
         guard let open = group.cup else {
-            // У группы без кубка сервер всё равно держит строку кубка без дат, и `/v1/me` её отдаёт. Отличить можно
-            // только пробную группу прежней сборки: у неё счёт «где угодно» (`geofence == false`), её кубок идёт
-            // всегда, и для неё всё остаётся как было. У остальных кубка нет: идёт зачёт сезона.
+            // Старый кубок без дат идёт, пока ему не задали даты или не удалили: сервер засчитывает ему любой день,
+            // в составе вся группа. Пустая заготовка сюда не попадает: для неё `undatedCup` — nil.
+            if group.undatedCup != nil { return .playing }
+            // Сервер без `undatedCup`: `/v1/me` отдаёт строку кубка без дат и у группы без кубка. Отличить можно
+            // только пробную группу прежней сборки (`geofence == false`): её кубок идёт всегда.
             if let legacy = cup, legacy.startsOn == nil, !legacy.geofence { return .playing }
             return .none(nil)
         }
@@ -222,6 +232,41 @@ extension Session {
         }
     }
 
+    /// Новое название группы (админ).
+    func renameGroup(to name: String) async {
+        guard let group, !name.isEmpty, name != group.name else { return }
+        await attempt { api in
+            let _: GroupReply = try await api.send("PATCH", "/v1/groups/\(group.id)", body: ["name": name])
+            await refresh()
+        }
+    }
+
+    /// Удалить группу со всеми кубками (админ). Профили, треки, дни и спуски остаются у людей.
+    func deleteGroup(_ group: GroupDetail, confirm name: String?) async -> RemovalOutcome {
+        await remove("/v1/groups/\(group.id)", confirm: name)
+    }
+
+    /// Удалить кубок (админ): его таблицу, итог, дуэли, события и игры. Группа и треки остаются.
+    func deleteCup(_ cup: GroupCup, of group: GroupDetail, confirm name: String?) async -> RemovalOutcome {
+        await remove("/v1/groups/\(group.id)/cups/\(cup.id)", confirm: name)
+    }
+
+    private func remove(_ path: String, confirm name: String?) async -> RemovalOutcome {
+        let payload: [String: Any]? = name.map { ["confirm": $0] }
+        var needsName = false
+        let done = await attempt { api in
+            do {
+                let _: OkReply = try await api.send("DELETE", path, body: payload)
+            } catch let failure as ApiFailure where failure.code == "confirm_name" {
+                needsName = true
+                return
+            }
+            await refresh()
+        }
+        if needsName { return .needsName }
+        return done ? .done : .failed
+    }
+
     /// Убрать участника из группы (админ). Его профиль и треки остаются у него.
     func removeMember(_ person: Person) async {
         guard let group else { return }
@@ -277,12 +322,16 @@ extension Session {
         // Правка: уходит только то, что изменилось.
         var changes: [String: Any] = [:]
         if draft.cleanName != cup.name { changes["name"] = draft.cleanName }
-        if startsOn != cup.startsOn { changes["startsOn"] = startsOn }
-        if endsOn != cup.endsOn { changes["endsOn"] = endsOn }
+        if draft.hasDates {
+            if startsOn != cup.startsOn { changes["startsOn"] = startsOn }
+            if endsOn != cup.endsOn { changes["endsOn"] = endsOn }
+            // Кубок без дат получает даты и состав одним запросом: до этого в нём была вся группа.
+            if cup.isUndated { changes["members"] = members }
+        }
         if draft.cleanPrize != (cup.prize ?? "") { changes["prize"] = prize }
         if let resort = draft.resort, resort != cup.resort?.id { changes["resort"] = resort }
         let payload = changes
-        let lineupChanged = Set(members) != Set(cup.members)
+        let lineupChanged = !cup.isUndated && Set(members) != Set(cup.members)
         return await attempt { api in
             if !payload.isEmpty {
                 let _: GroupCupReply = try await api.send("PATCH", "\(base)/\(cup.id)", body: payload)

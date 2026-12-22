@@ -3,24 +3,47 @@ import SwiftUI
 // Части экранов группы и кубка (Figma, лист «Компоненты · профиль, группа, кубок», 151:977).
 
 /// Карточка группы: название, состав, код приглашения и «Поделиться». Figma GroupCard 151:1095.
+/// Карандаш (свойство «Карандаш») меняет название: он только у админа.
 struct GroupCard: View {
     let name: String
     /// «5 участников · вы админ».
     let caption: String
     let code: String
+    /// Переименовать группу. nil — карандаша нет.
+    var onRename: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ГРУППА")
-                .overlineStyle()
-                .foregroundStyle(Palette.textSecondary)
-            Text(name)
-                .font(Typo.title3)
-                .foregroundStyle(Palette.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(caption)
-                .font(Typo.caption1)
-                .foregroundStyle(Palette.textSecondary)
+            HStack(alignment: .top, spacing: Spacing.m) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("ГРУППА")
+                        .overlineStyle()
+                        .foregroundStyle(Palette.textSecondary)
+                    Text(name)
+                        .font(Typo.title3)
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(caption)
+                        .font(Typo.caption1)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let onRename {
+                    Button(action: onRename) {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Palette.textSecondary)
+                            .frame(width: 34, height: 34)
+                            .background(Palette.raised, in: Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Переименовать группу")
+                    // Зона нажатия 44 pt, а круг стоит по краю карточки, как в макете.
+                    .padding(-5)
+                }
+            }
             HStack(spacing: Spacing.m) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("КОД ПРИГЛАШЕНИЯ")

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Выдуманная группа для снимков экрана и проверки состояний:
-/// `-groupsDemo admin|watching|between|idle|empty|full|offline|loading`.
+/// `-groupsDemo admin|watching|between|idle|undated|empty|full|offline|loading`.
 /// Названия, даты и цифры — как в макетах «Группа», «Новый кубок» и «Прошедший кубок» (Figma 157:6935, 157:7139, 157:7227).
 /// Имена выдуманные. С этим параметром на сервер ничего не уходит (Session.start, GroupsSession.swift).
 enum GroupsDemo: String {
@@ -13,6 +13,8 @@ enum GroupsDemo: String {
     case between
     /// Между кубками, следующий ещё не назначен: админ может создать новый.
     case idle
+    /// Старый кубок без дат, который стал группой с тем же названием: его правят или удаляют.
+    case undated
     /// Только что созданная группа: я один, кубков ещё не было.
     case empty
     /// Группа заполнена: 8 из 8.
@@ -75,6 +77,16 @@ enum GroupsDemo: String {
         )
     }
 
+    static let undatedCupID = "demo-undated"
+
+    /// Кубок, который был до групп: без дат, в составе все.
+    private var undatedCup: GroupCup {
+        GroupCup(
+            id: Self.undatedCupID, name: "Idre Cup", startsOn: nil, endsOn: nil, resort: Self.idre,
+            prize: "Ужин за счёт остальных", state: .upcoming, members: people.map(\.id)
+        )
+    }
+
     private static let pastCups = [
         GroupCup(
             id: areCupID, name: "Åre Cup 2026", startsOn: "2026-03-02", endsOn: "2026-03-08", days: 7,
@@ -94,14 +106,15 @@ enum GroupsDemo: String {
     var detail: GroupDetail {
         let cup: GroupCup?
         switch self {
-        case .empty, .idle: cup = nil
+        case .empty, .idle, .undated: cup = nil
         case .between: cup = openCup(.upcoming)
         default: cup = openCup(.running)
         }
         return GroupDetail(
-            id: "demo-snow", name: "Снежная компания", code: "SNOW27", maxMembers: 8,
+            id: "demo-snow", name: self == .undated ? "Idre Cup" : "Снежная компания", code: "SNOW27", maxMembers: 8,
             me: self == .watching ? Self.yulia : Self.ivan,
-            members: people, cup: cup, pastCups: self == .empty ? [] : Self.pastCups, cupResorts: [Self.idre]
+            members: people, cup: cup, undatedCup: self == .undated ? undatedCup : nil,
+            pastCups: self == .empty || self == .undated ? [] : Self.pastCups, cupResorts: [Self.idre]
         )
     }
 
