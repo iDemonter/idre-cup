@@ -376,6 +376,12 @@ extension Session {
         return try await archive(path)
     }
 
+    /// Ачивки: полученные, уровни и прогресс.
+    func achievements() async throws -> AchievementsReply {
+        if let demo = ArchiveDemo.mode { return try await demo.achievements() }
+        return try await archive("/v1/profile/achievements")
+    }
+
     /// Запрос архива с сервера. Для проверки снимков записывает, чем он кончился (ArchiveCheck).
     private func archive<Reply: Decodable>(_ path: String) async throws -> Reply {
         do {

@@ -14,6 +14,7 @@ import { TV_PAGE } from "./tv.js";
 import { loadResorts, resortOf, seasonDay, seasonTable } from "./season.js";
 import { mountProfiles } from "./profiles.js";
 import { mountMySeasons } from "./my-seasons.js";
+import { mountAchievements } from "./achievements.js";
 import { CUP_COLUMNS, PERSON_COLUMNS, createGroupStore, currentCupSql } from "./group-store.js";
 import { mountGroups } from "./groups.js";
 import { loadPlan } from "./plan.js";
@@ -2292,6 +2293,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
 
   // --- Архив катания и «Мои сезоны»: /v1/profile/seasons…, /v1/profile/days…, /v1/profile/trails….
   const rideArchive = mountMySeasons(app, { db, rules, resorts, riderAuth, ApiError });
+
+  // --- Ачивки профиля: /v1/profile/achievements.
+  app.locals.achievements = mountAchievements(app, { db, rules, resorts, riderAuth, archive: rideArchive });
 
   // --- Запросы профиля: /v1/profile…, /v1/auth/apple….
   mountProfiles(app, {

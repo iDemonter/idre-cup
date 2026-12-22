@@ -67,7 +67,7 @@ enum ArchiveDemo: String {
         return Self.plainTrail(trail)
     }
 
-    private func gate() async throws {
+    func gate() async throws {
         switch self {
         case .offline:
             throw ApiFailure.offline
