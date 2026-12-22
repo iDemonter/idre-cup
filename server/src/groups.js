@@ -3,7 +3,7 @@
 // поэтому менять его можно только вместе с описанием.
 // Работа с базой — group-store.js; расчёт очков, сезона и итога кубка — api.js.
 
-import { PERSON_COLUMNS } from "./group-store.js";
+import { PERSON_COLUMNS, filledUndatedSql, undatedCupSql } from "./group-store.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_CUP_DAYS = 14;
@@ -20,7 +20,7 @@ const CUP_VIEW = `c.id, c.group_id, c.name, to_char(c.starts_on, 'YYYY-MM-DD') a
   extract(epoch from r.saved_at)::float8 as saved_at, r.results->'rows' as result_rows`;
 
 export function mountGroups(app, deps) {
-  const { db, rules, ApiError, groups, limit, riderAuth, activeParticipant, cleanName, cleanDate, loadCup, seasonView, sendAvatar, resorts, clearStats } =
+  const { db, rules, ApiError, groups, limit, riderAuth, activeParticipant, cleanName, cleanDate, loadCup, seasonView, sendAvatar, resorts, awardMedals, clearStats } =
     deps;
 
   const resortName = new Map(resorts.map((resort) => [resort.id, resort.name]));
@@ -29,6 +29,25 @@ export function mountGroups(app, deps) {
   const noGroup = () => new ApiError(404, "no_group", "Такой группы нет или вы в ней не состоите");
   const noCup = () => new ApiError(404, "no_cup", "Такого кубка в группе нет");
   const noMember = () => new ApiError(404, "no_member", "Такого участника в группе нет");
+  /**
+   * Перед удалением кубка или группы: ачивки за дуэли, викторины и дни кубка записываются раз в час, а после
+   * удаления считать их будет не из чего. Сбой расчёта удалению не мешает.
+   */
+  async function keepMedals(groupId) {
+    const people = await db.query("select distinct rider_id as id from participants where group_id = $1", [groupId]);
+    for (const { id } of people.rows) {
+      await awardMedals(id).catch((error) => console.error(`Ачивки профиля ${id} перед удалением не посчитаны`, error));
+    }
+  }
+
+  /**
+   * Строгое подтверждение удаления: название в теле запроса (confirm). Регистр и лишние пробелы не важны.
+   * Приложение спрашивает его само; проверка здесь — чтобы чужие результаты не стёр случайный запрос.
+   */
+  function confirmName(req, name) {
+    const plain = (value) => (typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLowerCase() : null);
+    if (plain(req.body?.confirm) !== plain(name)) throw new ApiError(409, "confirm_name", `Чтобы удалить, введите название: ${name}`, { name });
+  }
   const badDays = () => new ApiError(400, "bad_days", `Кубок длится от 1 до ${MAX_CUP_DAYS} дней`);
 
   const memberJson = (row) => ({ id: row.id, name: row.name, isAdmin: row.is_admin, avatar: row.avatar ?? null, joinedAt: row.joined });
@@ -41,7 +60,7 @@ export function mountGroups(app, deps) {
   }
 
   function cupJson(row, roster) {
-    const state = row.day_offset < 0 ? "upcoming" : row.day_offset < row.days ? "running" : "finished";
+    const state = !row.starts_on ? "undated" : row.day_offset < 0 ? "upcoming" : row.day_offset < row.days ? "running" : "finished";
     const table = row.result_rows ?? null;
     const top = table?.[0];
     // Победитель — единоличное первое место с очками.
@@ -65,17 +84,21 @@ export function mountGroups(app, deps) {
     };
   }
 
-  /** Кубки с датами: по условию where, от новых к старым. Кубка без дат (пробный режим прежних сборок) здесь нет. */
+  const isOpen = (cup) => cup.state === "running" || cup.state === "upcoming";
+
+  /** Кубки по условию where, от новых к старым; настоящий кубок без дат — последним. Пустой заготовки здесь нет. */
   async function cupsWhere(where, values) {
     const found = await db.query(
       `select ${CUP_VIEW} from cups c left join cup_results r on r.cup_id = c.id
-       where c.starts_on is not null and ${where}
-       order by c.starts_on desc, c.created_at desc, c.id`,
+       where (c.starts_on is not null or ${undatedCupSql("c")}) and ${where}
+       order by c.starts_on desc nulls last, c.created_at desc, c.id`,
       values,
     );
     const roster = await db.query(
-      `select m.cup_id, m.participant_id from cup_members m join participants p on p.id = m.participant_id
-       where m.cup_id = any($1::uuid[]) and p.removed_at is null
+      // В кубке без дат — вся группа, как в прежних запросах (group-store.js, roster).
+      `select c.id as cup_id, p.id as participant_id from cups c join participants p on p.group_id = c.group_id
+       where c.id = any($1::uuid[]) and p.removed_at is null
+         and (c.starts_on is null or exists (select 1 from cup_members m where m.cup_id = c.id and m.participant_id = p.id))
        order by p.joined_at, p.id`,
       [found.rows.map((row) => row.id)],
     );
@@ -114,7 +137,9 @@ export function mountGroups(app, deps) {
       maxMembers: rules.maxParticipants,
       me: memberJson(me),
       members: people.map(memberJson),
-      cup: cups.find((item) => item.cup.state !== "finished")?.cup ?? null,
+      cup: cups.find((item) => isOpen(item.cup))?.cup ?? null,
+      // Отдельным полем: прежняя сборка приложения о кубке без дат не знает.
+      undatedCup: cups.find((item) => item.cup.state === "undated")?.cup ?? null,
       pastCups: cups.filter((item) => item.cup.state === "finished").map((item) => item.cup),
       cupResorts: CUP_RESORTS.map(resortJson),
       // Часы, территория и свои даты сезона группы приходят через её текущий кубок.
@@ -146,7 +171,7 @@ export function mountGroups(app, deps) {
         members: byId.get(row.group_id).size,
         me: memberJson(row),
         active: row.id === active?.id,
-        cup: cups.find((item) => item.group === row.group_id && item.cup.state !== "finished")?.cup ?? null,
+        cup: cups.find((item) => item.group === row.group_id && isOpen(item.cup))?.cup ?? null,
       })),
       activeGroup: active?.group_id ?? null,
     };
@@ -254,14 +279,36 @@ export function mountGroups(app, deps) {
       for (const [column, value] of Object.entries(fields)) {
         await client.query(`update groups set ${column} = $2 where id = $1`, [req.group.id, value]);
       }
-      // Кубок без дат прежние сборки показывают под названием группы: оно меняется следом.
+      // Заготовку прежние сборки показывают под названием группы: оно меняется следом. У настоящего кубка название своё.
       if (fields.name) {
-        await client.query("update cups set name = $2 where group_id = $1 and starts_on is null and name = $3", [req.group.id, fields.name, before.name]);
+        await client.query(`update cups set name = $2 where group_id = $1 and starts_on is null and name = $3 and not ${filledUndatedSql("cups")}`, [
+          req.group.id,
+          fields.name,
+          before.name,
+        ]);
       }
       await groups.syncLegacy(client, req.group.id);
     });
     clearStats(); // даты сезона решают, какие дни в зачёте
     res.json({ group: await groupJson(req.group.id, req.rider.id) });
+  });
+
+  // --- Удалить группу со всеми кубками. Профили, треки, дни и спуски остаются у людей (docs/spec-additions-removal-2026-12.md).
+  app.delete("/v1/groups/:group", riderAuth, member, async (req, res) => {
+    adminOnly(req);
+    const { id, me } = req.group;
+    await keepMedals(id);
+    await groups.inTransaction(async (client) => {
+      const group = (await client.query("select name from groups where id = $1 for update", [id])).rows[0];
+      if (!group) throw noGroup();
+      const others = await client.query("select 1 from participants where group_id = $1 and removed_at is null and id <> $2 limit 1", [id, me.id]);
+      if (others.rows.length > 0) confirmName(req, group.name);
+      await client.query("delete from groups where id = $1", [id]);
+    });
+    clearStats();
+    // Активной становится другая группа профиля, если она есть.
+    const next = await activeParticipant(db, req.rider.id, req.me?.id === me.id ? null : (req.me?.id ?? null));
+    res.json({ ok: true, ...(await overview(req.rider.id, next)) });
   });
 
   // --- Новый код приглашения (старый перестаёт работать).
@@ -450,7 +497,8 @@ export function mountGroups(app, deps) {
           from: cups[0].id, // часовой пояс и жильё — как у прежних кубков группы
         });
       }
-      await client.query("insert into cup_members (cup_id, participant_id) select $1, unnest($2::uuid[]) on conflict do nothing", [id, roster]);
+      // Ровно отмеченные: у старого кубка без дат, чьё место занято, мог остаться прежний состав.
+      await groups.setRoster(client, id, roster);
       await groups.syncLegacy(client, groupId);
       return id;
     });
@@ -458,14 +506,14 @@ export function mountGroups(app, deps) {
     res.status(201).json({ cup: await cupOf(groupId, cupId) });
   });
 
-  /** Кубок из адреса: кубок этой группы с датами. */
+  /** Кубок из адреса: кубок этой группы, в том числе без дат. Пустая заготовка — не кубок. */
   async function findCup(req) {
     const id = UUID.test(req.params.cup) ? req.params.cup : null;
     const found = id
       ? await db.query(
           `select id, name, to_char(starts_on, 'YYYY-MM-DD') as starts_on, days,
                   ((now() at time zone timezone)::date - starts_on) as day_offset
-           from cups where id = $1 and group_id = $2 and starts_on is not null`,
+           from cups where id = $1 and group_id = $2 and (starts_on is not null or ${undatedCupSql("cups")})`,
           [id, req.group.id],
         )
       : { rows: [] };
@@ -475,7 +523,7 @@ export function mountGroups(app, deps) {
 
   const finished = () => new ApiError(409, "cup_finished", "Кубок закончился: его уже не изменить");
 
-  // --- Изменить кубок, пока он не закончился.
+  // --- Изменить кубок, пока он не закончился. Кубку без дат даты можно дать здесь же, вместе с составом (members).
   app.patch("/v1/groups/:group/cups/:cup", riderAuth, member, async (req, res) => {
     adminOnly(req);
     const cup = await findCup(req);
@@ -485,6 +533,10 @@ export function mountGroups(app, deps) {
     const moved = ["startsOn", "endsOn", "days"].some((field) => field in body);
     const dates = moved ? cupDates(body, { startsOn: cup.starts_on, days: cup.days }) : null;
     if (Object.keys(fields).length === 0 && !dates) throw new ApiError(400, "bad_request", "Нечего менять");
+    const getsDates = dates !== null && !cup.starts_on;
+    const listed = body.members !== undefined && body.members !== null;
+    if (listed && !getsDates) throw new ApiError(400, "bad_request", "Состав меняется отдельным запросом");
+    const lineup = listed ? cupRoster(body.members, req.group.people) : req.group.people.map((person) => person.id);
 
     await groups.inTransaction(async (client) => {
       const cups = await lockCups(client, req.group.id);
@@ -498,6 +550,9 @@ export function mountGroups(app, deps) {
         cup.id,
         ...columns.map((column) => fields[column]),
       ]);
+      if (getsDates) await groups.setRoster(client, cup.id, lineup);
+      // Кубок, который правил админ, — настоящий: пусть и останется виден, даже если приз сняли, а название стало как у группы.
+      else if (!cup.starts_on) await groups.fillRoster(client, cup.id);
       await groups.syncLegacy(client, req.group.id);
     });
     clearStats(); // могла смениться территория или дата начала
@@ -508,6 +563,7 @@ export function mountGroups(app, deps) {
   app.put("/v1/groups/:group/cups/:cup/members", riderAuth, member, async (req, res) => {
     adminOnly(req);
     const cup = await findCup(req);
+    if (!cup.starts_on) throw new ApiError(409, "cup_undated", "В кубке без дат вся группа: сначала задайте даты");
     if (cup.day_offset >= cup.days) throw finished();
     const roster = cupRoster(req.body?.members, req.group.people);
     await groups.inTransaction(async (client) => {
@@ -529,6 +585,22 @@ export function mountGroups(app, deps) {
     });
     clearStats();
     res.json({ cup: await cupOf(req.group.id, cup.id) });
+  });
+
+  // --- Удалить кубок: любой, в том числе идущий (docs/spec-additions-removal-2026-12.md). Группа, участники и треки остаются.
+  app.delete("/v1/groups/:group/cups/:cup", riderAuth, member, async (req, res) => {
+    adminOnly(req);
+    const { id } = await findCup(req);
+    const [found] = await cupsWhere("c.group_id = $1 and c.id = $2", [req.group.id, id]);
+    if (!found) throw noCup();
+    const { cup } = found;
+    // Чужие результаты могут быть у всего, кроме будущего кубка.
+    if (cup.state !== "upcoming" && cup.members.some((person) => person !== req.group.me.id)) confirmName(req, cup.name);
+    await keepMedals(req.group.id);
+    const removed = await groups.inTransaction((client) => groups.removeCup(client, req.group.id, id));
+    if (!removed) throw noCup();
+    clearStats();
+    res.json({ ok: true, group: await groupJson(req.group.id, req.rider.id) });
   });
 
   // --- Кубок и его сохранённый итог. Чужих личных времён в ответе нет: только моё время на трассах с королём.

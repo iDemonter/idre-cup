@@ -47,6 +47,8 @@ struct GroupCup: Codable, Identifiable, Hashable {
     var winner: Winner?
 
     var isOver: Bool { state == .finished }
+    /// Старый кубок без дат: он был до появления групп. Идёт каждый день, пока ему не задали даты; в составе вся группа.
+    var isUndated: Bool { startsOn == nil }
 
     init(
         id: String, name: String, startsOn: String?, endsOn: String?, days: Int? = nil, resort: Resort? = nil,
@@ -76,7 +78,9 @@ struct GroupCup: Codable, Identifiable, Hashable {
         days = try? container.decode(Int.self, forKey: .days)
         resort = try? container.decode(Resort.self, forKey: .resort)
         prize = try? container.decode(String.self, forKey: .prize)
-        state = (try? container.decode(CupStage.self, forKey: .state)) ?? .finished
+        // Кубок без дат сервер отмечает своим состоянием (`undated`), своего значения здесь нет: `state` остаётся
+        // `.upcoming`, отличает его `isUndated`. Вкладки кубка для него работают (`Session.cupMoment`).
+        state = (try? container.decode(CupStage.self, forKey: .state)) ?? (startsOn == nil ? .upcoming : .finished)
         day = try? container.decode(Int.self, forKey: .day)
         members = (try? container.decode([String].self, forKey: .members)) ?? []
         savedAt = try? container.decode(Double.self, forKey: .savedAt)
@@ -117,6 +121,8 @@ struct GroupDetail: Codable, Equatable {
     var members: [Person]
     /// Идущий или будущий кубок: в группе он один.
     var cup: GroupCup?
+    /// Старый кубок без дат. Пока он есть, новый не создать: ему задают даты или его удаляют.
+    var undatedCup: GroupCup?
     /// Прошедшие, от новых к старым.
     var pastCups: [GroupCup]
     /// Курорты, на которых сейчас можно провести кубок.
@@ -125,15 +131,15 @@ struct GroupDetail: Codable, Equatable {
     var isAdmin: Bool { me.isAdmin }
     var limit: Int { maxMembers ?? 8 }
     var isFull: Bool { members.count >= limit }
-    /// В порядке показа: идущий или будущий, затем прошедшие.
-    var cups: [GroupCup] { (cup.map { [$0] } ?? []) + pastCups }
+    /// В порядке показа: идущий или будущий, без дат, затем прошедшие.
+    var cups: [GroupCup] { [cup, undatedCup].compactMap { $0 } + pastCups }
     var resorts: [GroupCup.Resort] { cupResorts ?? [] }
 
     func member(_ id: String) -> Person? {
         members.first { $0.id == id }
     }
 
-    /// Кубок группы по идентификатору: идущий, будущий или прошедший.
+    /// Кубок группы по идентификатору: идущий, будущий, без дат или прошедший.
     func findCup(_ id: String) -> GroupCup? {
         cups.first { $0.id == id }
     }
@@ -243,6 +249,8 @@ struct CupDraft: Equatable {
     var name = ""
     var startsOn = Date()
     var endsOn = Date()
+    /// Даты заданы. У старого кубка без дат — нет, пока админ их не выберет.
+    var hasDates = true
     /// Курорт из каталога.
     var resort: String?
     var prize = ""
@@ -334,14 +342,15 @@ enum GroupFormat {
         return left >= 0 ? left : nil
     }
 
-    /// «18–24 янв. 2027 · Idre Fjäll».
+    /// «18–24 янв. 2027 · Idre Fjäll». У кубка без дат — только курорт: «БЕЗ ДАТ» сказано в метке.
     static func caption(_ cup: GroupCup) -> String {
-        let parts = [range(cup.startsOn, cup.endsOn) ?? "без дат", cup.resort?.name].compactMap { $0 }
+        let parts = [range(cup.startsOn, cup.endsOn), cup.resort?.name].compactMap { $0 }
         return parts.joined(separator: " · ")
     }
 
-    /// Метка идущего или будущего кубка: «ДЕНЬ 2 ИЗ 7», «ЧЕРЕЗ 5 ДНЕЙ».
+    /// Метка идущего или будущего кубка: «ДЕНЬ 2 ИЗ 7», «ЧЕРЕЗ 5 ДНЕЙ», «БЕЗ ДАТ».
     static func badge(_ cup: GroupCup) -> String? {
+        if cup.isUndated { return "БЕЗ ДАТ" }
         switch cup.state {
         case .running:
             let total = cup.days ?? length(cup.startsOn, cup.endsOn)

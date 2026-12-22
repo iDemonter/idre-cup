@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Прошедший кубок: сохранённая итоговая таблица, майки и короны. Только просмотр. Figma 157:7227.
+/// Прошедший кубок: сохранённая итоговая таблица, майки и короны. Только просмотр; админ может удалить. Figma 157:7227.
 /// Итог сервер сохраняет один раз, на следующий день после последнего дня кубка, и больше не пересчитывает.
 struct PastCupScreen: View {
     let id: String
@@ -9,6 +9,8 @@ struct PastCupScreen: View {
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
     @State private var state: Loadable<PastCupReply> = .loading
+    @State private var removal: Removal?
+    @State private var isRemoved = false
 
     var body: some View {
         ScrollView {
@@ -39,6 +41,10 @@ struct PastCupScreen: View {
                             text: "Сервер сохраняет итог на следующий день после последнего дня кубка, в полдень: к этому времени доходят треки последнего вечера."
                         )
                     }
+                    if let group = session.group, group.isAdmin {
+                        RemovalLink(title: "Удалить кубок") { removal = .cup(reply.cup, in: group) }
+                            .disabled(session.isBusy)
+                    }
                 }
             }
             .padding(Spacing.screen)
@@ -48,6 +54,11 @@ struct PastCupScreen: View {
         .refreshable { await load() }
         // Экран открыт раньше, чем пришли профиль и группа (запуск сразу на нём): загрузка повторится, когда они появятся.
         .task(id: [session.group?.id ?? "", session.hasProfile ? "profile" : ""]) { await load() }
+        .sheet(item: $removal, onDismiss: { if isRemoved { dismiss() } }) { removal in
+            RemovalScreen(removal: removal) { isRemoved = true }
+                .environmentObject(session)
+                .preferredColorScheme(.dark)
+        }
     }
 
     private func load() async {

@@ -131,12 +131,12 @@
 
 ## Группа и кубок как событие
 
-Шаг 3 предложения 16 (21.12.2026): группа живёт годами, кубок — событие в ней. Макеты — тот же раздел [«16 · Профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6392), запросы — `server/API.md`, раздел «Группы и кубки». Модели — `Groups.swift`, запросы — `GroupsSession.swift`; выдуманная группа для снимков и состояний — `GroupsDemo.swift` (`-groupsDemo admin|watching|between|idle|empty|full|offline|loading`). Сервер без групп отвечает на новые запросы 404: тогда приложение работает как раньше (`session.usesGroups == false`, `LegacyGroupScreen`).
+Шаг 3 предложения 16 (21.12.2026): группа живёт годами, кубок — событие в ней. Макеты — тот же раздел [«16 · Профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6392), запросы — `server/API.md`, раздел «Группы и кубки». Модели — `Groups.swift`, запросы — `GroupsSession.swift`; выдуманная группа для снимков и состояний — `GroupsDemo.swift` (`-groupsDemo admin|watching|between|idle|undated|empty|full|offline|loading`). Сервер без групп отвечает на новые запросы 404: тогда приложение работает как раньше (`session.usesGroups == false`, `LegacyGroupScreen`).
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
-| GroupCard | — | `GroupParts.swift` · `GroupCard` (название, состав, код приглашения, «Поделиться») | есть | [151:1095](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1095) |
-| CupHistoryRow | Вид: Идёт / Прошёл | `GroupParts.swift` · `CupHistoryRow` (метка «ДЕНЬ 2 ИЗ 7» или победитель с короной) | есть | [151:1082](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1082) |
+| GroupCard | Карандаш: да / нет | `GroupParts.swift` · `GroupCard` (название, состав, код приглашения, «Поделиться»; карандаш у админа меняет название) | есть | [151:1095](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1095) |
+| CupHistoryRow | Вид: Идёт / Прошёл | `GroupParts.swift` · `CupHistoryRow` (метка «ДЕНЬ 2 ИЗ 7» или «БЕЗ ДАТ», победитель с короной) | есть | [151:1082](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1082) |
 | LeaderboardRow | Вид: Обычная / Своя | `LeaderboardRow.swift` · `LeaderboardRow` (тройка зачёта сезона на экране группы, места с 4-го в прошедшем кубке) | есть | [121:737](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-737) |
 | OpponentCell | Выбран: Нет / Да | `GroupParts.swift` · `OpponentCell` («Кто едет» в `NewCupScreen`) | есть | [31:245](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-245) |
 | StatTile | Вид: Награда | `GroupParts.swift` · `AwardTile` (майки прошедшего кубка: чей зачёт, кто, результат). Имя в коде другое: `StatTile` уже занят видом «Показатель» с другим набором полей | есть | [28:224](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-224) |
@@ -156,10 +156,23 @@
 | Прошедший кубок | `PastCupScreen.swift` | [157:7227](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=157-7227) |
 | Зачёт сезона группы целиком | `GroupScreen.swift` · `GroupSeasonScreen` (`LeaderboardRow.swift` · `SeasonBoard`) | отдельного макета нет: тот же список, что на вкладке «Сезон» |
 
+Управление кубками и группой (22.12.2026), тот же раздел; правила — `docs/spec-additions-removal-2026-12.md`:
+
+| Экран | Код | Макет (тёмная / светлая) |
+|---|---|---|
+| Группа, в которой старый кубок без дат | `GroupScreen.swift` | [252:14089](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14089) / [252:14662](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14662) |
+| Группа, в которой только вы: внизу одна «Удалить группу» | `GroupScreen.swift` | [252:14484](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14484) / [252:14860](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14860) |
+| Кубок без дат: даты «не заданы», состава нет, пока их не выбрали | `NewCupScreen.swift` | [252:14226](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14226) / [252:14696](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14696) |
+| Удалить кубок, нужно ввести название | `RemovalScreen.swift` | [252:14284](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14284) / [252:14722](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14722) |
+| Удалить группу, нужно ввести название | `RemovalScreen.swift` | [252:14354](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14354) / [252:14769](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14769) |
+| Удалить кубок без ввода: будущий или только мой | `RemovalScreen.swift` | [252:14418](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14418) / [252:14816](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=252-14816) |
+
+`RemovalScreen` — лист поверх экрана группы или кубка, собран из `SheetNavBar`, `WarningBanner` (NoticeBanner), `FieldView`, `IdreButton`; строки «что пропадёт» и «что останется» — как в «Удалить профиль». `RemovalLink` — красная текстовая кнопка внизу экрана: «Выйти из группы», «Удалить группу», «Удалить кубок». Для снимков: `-removal cup|group` открывает лист, `-removalName` вписывает название.
+
 Без отдельных макетов, собрано из готовых компонентов — стоит дорисовать в Figma:
 
 - Вкладки «Рейтинг», «Дуэли» и «Вечер», когда кубка нет: `NoCupCard` (EmptyState) и ниже зачёт сезона (`SeasonBoard`). Когда человек в группе, но не в составе идущего кубка: `HintBanner` сверху, кнопки вызова на дуэль нет.
-- Состояния экрана группы: один участник и заполненная группа — `HintBanner` под карточкой группы; группа без кубков — строка текста вместо списка; «нет связи» и загрузка — `GroupFailureView` и `SkeletonList`.
+- Состояния экрана группы: заполненная группа — `HintBanner` под карточкой группы; группа без кубков — строка текста вместо списка; «нет связи» и загрузка — `GroupFailureView` и `SkeletonList`.
 - Экран кубка для того, кто не админ: та же форма без кнопок, с `HintBanner`. В идущем кубке у админа — `HintBanner` «состав можно только дополнять».
 - Прошедший кубок, итог которого ещё не сохранён: `EmptyState`.
 
