@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "collectionMinTrails": 10,
+  "cupMinDays": 3,
+  "throneDays": 3,
+  "comeback": { "minRiders": 5, "topPlace": 3 },
+  "bigTrainRiders": 5,
+  "nearestCount": 3,
+  "groups": [
+    {
+      "id": "riding",
+      "name": "Катание",
+      "items": [
+        { "id": "everest", "name": "Эверест", "condition": "8 849 м перепада за один кубок", "best": "Лучший кубок", "unit": "m", "levels": [8849] },
+        { "id": "vertical", "name": "Вертикаль", "condition": "Перепад за сезон", "best": "Лучший сезон", "unit": "m", "levels": [10000, 50000, 100000] },
+        { "id": "colors", "name": "Все цвета", "condition": "Зелёная, синяя, красная и чёрная трассы за один день", "best": "Лучший день", "unit": "colors", "levels": [4] },
+        { "id": "collection", "name": "Коллекция курорта", "condition": "Все трассы одного курорта", "best": null, "unit": "trails", "levels": [0] },
+        { "id": "marathon", "name": "Марафон", "condition": "Спуски за один день", "best": "Лучший день", "unit": "runs", "levels": [15, 25, 40] },
+        { "id": "traveler", "name": "Путешественник", "condition": "Разные курорты", "best": "Всего", "unit": "resorts", "levels": [3, 6, 11] }
+      ]
+    },
+    {
+      "id": "contest",
+      "name": "Соревнование",
+      "items": [
+        { "id": "duelist", "name": "Дуэлянт", "condition": "Победы в дуэлях", "best": "Всего", "unit": "wins", "levels": [1, 5, 15] },
+        { "id": "regicide", "name": "Цареубийца", "condition": "Отобрать корону у лидера кубка", "best": null, "unit": null, "levels": [1] },
+        { "id": "throne", "name": "Трон", "condition": "Корона одной трассы три дня кубка подряд", "best": "Лучший кубок", "unit": "days", "levels": [3] },
+        { "id": "comeback", "name": "Камбэк", "condition": "С последнего места в тройку за один кубок", "best": null, "unit": null, "levels": [1] },
+        { "id": "everyday", "name": "Без прогулов", "condition": "На склоне каждый день кубка", "best": "Лучший кубок", "unit": "days", "levels": [0] }
+      ]
+    },
+    {
+      "id": "company",
+      "name": "Компания",
+      "items": [
+        { "id": "engineer", "name": "Машинист", "condition": "Возглавить паровоз: стартовать в нём первым", "best": "Всего", "unit": "trains", "levels": [1, 5, 15] },
+        { "id": "train", "name": "Состав", "condition": "Проехать в паровозе из пяти и больше", "best": "Самый длинный", "unit": "riders", "levels": [5] },
+        { "id": "quiz", "name": "Знаток", "condition": "Викторина без единой ошибки", "best": "Лучшая викторина", "unit": "answers", "levels": [0] }
+      ]
+    }
+  ],
+  "firstSteps": ["marathon", "colors", "vertical"]
+}

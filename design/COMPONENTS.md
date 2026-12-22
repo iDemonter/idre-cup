@@ -42,7 +42,10 @@
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
 | LeaderboardRow | Вид: Обычная / Своя; свойства «Сноска видна», «Стрелка видна» | `LeaderboardRow.swift` · `LeaderboardRow` (рейтинг дня, недели и сезона, зачёт на экране группы, итог прошедшего кубка) | есть | [121:737](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-737) |
-| CrownRow | Вид: Обычная / Своя | `RatingScreen.swift` · `crownCard()` | вынести | [28:136](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-136) |
+| CrownRow | Вид: Обычная / Своя | — (заменён CrownRowView, 22.12.2026) | убран | [28:136](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-136) |
+| CrownRowView | Вид: Моя / Отобрать / Чужая | `CrownsBoard.swift` · `CrownRowView`; экран целиком — `CrownsBoard` | есть | [254:1023](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-1023) |
+| CrownMark | — | `CrownsBoard.swift` · `CrownMark` (карта Apple), `TerrainView.swift` · `showFreeCrowns()` (модель) | есть | [254:1026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-1026) |
+| FreeCrownsBar | свойство «Название» | `CrownsBoard.swift` · `FreeCrownsBar`; в панели карты — вариант MapBottomPanel «Свободные короны» [254:14933](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-14933) | есть | [254:1035](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-1035) |
 | EventCard | Состояние: Идёт / Итог | `EventsCard.swift` · `running()`, `finished()` | есть (`EventsCard`) | [121:781](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-781) |
 | EventEntry | Выполнил: Нет / Да | `EventsCard.swift` · строка участника в `running()` | вынести | [121:746](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-746) |
 | DuelCard | Состояние: Вызов / Идёт / Итог | `DuelsScreen.swift` · `incomingCard()`, `runningCard()`, `pastRow()` | вынести | [123:749](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=123-749) |
@@ -111,7 +114,7 @@
 | Вход · первый запуск | `SignInScreen.swift` · `SignInWelcomeStep` | [154:6410](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6410) |
 | Имя и аватар | `SignInScreen.swift` · `SignInNameStep` | [154:6449](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6449) |
 | Рейтинг · без группы | `RatingScreen.swift` · `soloBoard` | [154:6480](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6480) |
-| Профиль | `ProfileScreen.swift` | [155:6511](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6511) |
+| Профиль | `ProfileScreen.swift` | [146:3661](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=146-3661), см. «Ачивки и профиль» |
 | Вход и устройства | `DevicesScreen.swift` | [155:6599](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6599) |
 | Удалить профиль | `DeleteProfileScreen.swift` | [155:6660](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6660) |
 | Новая группа · вход по коду, имя занято | `NewGroupScreen.swift` | [157:6881](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=157-6881) |
@@ -182,6 +185,37 @@
 - Не перенесено на сервер с группами (в макетах шага 3 этого нет): «пробный кубок» (счёт вне Idre, `geofence`), свои даты сезона, новый код приглашения, код возврата для участника от админа. На сервере без групп всё это по-прежнему в `LegacyGroupScreen`.
 
 
+## Ачивки и профиль
+
+22.12.2026: предложение 15 в коде. Правила — [docs/spec-additions-achievements-2026-12.md](../docs/spec-additions-achievements-2026-12.md), запрос — `server/API.md`, раздел «Ачивки». Модель и подписи — `Achievements.swift`, выдуманные данные для снимков — `AchievementsDemo.swift` (тот же ключ `-seasonsDemo`, что у архива).
+
+| Компонент Figma | Варианты | Код | Статус | Узел |
+|---|---|---|---|---|
+| AchievementBadge | Состояние: Получена / Закрыта (вида «Скрытая» в коде нет: скрытых ачивок нет) | `AchievementParts.swift` · `AchievementBadge` | есть | [143:878](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-878) |
+| AchievementCell | свойства «Название», «Подпись» | `AchievementParts.swift` · `AchievementCell` | есть | [143:879](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-879) |
+| AchievementRow | Состояние: В процессе / Описание | `AchievementParts.swift` · `AchievementRow` (ближайшие медали в профиле) | есть | [143:968](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-968) |
+| AchievementShelf | свойство «Счётчик» | `AchievementParts.swift` · `AchievementShelf` | есть | [255:10589](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-10589) |
+| Achievement/… (рисунки) | 14 ачивок, 24 рисунка | `Assets.xcassets/Medals` · `medal-<id>`, у ачивок с уровнями `medal-<id>-1…3` | есть | [141:1415](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=141-1415) |
+
+| Экран | Код | Макет |
+|---|---|---|
+| Профиль: медали и цифры | `ProfileScreen.swift`, цифры — `SeasonFigures.swift` | [146:3661](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=146-3661) |
+| Профиль: ещё не катался | `ProfileScreen.swift` · `nearest()` | [255:11065](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-11065) |
+| Ачивки | `AchievementsScreen.swift` | [146:4080](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=146-4080) |
+| Лист ачивки: с уровнями | `AchievementsScreen.swift` · `AchievementSheet` | [147:4666](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=147-4666) |
+| Лист ачивки: один уровень | `AchievementsScreen.swift` · `AchievementSheet` | [255:11938](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-11938) |
+
+Медали — SVG из общего экспорта рисунков (141:1415), разрезанного по одной; маски заменены обрезкой по контуру. Новую или изменённую медаль экспортировать так же и класть с `preserves-vector-representation`.
+
+Отличия от макетов:
+
+- Мягкой тени под медалью нет: фильтры SVG каталог ассетов Xcode не гарантирует.
+- Порядок ачивок и цифры приходят с сервера, на снимках с сервера они не такие, как в макете.
+- Состояний загрузки и ошибки в макетах нет. Профиль при загрузке показывает `SkeletonList`; чего сервер не отдал (нет связи, прежняя версия), того раздела нет, а вместо цифр остаётся строка «Мои сезоны». Экран «Ачивки» при ошибке показывает `ArchiveFailureView`.
+- Если в текущем сезоне дней ещё нет, а раньше были, цифры — за всё время, заголовок «ВСЁ ВРЕМЯ».
+- Строка привязки Apple ID (`appleRow`) в макете не нарисована; она стоит первой в «Настройках» и только у тех, кто Apple ID не привязал.
+- Нет в коде: слайд «Новая ачивка» в церемонии и «У кого ещё есть». Сначала нужно решить, что из ачивок видит группа.
+
 ## Мои сезоны
 
 Шаг 2 предложения 16 (21.12.2026): личная статистика профиля из архива дней на сервере (`server/API.md`, раздел «Мои сезоны»). Группа не нужна. Запросы и модели — `Archive.swift`; выдуманный архив для снимков и состояний — `ArchiveDemo.swift` (`-seasonsDemo full|empty|offline|unreadable|loading`).
@@ -205,8 +239,8 @@
 | День · только просмотр | `PastDayScreen.swift` | [156:6839](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=156-6839) |
 | История по трассе | `TrailHistoryScreen.swift` | [156:6929](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=156-6929) |
 | Рейтинг · без группы, «Мои цифры» | `SoloSeasonFigures.swift` (в `RatingScreen` · `soloBoard`) | [154:6480](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6480) |
-| Профиль, строка «Мои сезоны» | `ProfileScreen.swift` | [155:6511](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6511) |
-| Удалить профиль, строка «„Мои сезоны“ и рекорды» | `DeleteProfileScreen.swift` | [155:6660](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6660) |
+| Профиль, цифры сезона со ссылкой «Мои сезоны» | `SeasonFigures.swift` | [146:3661](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=146-3661) |
+| Удалить профиль, строка «„Мои сезоны“ и ачивки» | `DeleteProfileScreen.swift` | [155:6660](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=155-6660) |
 | Повтор прошлого дня | `ReplayView.swift` (с `day` и `model`): свой трек линией на модели курорта | отдельного макета нет |
 
 Собрано из готового, своих компонентов в Figma не имеют: «Показать все N дней» (`SeasonParts.swift` · `ShowAllButton`, текстовая кнопка), состояние «не загрузилось» (`ArchiveFailureView` поверх EmptyState: «Нет связи» — только когда сервер не ответил; «Не удалось прочитать ответ» — ответ пришёл, но не разобран; остальное — «Не удалось загрузить» с текстом сервера), загрузка (SkeletonList), пустой сезон (EmptyState).
@@ -273,10 +307,6 @@
 | ResortRow | Вид: Курорт / Горка / Здесь | 11 · `ResortPicker.swift` · `ResortRow` (вида «Здесь» пока нет: Idre всегда в «Рядом») | есть | [57:531](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-531) |
 | ResortPickerSheet | — (лист .large) | 11 · `ResortPicker.swift` · `ResortPickerSheet` (меню `otherResortsChip` убрано) | есть | [107:614](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=107-614); макет предложения — [57:532](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-532) |
 | HillInfoSheet | — (лист .medium) | 11 · `ResortPicker.swift` · `HillInfoSheet` (встроен в нижнюю панель карты, не отдельный лист) | есть | [57:619](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=57-619) |
-| AchievementBadge | Состояние: Получена / Закрыта / Скрытая; свойство «Рисунок» подменяет медаль | 15 · ачивки: медаль в профиле, списке, на листе и в церемонии | новое | [143:878](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-878) |
-| Achievement/… (рисунки медалей) | 18 медалей и «Скрытая»; у Вертикали, Марафона, Путешественника, Дуэлянта и Машиниста — Уровень: 1 / 2 / 3 (бронза, серебро, золото) | 15 · векторные ассеты, по одному на ачивку и уровень; сюжеты сгенерированы в Figma AI, рамку рисует скрипт | новое | [141:1415](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=141-1415) |
-| AchievementCell | свойства «Название», «Подпись» | 15 · ячейка сетки ачивок | новое | [143:879](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-879) |
-| AchievementRow | Состояние: В процессе / Получена / Описание | 15 · строка списка ачивок с прогрессом | новое | [143:968](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-968) |
 | StatChartTile | Вид: Столбики А / Столбики Б / Точки / Число | 15 · плитки с цифрами по дням кубка в профиле (не путать с `StatTile`) | новое | [143:1013](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-1013) |
 | StoryCard · слайд «Ачивка» | — | 15 · церемония; если примем — станет вариантом StoryCard «Слайд=Ачивка» | новое | [145:954](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=145-954) |
 | SignInWithAppleButton | Стиль: Белая / Чёрная | 16 · первый запуск; системная кнопка из AuthenticationServices, цвета задаёт система (белая на тёмной теме, чёрная на светлой) | новое (системная) | [151:985](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-985) |
@@ -287,9 +317,13 @@
 | JoinGroupCard | — | 16 · вкладка рейтинга, пока у профиля нет группы: «Создать группу», «Войти по коду» | новое | [151:1083](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1083) |
 | GroupCard | свойства «Название», «Подробности», «Код» | 16 · карточка группы с кодом приглашения; вид как у CupCard | новое | [151:1095](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-1095) |
 
-Предложение 15 (20.12.2026) — раздел [«15 · Ачивки и плитки с цифрами»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=146-3647), компоненты — на [листе 20.12.2026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=139-4135). Кода и правил в спецификации пока нет. Золото, серебро и бронза медалей живут внутри рисунков, новых токенов цвета не добавлено. Закрытая медаль в Figma — режим наложения «Яркость» с непрозрачностью 0,55; в коде ему ближе всего `.saturation(0).opacity(0.55)`.
+Предложение 15 (20.12.2026) — раздел [«15 · Ачивки и плитки с цифрами»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=146-3647), компоненты — на [листе 20.12.2026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=139-4135). Код и отличия от макетов — раздел «Ачивки и профиль» выше. Золото, серебро и бронза медалей живут внутри рисунков, новых токенов цвета не добавлено. Закрытая медаль в Figma — режим наложения «Яркость» с непрозрачностью 0,55; в коде ему ближе всего `.saturation(0).opacity(0.55)`.
 
 Предложение 16 (20.12.2026) — раздел [«16 · Профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6392), компоненты — на [листе «профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-977). Поведение — в [docs/spec-additions-profiles-2026-12.md](../docs/spec-additions-profiles-2026-12.md); вход в макетах сразу через Apple. 14 экранов в тёмной и светлой теме: первый запуск, профиль, «Мои сезоны», группа, кубок как событие. Код: шаги 1–3 — разделы «Вход, профиль, группа», «Мои сезоны» и «Группа и кубок как событие» выше. Из готового в экранах: MeCard, SegmentedPicker, FieldView, StatChartTile, StatTile, SeasonDayRow, DayFacts, ReplayButton, SegmentRow, LeaderboardRow, TopThree, PeopleCard, OpponentCell, SeasonCrownRow, NoticeBanner.
+
+Предложение 17 (22.12.2026) — раздел [«17 · Короны»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-14594), компоненты — на [листе «короны и главный экран»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-987). Поведение — в [docs/spec-additions-crowns-2026-12.md](../docs/spec-additions-crowns-2026-12.md). Код есть: `CrownsBoard.swift`, режим «Свободные короны» в `MapScreen.swift` и `TerrainView.swift`; выдуманные короны для снимков — `CrownsDemo.swift` (`-crownsDemo full|empty` вместе с `-groupsDemo`).
+
+Предложение 18 (22.12.2026) — раздел [«18 · С чего начинается приложение»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9547): вкладка «Главная» в восьми состояниях, вне кубка три вкладки вместо пяти. Кода и правил в спецификации пока нет, ждёт решения. Новые компоненты на том же листе (все «новое»): HomeSeasonCard [255:9161](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9161), GroupNewsRow [255:9169](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9169), WelcomeCard [255:9180](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9180), HomeSectionBar [255:9233](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9233).
 
 ## Токены
 
@@ -308,7 +342,7 @@
 
 | Где | Что | Код |
 |---|---|---|
-| CrownRow | корона `.bounce` при смене короля | `RatingScreen.swift` · `crownCard` |
+| CrownRowView | корона `.bounce` при смене короля | `CrownsBoard.swift` · `CrownRowView` |
 | SectionBar | флажки «Дуэли» `.wiggle`, пока ждёт вызов; красная точка `.pulse` | `RootView.swift` · `sectionBar` |
 | «Сегодня» | `.impact(weight: .heavy)`, когда моё место за день улучшилось | `RatingScreen.swift` · `myDayPlace` |
 | «Дуэли» | `.success`, когда мой вызов приняли или дуэль выиграна | `DuelsScreen.swift` · `goodNews` |

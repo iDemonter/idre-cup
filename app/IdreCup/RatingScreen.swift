@@ -79,7 +79,11 @@ struct RatingScreen: View {
     /// Лист профиля, открытый сразу на форме нового кубка: кнопка админа между кубками.
     @State private var showsNewCup = false
 
-    init() {
+    /// Строка «Свободные короны»: открыть карту с коронами на свободных трассах.
+    private let showFreeCrowns: () -> Void
+
+    init(showFreeCrowns: @escaping () -> Void) {
+        self.showFreeCrowns = showFreeCrowns
         // Для снимков экрана: -ratingTab week -showProfile YES.
         let defaults = UserDefaults.standard
         let asked = defaults.string(forKey: "ratingTab")
@@ -502,76 +506,14 @@ struct RatingScreen: View {
         return joined(parts)
     }
 
-    /// Короны: у каждой зачётной трассы король с лучшим временем недели. Рядом своё лучшее время.
+    /// Короны: мои, те, что можно отобрать, и путь к свободным (CrownsBoard).
     @ViewBuilder
     private var crownList: some View {
         if let crowns {
-            let taken = crowns.trails.filter { $0.holder != nil }
-            let free = crowns.trails.filter { $0.holder == nil }
-            note("Корона у того, кто быстрее всех прошёл трассу сверху донизу. Каждая корона на конец дня даёт +2 очка, отобрать её можно в любой момент.")
-            VStack(spacing: 8) {
-                ForEach(taken) { row in
-                    crownCard(row)
-                }
-            }
-            if !free.isEmpty {
-                Text("СВОБОДНЫЕ КОРОНЫ · \(free.count)")
-                    .font(Typo.overline)
-                    .foregroundStyle(Palette.textSecondary)
-                    .padding(.top, 6)
-                Text(free.map { "\(Format.trail($0.number)) \($0.name)" }.joined(separator: " · "))
-                    .font(Typo.caption1)
-                    .foregroundStyle(Palette.textSecondary)
-            }
+            CrownsBoard(reply: crowns, isPlaying: session.cupMoment == .playing, showFreeCrowns: showFreeCrowns)
         } else {
             SkeletonList()
         }
-    }
-
-    private func crownCard(_ row: CrownRow) -> some View {
-        let holder = row.holder
-        let isMine = holder?.id == session.me?.id
-        return HStack(spacing: 12) {
-            Text(Format.trail(row.number))
-                .font(Typo.subheadline)
-                .foregroundStyle(Palette.textPrimary)
-                .frame(width: 34, height: 34)
-                .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.name)
-                    .font(Typo.callout)
-                    .foregroundStyle(Palette.textPrimary)
-                    .lineLimit(1)
-                Text(row.mine.map { "моё время \(Format.lap($0))" } ?? "я здесь ещё не был")
-                    .font(Typo.caption1)
-                    .foregroundStyle(Palette.textSecondary)
-            }
-            Spacer(minLength: 8)
-            if let holder {
-                VStack(alignment: .trailing, spacing: 2) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "crown.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            // Предложение 5: корона подпрыгивает, когда её отобрали.
-                            .symbolEffect(.bounce, value: holder.id)
-                        Text(holder.name ?? "?")
-                            .font(Typo.caption1)
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(Palette.accentText)
-                    Text(Format.lap(holder.seconds))
-                        .font(Typo.headline)
-                        .foregroundStyle(Palette.textPrimary)
-                }
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .stroke(Palette.accent.opacity(isMine ? 0.7 : 0), lineWidth: 1.5)
-        )
     }
 
     private func sectionTitle(_ text: String) -> some View {

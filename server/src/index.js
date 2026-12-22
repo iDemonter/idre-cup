@@ -43,6 +43,13 @@ if (app.locals.groups) {
   setInterval(saveDue, 600_000).unref();
 }
 
+// Ачивки: полученное записывается раз в час у всех, даже если человек профиль не открывал.
+if (app.locals.achievements) {
+  const sweep = () => app.locals.achievements.sweep().catch((error) => console.error("Ачивки не посчитаны", error));
+  sweep();
+  setInterval(sweep, 3_600_000).unref();
+}
+
 const server = app.listen(port, () => {
   console.log(`Idre Cup server ${version} слушает порт ${port}`);
 });

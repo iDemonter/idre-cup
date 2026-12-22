@@ -16,7 +16,7 @@ struct MapScreen: View {
     @EnvironmentObject private var session: Session
     /// Скачанные аватары друзей для кружков на карте: ключ «id-версия».
     @State private var friendPhotos: [String: UIImage] = [:]
-    /// Короны по номеру трассы: для карточки трассы. Загружаются, когда трассу выбрали.
+    /// Короны по номеру трассы: для карточки трассы и режима «Свободные короны». Загружаются, когда понадобились.
     @State private var crowns: [Int: CrownRow] = [:]
     @State private var position: MapCameraPosition
     @State private var look: MapLook
@@ -54,14 +54,17 @@ struct MapScreen: View {
 
     /// Запрос из «Моего дня» показать своё место (сбор лыжной школы): меняется на каждое нажатие.
     private let focus: MapFocus?
+    /// Режим «Свободные короны»: включает экран корон, выключает крестик или уход с карты.
+    @Binding private var showsFreeCrowns: Bool
     /// Для снимков экрана: -focusPlace «Наш домик» открывает карту на своём месте, когда придёт план.
     @State private var askedFocus = UserDefaults.standard.string(forKey: "focusPlace")
 
     private static let overviewName = "Обзор"
     private static let overviewDistance: Double = 9_500
 
-    init(data idreData: PisteData, terrain idreTerrain: TerrainData?, focus: MapFocus? = nil) {
+    init(data idreData: PisteData, terrain idreTerrain: TerrainData?, focus: MapFocus? = nil, showsFreeCrowns: Binding<Bool>) {
         self.focus = focus
+        _showsFreeCrowns = showsFreeCrowns
         let idre = ResortModel.idre(data: idreData, terrain: idreTerrain)
         idreModel = idre
         // Вид, зону и модель курорта можно задать при запуске: -look Спутник -preset Nord -model are.
@@ -265,6 +268,7 @@ struct MapScreen: View {
                     familyPlaces: familyPlaces,
                     textureName: model.textureName,
                     slopes: slopes,
+                    freeCrowns: freeCrowns ?? [],
                     headerBottom: headerBottom
                 )
                     // Другой курорт — другая сцена: строим её заново. Значки личного плана добавляются в готовую сцену.
@@ -384,7 +388,7 @@ struct MapScreen: View {
                     Button {
                         selectedID = piste.id
                     } label: {
-                        PisteBadge(piste: piste, isSelected: piste.id == selected?.id || (piste.number != nil && piste.number == selected?.number), isClosed: isClosed(piste))
+                        PisteBadge(piste: piste, isSelected: piste.id == selected?.id || (piste.number != nil && piste.number == selected?.number), isClosed: isClosed(piste), hasFreeCrown: hasFreeCrown(piste))
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -580,6 +584,9 @@ struct MapScreen: View {
             } else if let place = selectedPlace, showsModel || place.isFamily {
                 placeCard(place)
                     .padding(.horizontal, Spacing.m)
+            } else if isCrownMapOn {
+                FreeCrownsBar(count: freeCrowns?.count) { showsFreeCrowns = false }
+                    .padding(.horizontal, Spacing.m)
             }
 
             if let other = otherResort {
@@ -612,6 +619,49 @@ struct MapScreen: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous).stroke(Palette.glassStroke, lineWidth: 1))
         .padding(.horizontal, Spacing.m)
         .padding(.bottom, Spacing.s)
+        .onChange(of: showsFreeCrowns, initial: true) { _, isOn in
+            if isOn { openCrownMap() }
+        }
+        // Ключ включает вход в кубок, как у карточки трассы.
+        .task(id: "\(showsFreeCrowns)-\(session.phase == .signedIn)") {
+            while showsFreeCrowns, !Task.isCancelled {
+                await loadCrowns()
+                try? await Task.sleep(for: .seconds(20))
+            }
+        }
+    }
+
+    // MARK: - Свободные короны
+
+    /// Короны считаются только на трассах Idre: на другом курорте режим молчит.
+    private var isCrownMapOn: Bool { showsFreeCrowns && model.isIdre && otherResort == nil }
+
+    /// Номера свободных трасс в режиме «Свободные короны»; nil — режим выключен или короны ещё не пришли.
+    private var freeCrowns: Set<Int>? {
+        guard isCrownMapOn, !crowns.isEmpty else { return nil }
+        return Set(crowns.values.filter { $0.holder == nil }.map(\.number))
+    }
+
+    private func hasFreeCrown(_ piste: Piste) -> Bool {
+        guard isCrownMapOn, let number = piste.number, let row = crowns[number] else { return false }
+        return row.holder == nil
+    }
+
+    private func loadCrowns() async {
+        guard let reply = await session.crowns() else { return }
+        crowns = Dictionary(reply.trails.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Вся гора Idre на модели, без открытых карточек.
+    private func openCrownMap() {
+        if idreModel.terrain != nil { look = .model }
+        otherResort = nil
+        otherConditions = nil
+        selectedID = nil
+        selectedPlace = nil
+        isPlacingHome = false
+        model = idreModel
+        apply(preset: MapScreen.overviewName, model: idreModel.overview, camera: idreModel.overviewMapCamera)
     }
 
     // MARK: - Жильё
@@ -783,9 +833,7 @@ struct MapScreen: View {
         .background(Palette.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         // Ключ включает вход в кубок: карточка могла открыться раньше, чем приложение узнало участника.
         .task(id: "\(piste.id)-\(session.phase == .signedIn)") {
-            if let reply = await session.crowns() {
-                crowns = Dictionary(reply.trails.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
-            }
+            await loadCrowns()
         }
     }
 
@@ -1049,6 +1097,8 @@ private struct PisteBadge: View {
     /// На карте трасса без номера подписана именем; в карточке имя и так рядом.
     var showsName = true
     var isClosed = false
+    /// Режим «Свободные короны»: маленькая корона справа сверху.
+    var hasFreeCrown = false
 
     private var closedInk: Color { piste.difficulty == "black" ? Color.white.opacity(0.6) : piste.color }
 
@@ -1073,6 +1123,11 @@ private struct PisteBadge: View {
     private var shaped: some View {
         // Предложение 11: форма по сложности (круг, квадрат, шестиугольник, ромб).
         ShapedPisteBadge(text: piste.badgeText, difficulty: piste.difficulty, color: piste.color, size: size, isSelected: isSelected, isClosed: isClosed)
+            .overlay(alignment: .topTrailing) {
+                if hasFreeCrown {
+                    CrownMark().offset(x: 6, y: -6)
+                }
+            }
     }
 }
 

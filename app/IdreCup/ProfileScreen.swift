@@ -4,7 +4,8 @@ import SwiftUI
 import ImagePlayground
 #endif
 
-/// Профиль: аватар и имя, мои группы и выбор активной, вход и устройства, удаление профиля. Figma 155:6511.
+/// Профиль: сверху человек, медали и цифры сезона, ниже группы, внизу вход, устройства и удаление. Figma 146:3661.
+/// Кто ещё не катался, вместо нулей видит ближайшие медали: Figma 255:11065.
 /// Группа открывается своим экраном (`GroupScreen`), из неё — кубки: новый, идущий и прошедшие.
 /// На сервере, который ещё не знает о профилях (`session.profile == nil`), остаётся прежний набор: одна группа и выход из кубка.
 struct ProfileScreen: View {
@@ -16,6 +17,8 @@ struct ProfileScreen: View {
         case delete
         /// «Мои сезоны», прошлый день (идентификатор дня) и история по трассе (трасса и сезон; без сезона — за всё время).
         case seasons
+        /// «Ачивки»: все медали по группам.
+        case achievements
         case day(String)
         case trail(String, String?)
         /// Из группы: новый кубок, идущий или будущий (идентификатор), прошедший и зачёт сезона целиком.
@@ -33,21 +36,32 @@ struct ProfileScreen: View {
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var asksSignOut = false
     @State private var restoreCode: RestoreCode?
-    /// Сезоны профиля: подпись строки «Мои сезоны».
-    @State private var seasons: MySeasonsReply?
+    /// Медали и цифры профиля; nil — ещё загружаются.
+    @State private var summary: Summary?
+
+    /// Личное с сервера. Чего сервер не отдал (прежняя версия, нет связи), того на экране нет.
+    private struct Summary {
+        var achievements: AchievementsReply?
+        /// «СЕЗОН 2026/27» или «ВСЁ ВРЕМЯ», если в текущем сезоне ещё не катались.
+        var title = ""
+        var season: MySeasonReply?
+        /// Дней в архиве нет совсем.
+        var isNewcomer = false
+    }
 
     /// `start` — экраны, открытые сразу: вкладка рейтинга без группы ведёт прямо в «Мои сезоны».
     init(start: [Route]? = nil) {
         _path = State(initialValue: start ?? ProfileScreen.launchPath)
     }
 
-    /// Для снимков экрана: `-profileRoute group|newGroup|devices|delete|seasons|day|trail|newCup|cup|pastCup|groupSeason`
+    /// Для снимков экрана: `-profileRoute group|newGroup|devices|delete|achievements|seasons|day|trail|newCup|cup|pastCup|groupSeason`
     /// сразу открывает этот экран. День и трассу задают `-archiveDay` и `-archiveTrail`, кубок — `-cupID`;
     /// без них — день, трасса и кубки из демо-данных.
     private static var launchPath: [Route] {
         let defaults = UserDefaults.standard
         switch defaults.string(forKey: "profileRoute") {
         case "seasons": return [.seasons]
+        case "achievements": return [.achievements]
         case "day": return [.seasons, .day(defaults.string(forKey: "archiveDay") ?? ArchiveDemo.bestDayID)]
         case "trail": return [.seasons, .trail(defaults.string(forKey: "archiveTrail") ?? "idre:28", nil)]
         case "group": return [.group]
@@ -81,25 +95,15 @@ struct ProfileScreen: View {
                             .font(Typo.caption1)
                             .foregroundStyle(Palette.error)
                     }
-                    if session.profile != nil, session.hasAppleLogin == false {
-                        appleRow
-                    }
-                    if session.profile != nil || ArchiveDemo.mode != nil {
-                        NavigationLink(value: Route.seasons) {
-                            NavRow(symbol: "chart.bar.fill", title: "Мои сезоны", caption: seasonsCaption)
-                        }
-                        .buttonStyle(.plain)
+                    if hasArchive {
+                        personal
                     }
 
                     SectionTitle("МОИ ГРУППЫ")
                     groupRows
                     if session.cup != nil || session.group != nil {
                         NavigationLink(value: Route.group) {
-                            NavRow(
-                                symbol: "person.2.fill",
-                                title: "Открыть группу",
-                                caption: session.usesGroups ? "Код приглашения, кубки, зачёт сезона, участники" : "Участники, код приглашения, настройки"
-                            )
+                            NavRow(symbol: "person.2.fill", title: "Открыть группу")
                         }
                         .buttonStyle(.plain)
                     }
@@ -110,16 +114,14 @@ struct ProfileScreen: View {
                         }
                         .buttonStyle(.plain)
 
-                        SectionTitle("ПРОФИЛЬ")
+                        SectionTitle("НАСТРОЙКИ")
+                        if session.hasAppleLogin == false {
+                            appleRow
+                        }
                         NavigationLink(value: Route.devices) {
-                            NavRow(symbol: "key", title: "Вход и устройства", caption: devicesCaption)
+                            NavRow(symbol: "key", title: "Вход и устройства", value: devicesValue)
                         }
                         .buttonStyle(.plain)
-
-                        Text("Треки, дни и спуски принадлежат профилю. Выход из группы их не трогает.")
-                            .font(Typo.caption1)
-                            .foregroundStyle(Palette.textSecondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
 
                         NavigationLink(value: Route.delete) {
                             Text("Удалить профиль")
@@ -153,8 +155,8 @@ struct ProfileScreen: View {
             await session.loadDevices()
         }
         .task(id: session.profile?.id) {
-            // Сервер без архива дней ответит ошибкой: тогда у строки остаётся общая подпись.
-            if let fresh = try? await session.mySeasons() { seasons = fresh }
+            guard hasArchive else { return }
+            await loadSummary()
         }
         .onChange(of: pickedPhoto) { _, item in
             guard let item else { return }
@@ -205,6 +207,8 @@ struct ProfileScreen: View {
             DevicesScreen(onClose: { dismiss() })
         case .delete:
             DeleteProfileScreen(onClose: { dismiss() })
+        case .achievements:
+            AchievementsScreen(known: summary?.achievements, onClose: { dismiss() })
         case .seasons:
             SeasonsScreen(onClose: { dismiss() })
         case .day(let id):
@@ -214,24 +218,89 @@ struct ProfileScreen: View {
         }
     }
 
-    // MARK: - Мои сезоны
-
     /// День открыт из истории по трассе: «назад» ведёт к ней, а не к списку сезона.
     private var cameFromTrail: Bool {
         guard path.count >= 2, case .trail = path[path.count - 2] else { return false }
         return true
     }
 
-    /// «2026/27 · 6 дней · 9 840 м»: текущий сезон, а если в нём ещё не катались — итог за всё время.
-    private var seasonsCaption: String {
-        guard let seasons else { return "Дни, личные рекорды и история по трассам" }
-        if let current = seasons.seasons.first(where: { $0.id == seasons.current }), current.days > 0 {
-            return "\(current.name) · \(Archive.daysCount(current.days)) · \(Format.meters(current.vertical)) м"
+    // MARK: - Медали и цифры
+
+    /// Архив дней и ачивки есть только у профиля; для снимков — на выдуманных данных.
+    private var hasArchive: Bool {
+        session.profile != nil || ArchiveDemo.mode != nil
+    }
+
+    @ViewBuilder
+    private var personal: some View {
+        if let summary {
+            if let achievements = summary.achievements {
+                if achievements.earned > 0 {
+                    NavigationLink(value: Route.achievements) {
+                        AchievementShelf(reply: achievements)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    nearest(achievements, isNewcomer: summary.isNewcomer)
+                }
+            }
+            if let season = summary.season {
+                SeasonFigures(title: summary.title, season: season) {
+                    path.append(.seasons)
+                }
+            } else if !summary.isNewcomer {
+                // Цифры не пришли: в «Мои сезоны» всё равно можно зайти и попробовать ещё раз.
+                NavigationLink(value: Route.seasons) {
+                    NavRow(symbol: "chart.bar.fill", title: "Мои сезоны")
+                }
+                .buttonStyle(.plain)
+            }
+        } else {
+            SkeletonList(rows: 1)
         }
-        if seasons.all.days > 0 {
-            return "Всё время · \(Archive.daysCount(seasons.all.days)) · \(Format.meters(seasons.all.vertical)) м"
+    }
+
+    /// Ни одной медали: до каких ближе всего. Нажатие открывает все.
+    @ViewBuilder
+    private func nearest(_ achievements: AchievementsReply, isNewcomer: Bool) -> some View {
+        LinkedSectionTitle("БЛИЖАЙШИЕ МЕДАЛИ", link: "Все \(achievements.total)") {
+            path.append(.achievements)
         }
-        return "Ещё не катались: первый день появится здесь сам"
+        VStack(spacing: Spacing.s) {
+            ForEach(achievements.nearestItems) { item in
+                NavigationLink(value: Route.achievements) {
+                    AchievementRow(item: item)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        if isNewcomer {
+            Text("Первые откроются после записи в «Моём дне».")
+                .font(Typo.caption1)
+                .foregroundStyle(Palette.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func loadSummary() async {
+        async let medals = try? await session.achievements()
+        let list = try? await session.mySeasons()
+        var fresh = Summary()
+        if let list {
+            let current = list.seasons.first { $0.id == list.current }
+            if let current, current.days > 0 {
+                fresh.title = "СЕЗОН \(current.name)"
+                fresh.season = try? await session.mySeason(current.id)
+            } else if list.all.days > 0 {
+                fresh.title = "ВСЁ ВРЕМЯ"
+                fresh.season = try? await session.mySeason("all")
+            } else {
+                fresh.isNewcomer = true
+            }
+        }
+        fresh.achievements = await medals
+        guard !Task.isCancelled else { return }
+        summary = fresh
     }
 
     // MARK: - Я
@@ -321,7 +390,7 @@ struct ProfileScreen: View {
     // MARK: - Apple ID
 
     /// Тем, кто вошёл прежней сборкой (по коду кубка), предлагаем привязать Apple ID.
-    /// Отдельного макета у этого состояния нет: строка собрана из NavRow.
+    /// Отдельного макета у этого состояния нет: строка собрана из NavRow. Подпись здесь одна на весь экран: без Apple ID профиль можно потерять.
     private var appleRow: some View {
         Button {
             Task { await session.linkApple() }
@@ -342,12 +411,6 @@ struct ProfileScreen: View {
     private var groupRows: some View {
         if let list = session.groupList {
             // Сервер с группами: в строке — число участников и кубок группы.
-            if list.isEmpty {
-                Text("Групп пока нет. Создайте свою или войдите по коду приглашения.")
-                    .font(Typo.footnote)
-                    .foregroundStyle(Palette.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
             ForEach(list) { item in
                 let isSelected = session.group.map { $0.id == item.id } ?? item.active
                 Button {
@@ -359,12 +422,6 @@ struct ProfileScreen: View {
                 .disabled(session.isBusy)
             }
         } else if session.profile != nil {
-            if session.groups.isEmpty {
-                Text("Групп пока нет. Создайте свою или войдите по коду приглашения.")
-                    .font(Typo.footnote)
-                    .foregroundStyle(Palette.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
             ForEach(session.groups) { entry in
                 let isSelected = entry.cup.id == session.cup?.id
                 Button {
@@ -417,11 +474,9 @@ struct ProfileScreen: View {
 
     // MARK: - Вход и устройства
 
-    private var devicesCaption: String {
-        guard let login = session.hasAppleLogin else { return "Способы входа и телефоны" }
-        let way = login ? "Apple" : "Apple ID не привязан"
-        guard let count = session.devices?.devices.count else { return way }
-        return "\(way) · \(count) \(Format.plural(count, "телефон", "телефона", "телефонов"))"
+    /// «2 телефона».
+    private var devicesValue: String? {
+        session.devices.map { "\($0.devices.count) \(Format.plural($0.devices.count, "телефон", "телефона", "телефонов"))" }
     }
 
     // MARK: - Прежний сервер
