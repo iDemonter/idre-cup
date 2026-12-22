@@ -47,7 +47,7 @@ struct GroupCup: Codable, Identifiable, Hashable {
     var winner: Winner?
 
     var isOver: Bool { state == .finished }
-    /// Старый кубок без дат: он был до появления групп. Даты ещё не заданы, в составе вся группа.
+    /// Старый кубок без дат: он был до появления групп. Идёт каждый день, пока ему не задали даты; в составе вся группа.
     var isUndated: Bool { startsOn == nil }
 
     init(
@@ -78,7 +78,8 @@ struct GroupCup: Codable, Identifiable, Hashable {
         days = try? container.decode(Int.self, forKey: .days)
         resort = try? container.decode(Resort.self, forKey: .resort)
         prize = try? container.decode(String.self, forKey: .prize)
-        // Кубок без дат сервер отмечает своим состоянием (`undated`): для приложения он ещё не начался (`isUndated`).
+        // Кубок без дат сервер отмечает своим состоянием (`undated`), своего значения здесь нет: `state` остаётся
+        // `.upcoming`, отличает его `isUndated`. Вкладки кубка для него работают (`Session.cupMoment`).
         state = (try? container.decode(CupStage.self, forKey: .state)) ?? (startsOn == nil ? .upcoming : .finished)
         day = try? container.decode(Int.self, forKey: .day)
         members = (try? container.decode([String].self, forKey: .members)) ?? []

@@ -69,9 +69,11 @@ extension Session {
     var cupMoment: CupMoment {
         guard let group else { return .playing }
         guard let open = group.cup else {
-            // У группы без кубка сервер всё равно держит строку кубка без дат, и `/v1/me` её отдаёт. Отличить можно
-            // только пробную группу прежней сборки: у неё счёт «где угодно» (`geofence == false`), её кубок идёт
-            // всегда, и для неё всё остаётся как было. У остальных кубка нет: идёт зачёт сезона.
+            // Старый кубок без дат идёт, пока ему не задали даты или не удалили: сервер засчитывает ему любой день,
+            // в составе вся группа. Пустая заготовка сюда не попадает: для неё `undatedCup` — nil.
+            if group.undatedCup != nil { return .playing }
+            // Сервер без `undatedCup`: `/v1/me` отдаёт строку кубка без дат и у группы без кубка. Отличить можно
+            // только пробную группу прежней сборки (`geofence == false`): её кубок идёт всегда.
             if let legacy = cup, legacy.startsOn == nil, !legacy.geofence { return .playing }
             return .none(nil)
         }
