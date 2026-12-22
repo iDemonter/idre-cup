@@ -85,7 +85,7 @@ jobs:
     name: Снимки экрана
     if: github.event_name != 'pull_request'
     runs-on: macos-26
-    timeout-minutes: 55
+    timeout-minutes: 65
     permissions:
       contents: write   # снимки кладутся в ветку screenshots
     steps:
@@ -136,7 +136,7 @@ jobs:
           cat server.log | tail -5
 
       - name: Снимки экрана в симуляторе
-        timeout-minutes: 44
+        timeout-minutes: 54
         run: |
           APP=build/Build/Products/Debug-iphonesimulator/IdreCup.app
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "
