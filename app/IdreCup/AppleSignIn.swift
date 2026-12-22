@@ -57,7 +57,9 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
         if let failure = error as? ASAuthorizationError, failure.code == .canceled {
             finish(.cancelled)
         } else {
-            finish(.failed("Не получилось войти через Apple. Проверьте, что на телефоне выполнен вход в Apple ID, и попробуйте ещё раз."))
+            // Код ошибки в тексте: по нему отличают телефон без Apple ID от сборки без нужного права.
+            let code = (error as NSError).code
+            finish(.failed("Не получилось войти через Apple (код \(code)). Проверьте, что на телефоне выполнен вход в Apple ID, и попробуйте ещё раз."))
         }
     }
 

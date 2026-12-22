@@ -22,6 +22,11 @@ on:
       - "tools/check-analyzer/**"
       - ".github/workflows/ios.yml"
   workflow_dispatch:
+    inputs:
+      signing_only:
+        description: "Только проверить подпись: собрать и подписать, но в TestFlight не отправлять"
+        type: boolean
+        default: false
   # Workflow «3D-модель курорта» коммитит данные моделей от имени github-actions, а такой коммит
   # сборку сам не запускает. Поэтому после него сборка запускается отсюда, на свежем main.
   workflow_run:
@@ -422,7 +427,8 @@ jobs:
   testflight:
     name: TestFlight
     needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Из main — отправка. Из другой ветки — только по ручному запуску с signing_only, без отправки.
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.signing_only)
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -478,6 +484,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/IdreCup.xcarchive" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            AppIdentifierPrefix="$APPLE_TEAM_ID." \
             CODE_SIGNING_ALLOWED=NO \
             -quiet 2>&1 | tee archive.log || {
               # Причина сбоя дублируется аннотациями: журнал без входа в GitHub не открыть.
@@ -485,9 +492,74 @@ jobs:
               exit 1
             }
 
+      # Без подписи Xcode не записывает в архив права приложения (*.entitlements), а при экспорте берёт их
+      # из архива. Без этого шага сборка уходит без «Войти через Apple» и без общей связки ключей виджета.
+      # Подпись здесь временная (ad hoc, без сертификата): она только несёт права, экспорт её заменит.
+      - name: Права приложения
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/IdreCup.xcarchive/Products/Applications/IdreCup.app"
+          sign() {
+            rights="$RUNNER_TEMP/$(basename "$2")"
+            sed "s/\$(AppIdentifierPrefix)/${APPLE_TEAM_ID}./g" "$2" > "$rights"
+            plutil -lint "$rights"
+            codesign --force --sign - --entitlements "$rights" "$1"
+          }
+          # Сначала вложенное, потом само приложение: его подпись охватывает содержимое.
+          sign "$APP/PlugIns/IdreCupLive.appex" app/IdreCupLive/IdreCupLive.entitlements
+          codesign --force --sign - "$APP/Watch/IdreCupWatch.app"
+          sign "$APP" app/IdreCup/IdreCup.entitlements
+
+      # Готовый файл проверяется до отправки: пропавшее право видно только на телефоне.
+      - name: Проверить подпись
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/CheckOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/IdreCup.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/CheckOptions.plist" \
+            -exportPath "$RUNNER_TEMP/check" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee check.log || {
+              grep -iE 'error' check.log | sort -u | head -20 | sed -E 's#^#::error::Подпись: #'
+              exit 1
+            }
+          unzip -q "$RUNNER_TEMP"/check/*.ipa -d "$RUNNER_TEMP/ipa"
+          APP="$RUNNER_TEMP/ipa/Payload/IdreCup.app"
+          failed=0
+          need() {
+            rights="$(codesign -d --entitlements - --xml "$1" 2>/dev/null || true)"
+            if [[ "$rights" == *"$2"* ]]; then
+              echo "есть: $(basename "$1") · $2"
+            else
+              echo "::error::В подписи $(basename "$1") нет права $2"
+              failed=1
+            fi
+          }
+          need "$APP" com.apple.developer.applesignin
+          need "$APP" com.idemonter.idrecup.shared
+          need "$APP/PlugIns/IdreCupLive.appex" com.idemonter.idrecup.shared
+          exit $failed
+
       # Подпись облачным сертификатом Apple и отправка. Нужен ключ с ролью Admin.
       - name: Подпись и отправка в TestFlight
-        if: steps.check.outputs.ready == 'true'
+        if: steps.check.outputs.ready == 'true' && github.ref == 'refs/heads/main' && !inputs.signing_only
         run: |
           set -o pipefail
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
