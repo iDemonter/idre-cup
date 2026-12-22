@@ -38,6 +38,9 @@ struct RootView: View {
     @State private var section: Screen
     /// «Карта» в карточке лыжной школы: какое своё место показать на карте.
     @State private var mapFocus: MapFocus?
+    /// Карта открыта из «Корон»: на свободных трассах короны. Уход с карты режим выключает.
+    /// `-freeCrowns YES` включает его сразу (для снимков экрана, вместе с `-section map`).
+    @State private var showsFreeCrowns = UserDefaults.standard.bool(forKey: "freeCrowns")
     @State private var live = LiveRide()
     @Environment(\.scenePhase) private var scenePhase
     private let data: PisteData
@@ -182,7 +185,7 @@ struct RootView: View {
     private var sections: some View {
         ZStack {
             // Карта остаётся в памяти, чтобы 3D-сцена не строилась заново при каждом переключении.
-            MapScreen(data: data, terrain: terrain, focus: mapFocus)
+            MapScreen(data: data, terrain: terrain, focus: mapFocus, showsFreeCrowns: $showsFreeCrowns)
                 .opacity(section == .map ? 1 : 0)
                 .allowsHitTesting(section == .map)
             if section == .day {
@@ -192,7 +195,10 @@ struct RootView: View {
                 })
             }
             if section == .rating {
-                RatingScreen()
+                RatingScreen(showFreeCrowns: {
+                    showsFreeCrowns = true
+                    section = .map
+                })
             }
             if section == .duels {
                 DuelsScreen()
@@ -206,6 +212,9 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             sectionBar
+        }
+        .onChange(of: section) { _, now in
+            if now != .map { showsFreeCrowns = false }
         }
     }
 

@@ -42,7 +42,10 @@
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
 | LeaderboardRow | Вид: Обычная / Своя; свойства «Сноска видна», «Стрелка видна» | `LeaderboardRow.swift` · `LeaderboardRow` (рейтинг дня, недели и сезона, зачёт на экране группы, итог прошедшего кубка) | есть | [121:737](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-737) |
-| CrownRow | Вид: Обычная / Своя | `RatingScreen.swift` · `crownCard()` | вынести | [28:136](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-136) |
+| CrownRow | Вид: Обычная / Своя | — (заменён CrownRowView, 22.12.2026) | убран | [28:136](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=28-136) |
+| CrownRowView | Вид: Моя / Отобрать / Чужая | `CrownsBoard.swift` · `CrownRowView`; экран целиком — `CrownsBoard` | есть | [254:1023](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-1023) |
+| CrownMark | — | `CrownsBoard.swift` · `CrownMark` (карта Apple), `TerrainView.swift` · `showFreeCrowns()` (модель) | есть | [254:1026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-1026) |
+| FreeCrownsBar | свойство «Название» | `CrownsBoard.swift` · `FreeCrownsBar`; в панели карты — вариант MapBottomPanel «Свободные короны» [254:14933](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-14933) | есть | [254:1035](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-1035) |
 | EventCard | Состояние: Идёт / Итог | `EventsCard.swift` · `running()`, `finished()` | есть (`EventsCard`) | [121:781](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-781) |
 | EventEntry | Выполнил: Нет / Да | `EventsCard.swift` · строка участника в `running()` | вынести | [121:746](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=121-746) |
 | DuelCard | Состояние: Вызов / Идёт / Итог | `DuelsScreen.swift` · `incomingCard()`, `runningCard()`, `pastRow()` | вынести | [123:749](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=123-749) |
@@ -305,6 +308,10 @@
 
 Предложение 16 (20.12.2026) — раздел [«16 · Профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=154-6392), компоненты — на [листе «профиль, группа, кубок»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=151-977). Поведение — в [docs/spec-additions-profiles-2026-12.md](../docs/spec-additions-profiles-2026-12.md); вход в макетах сразу через Apple. 14 экранов в тёмной и светлой теме: первый запуск, профиль, «Мои сезоны», группа, кубок как событие. Код: шаги 1–3 — разделы «Вход, профиль, группа», «Мои сезоны» и «Группа и кубок как событие» выше. Из готового в экранах: MeCard, SegmentedPicker, FieldView, StatChartTile, StatTile, SeasonDayRow, DayFacts, ReplayButton, SegmentRow, LeaderboardRow, TopThree, PeopleCard, OpponentCell, SeasonCrownRow, NoticeBanner.
 
+Предложение 17 (22.12.2026) — раздел [«17 · Короны»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-14594), компоненты — на [листе «короны и главный экран»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=254-987). Поведение — в [docs/spec-additions-crowns-2026-12.md](../docs/spec-additions-crowns-2026-12.md). Код есть: `CrownsBoard.swift`, режим «Свободные короны» в `MapScreen.swift` и `TerrainView.swift`; выдуманные короны для снимков — `CrownsDemo.swift` (`-crownsDemo full|empty` вместе с `-groupsDemo`).
+
+Предложение 18 (22.12.2026) — раздел [«18 · С чего начинается приложение»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9547): вкладка «Главная» в восьми состояниях, вне кубка три вкладки вместо пяти. Кода и правил в спецификации пока нет, ждёт решения. Новые компоненты на том же листе (все «новое»): HomeSeasonCard [255:9161](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9161), GroupNewsRow [255:9169](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9169), WelcomeCard [255:9180](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9180), HomeSectionBar [255:9233](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9233).
+
 ## Токены
 
 | Figma | Код | Где |
@@ -322,7 +329,7 @@
 
 | Где | Что | Код |
 |---|---|---|
-| CrownRow | корона `.bounce` при смене короля | `RatingScreen.swift` · `crownCard` |
+| CrownRowView | корона `.bounce` при смене короля | `CrownsBoard.swift` · `CrownRowView` |
 | SectionBar | флажки «Дуэли» `.wiggle`, пока ждёт вызов; красная точка `.pulse` | `RootView.swift` · `sectionBar` |
 | «Сегодня» | `.impact(weight: .heavy)`, когда моё место за день улучшилось | `RatingScreen.swift` · `myDayPlace` |
 | «Дуэли» | `.success`, когда мой вызов приняли или дуэль выиграна | `DuelsScreen.swift` · `goodNews` |

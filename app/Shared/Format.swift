@@ -47,6 +47,12 @@ enum Format {
         return total % 60 == 0 ? "\(total / 60) мин" : "\(total / 60) мин \(total % 60) с"
     }
 
+    /// Разница на трассе с десятыми: «6,8 с»; от минуты — «1:12,4».
+    static func gap(_ seconds: Double) -> String {
+        guard seconds < 59.95 else { return lap(seconds) }
+        return seconds.formatted(.number.precision(.fractionLength(1)).locale(russian)) + " с"
+    }
+
     /// Длительность словами: «41 мин», «2 ч 05 мин».
     static func span(_ seconds: TimeInterval) -> String {
         let minutes = Int((seconds / 60).rounded())

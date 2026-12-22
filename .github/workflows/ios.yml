@@ -262,6 +262,11 @@ jobs:
           shoot rating-nocup 8 -section rating -groupsDemo idle
           shoot rating-nocup-next 8 -section rating -groupsDemo between
           shoot rating-watching 8 -section rating -ratingTab week -groupsDemo watching
+          # Короны без сервера: есть что отбирать, ни у кого нет, не в составе, свободные на карте (CrownsDemo.swift).
+          shoot rating-crowns-demo 8 -section rating -ratingTab crowns -groupsDemo admin
+          shoot rating-crowns-empty 8 -section rating -ratingTab crowns -groupsDemo admin -crownsDemo empty
+          shoot rating-crowns-watching 8 -section rating -ratingTab crowns -groupsDemo watching
+          shoot model-free-crowns 25 -section map -freeCrowns YES -groupsDemo admin
           shoot duels-nocup 8 -section duels -groupsDemo idle
           shoot evening-nocup 8 -section evening -groupsDemo between
 

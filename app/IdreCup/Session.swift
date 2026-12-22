@@ -758,6 +758,7 @@ final class Session: ObservableObject {
     }
 
     func crowns() async -> CrownsReply? {
+        if GroupsDemo.mode != nil { return CrownsDemo.mode.reply }
         guard let api, phase == .signedIn else { return nil }
         return try? await api.send("GET", "/v1/crowns")
     }

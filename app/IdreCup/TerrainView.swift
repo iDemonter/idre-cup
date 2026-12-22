@@ -47,6 +47,8 @@ struct TerrainView: UIViewRepresentable {
     var textureName = "terrain"
     /// Что сегодня закрыто: эти трассы и лифты бледнеют.
     var slopes = SlopeStatus.unknown
+    /// Трассы со свободной короной: на их значках маленькая корона. Пусто — обычная карта.
+    var freeCrowns: Set<Int> = []
     /// Низ шапки в точках экрана: значки под неё не заезжают.
     var headerBottom: CGFloat = 0
 
@@ -80,6 +82,7 @@ struct TerrainView: UIViewRepresentable {
         }
         coordinator.headerBottom = Double(headerBottom)
         coordinator.showSlopes(slopes)
+        coordinator.showFreeCrowns(freeCrowns)
         coordinator.select(selectedID)
         coordinator.showTrack(path, version: pathVersion)
         coordinator.showMe(here ?? path.last)
@@ -95,6 +98,9 @@ struct TerrainView: UIViewRepresentable {
         coordinator.headerBottom = Double(headerBottom)
         if slopes != coordinator.slopes {
             coordinator.showSlopes(slopes)
+        }
+        if freeCrowns != coordinator.freeCrowns {
+            coordinator.showFreeCrowns(freeCrowns)
         }
         if camera.id != coordinator.cameraID {
             coordinator.apply(camera, to: view, animated: true)
@@ -135,6 +141,9 @@ struct TerrainView: UIViewRepresentable {
         private(set) var me: CLLocationCoordinate2D?
         private(set) var friends: [FriendMark] = []
         private(set) var slopes = SlopeStatus.unknown
+        private(set) var freeCrowns: Set<Int> = []
+        /// Короны на значках свободных трасс: по id трассы.
+        private var crownMarks: [Int: SCNNode] = [:]
         var headerBottom: Double = 0
         private var liftRibbons: [(id: Int, node: SCNNode)] = []
         private var liftBadges: [(id: Int, node: SCNNode)] = []
@@ -674,6 +683,28 @@ struct TerrainView: UIViewRepresentable {
             }
             for (id, node) in liftRibbons + liftBadges {
                 node.opacity = next.lifts[id] == .closed ? 0.35 : 1
+            }
+        }
+
+        /// Корона сидит на значке трассы ребёнком: двигается, растёт и прячется вместе с ним.
+        func showFreeCrowns(_ next: Set<Int>) {
+            freeCrowns = next
+            for (piste, node) in pisteBadges {
+                let isFree = piste.number.map { next.contains($0) } ?? false
+                if !isFree {
+                    crownMarks.removeValue(forKey: piste.id)?.removeFromParentNode()
+                } else if crownMarks[piste.id] == nil {
+                    let image = Self.symbolImage(CupSymbol.crown, fill: UIColor.token(Palette.accent), tint: UIColor.token(Palette.onAccent))
+                    let mark = Self.badgeNode(image: image)
+                    // К камере повёрнут сам значок. Имя то же: нажатие на корону открывает трассу.
+                    mark.constraints = nil
+                    mark.name = node.name
+                    mark.position = SCNVector3(0.44, 0.44, 0)
+                    mark.scale = SCNVector3(0.6, 0.6, 0.6)
+                    mark.renderingOrder = node.renderingOrder + 1
+                    node.addChildNode(mark)
+                    crownMarks[piste.id] = mark
+                }
             }
         }
 
