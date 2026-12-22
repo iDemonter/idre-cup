@@ -65,6 +65,40 @@ struct SectionTitle: View {
     }
 }
 
+/// Заголовок раздела со ссылкой справа: «СЕЗОН 2026/27 · Мои сезоны ›». Figma 154:6497.
+struct LinkedSectionTitle: View {
+    let text: String
+    let link: String
+    let action: () -> Void
+
+    init(_ text: String, link: String, action: @escaping () -> Void) {
+        self.text = text
+        self.link = link
+        self.action = action
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Spacing.s) {
+            SectionTitle(text)
+            Button(action: action) {
+                HStack(spacing: 2) {
+                    Text(link)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .font(Typo.caption1)
+                .foregroundStyle(Palette.accentText)
+                .padding(.top, 6)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // Зона нажатия 44 pt, а строка заголовка остаётся высотой в текст.
+            .padding(.vertical, -14)
+        }
+    }
+}
+
 /// Строка-переход в профиле и формах: значок, название, подпись, значение справа, шеврон. Figma NavRow 151:986.
 struct NavRow: View {
     let symbol: String

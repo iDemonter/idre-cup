@@ -363,11 +363,20 @@ try {
 
 // «Мои сезоны»: архив дней считается после приёма трека с задержкой, а запрос списка сезонов досчитывает его сразу.
 // После этого у каждого участника дни и спуски уже лежат в архиве. Сервер без этих запросов демо-кубку не мешает.
+// Второй круг — ачивки: сервер выдаёт их по готовому архиву всех участников, поэтому не раньше первого.
 for (const name of Object.keys(tokens)) {
   try {
     await call("GET", "/v1/profile/seasons", { token: tokens[name] });
   } catch (error) {
     console.error(`Архив катания для демо не посчитан: ${error.message}`);
+    break;
+  }
+}
+for (const name of Object.keys(tokens)) {
+  try {
+    await call("GET", "/v1/profile/achievements", { token: tokens[name] });
+  } catch (error) {
+    console.error(`Ачивки для демо не посчитаны: ${error.message}`);
     break;
   }
 }

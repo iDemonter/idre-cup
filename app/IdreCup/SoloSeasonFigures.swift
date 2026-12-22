@@ -11,24 +11,7 @@ struct SoloSeasonFigures: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: Spacing.s) {
-                SectionTitle("МОИ ЦИФРЫ")
-                Button(action: onOpen) {
-                    HStack(spacing: 2) {
-                        Text("Мои сезоны")
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .font(Typo.caption1)
-                    .foregroundStyle(Palette.accentText)
-                    .padding(.top, 6)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                // Зона нажатия 44 pt, а строка заголовка остаётся высотой в текст.
-                .padding(.vertical, -14)
-            }
+            LinkedSectionTitle("МОИ ЦИФРЫ", link: "Мои сезоны", action: onOpen)
             HStack(spacing: Spacing.l) {
                 StatChartTile(title: "Дни на склоне", value: days, chart: season.map { StatChartTile.Chart.dots($0.totals.days) } ?? StatChartTile.Chart.none)
                 StatChartTile(title: "Перепад", value: vertical, chart: bars)

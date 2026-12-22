@@ -85,7 +85,7 @@ jobs:
     name: Снимки экрана
     if: github.event_name != 'pull_request'
     runs-on: macos-26
-    timeout-minutes: 55
+    timeout-minutes: 62
     permissions:
       contents: write   # снимки кладутся в ветку screenshots
     steps:
@@ -136,7 +136,7 @@ jobs:
           cat server.log | tail -5
 
       - name: Снимки экрана в симуляторе
-        timeout-minutes: 44
+        timeout-minutes: 50
         run: |
           APP=build/Build/Products/Debug-iphonesimulator/IdreCup.app
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "
@@ -227,6 +227,14 @@ jobs:
           shoot seasons-offline 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo offline
           shoot seasons-unreadable 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo unreadable
           shoot seasons-loading 8 -section rating -showProfile YES -profileRoute seasons -seasonsDemo loading
+          # Ачивки и профиль на выдуманных данных: с медалями, тот, кто ещё не катался, листы с уровнями и без.
+          shoot profile-medals 10 $SEASONS -groupsDemo admin
+          shoot profile-newcomer 10 -section rating -showProfile YES -seasonsDemo empty -groupsDemo empty
+          shoot profile-offline 10 -section rating -showProfile YES -seasonsDemo offline -groupsDemo admin
+          shoot achievements 10 $SEASONS -profileRoute achievements
+          shoot achievement-levels 10 $SEASONS -profileRoute achievements -achievement marathon
+          shoot achievement-single 10 $SEASONS -profileRoute achievements -achievement collection
+          shoot achievements-offline 8 -section rating -showProfile YES -profileRoute achievements -seasonsDemo offline
 
           # Группа и кубок как событие на выдуманной группе (GroupsDemo.swift): имена выдуманные, сервер не нужен.
           # admin — идёт кубок, я админ и в составе; watching — я участник не из состава; between — следующий кубок назначен;
@@ -290,6 +298,7 @@ jobs:
             shoot profile 12 -section rating -showProfile YES -serverURL $SERVER -token "$TOKEN"
             shoot profile-group 12 -section rating -showProfile YES -profileRoute group -serverURL $SERVER -token "$TOKEN"
             # «Мои сезоны» с настоящего сервера: архив демо-кубка (у Ивана два сезона, Idre Fjäll и Åre).
+            shoot_archive achievements-server 12 -section rating -showProfile YES -profileRoute achievements -serverURL $SERVER -token "$TOKEN"
             shoot_archive seasons-server 12 -section rating -showProfile YES -profileRoute seasons -serverURL $SERVER -token "$TOKEN"
             shoot_archive seasons-all-server 12 -section rating -showProfile YES -profileRoute seasons -seasonsPick all -serverURL $SERVER -token "$TOKEN"
             # Самый свежий день (Idre Fjäll) и самый свежий день на втором курорте (Åre: лифты с названиями).
