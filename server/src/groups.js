@@ -20,7 +20,7 @@ const CUP_VIEW = `c.id, c.group_id, c.name, to_char(c.starts_on, 'YYYY-MM-DD') a
   extract(epoch from r.saved_at)::float8 as saved_at, r.results->'rows' as result_rows`;
 
 export function mountGroups(app, deps) {
-  const { db, rules, ApiError, groups, limit, riderAuth, activeParticipant, cleanName, cleanDate, loadCup, seasonView, sendAvatar, resorts, clearStats } =
+  const { db, rules, ApiError, groups, limit, riderAuth, activeParticipant, cleanName, cleanDate, loadCup, seasonView, sendAvatar, resorts, awardMedals, clearStats } =
     deps;
 
   const resortName = new Map(resorts.map((resort) => [resort.id, resort.name]));
@@ -29,6 +29,17 @@ export function mountGroups(app, deps) {
   const noGroup = () => new ApiError(404, "no_group", "Такой группы нет или вы в ней не состоите");
   const noCup = () => new ApiError(404, "no_cup", "Такого кубка в группе нет");
   const noMember = () => new ApiError(404, "no_member", "Такого участника в группе нет");
+  /**
+   * Перед удалением кубка или группы: ачивки за дуэли, викторины и дни кубка записываются раз в час, а после
+   * удаления считать их будет не из чего. Сбой расчёта удалению не мешает.
+   */
+  async function keepMedals(groupId) {
+    const people = await db.query("select distinct rider_id as id from participants where group_id = $1", [groupId]);
+    for (const { id } of people.rows) {
+      await awardMedals(id).catch((error) => console.error(`Ачивки профиля ${id} перед удалением не посчитаны`, error));
+    }
+  }
+
   /**
    * Строгое подтверждение удаления: название в теле запроса (confirm). Регистр и лишние пробелы не важны.
    * Приложение спрашивает его само; проверка здесь — чтобы чужие результаты не стёр случайный запрос.
@@ -286,6 +297,7 @@ export function mountGroups(app, deps) {
   app.delete("/v1/groups/:group", riderAuth, member, async (req, res) => {
     adminOnly(req);
     const { id, me } = req.group;
+    await keepMedals(id);
     await groups.inTransaction(async (client) => {
       const group = (await client.query("select name from groups where id = $1 for update", [id])).rows[0];
       if (!group) throw noGroup();
@@ -584,6 +596,7 @@ export function mountGroups(app, deps) {
     const { cup } = found;
     // Чужие результаты могут быть у всего, кроме будущего кубка.
     if (cup.state !== "upcoming" && cup.members.some((person) => person !== req.group.me.id)) confirmName(req, cup.name);
+    await keepMedals(req.group.id);
     const removed = await groups.inTransaction((client) => groups.removeCup(client, req.group.id, id));
     if (!removed) throw noCup();
     clearStats();

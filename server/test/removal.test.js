@@ -47,12 +47,21 @@ const dropGroup = (who, group, confirm) => ask(who, "DELETE", `/v1/groups/${grou
 
 const count = async (from, values = []) => (await db.query(`select count(*)::int as count from ${from}`, values)).rows[0].count;
 
-/** Всё, что принадлежит людям: точки, дни, спуски, профили, ключи — и ответ «Мои сезоны» каждого. */
+/** Полученные ачивки профиля: что записано в базе. */
+const medals = async (who) =>
+  (await db.query("select achievement, level, earned_on::text, target, place, created_at from rider_achievements where rider_id = $1 order by 1, 2", [who.rider])).rows;
+
+/** Всё, что принадлежит людям: точки, дни, спуски, профили, ключи, полученные ачивки — и ответ «Мои сезоны» каждого. */
 async function belongings(people) {
   await server.app.locals.archive.idle();
   const riders = [people.map((who) => who.rider)];
   const seasons = [];
-  for (const who of people) seasons.push(ok(await get(who, "/v1/profile/seasons")));
+  const earned = [];
+  for (const who of people) {
+    seasons.push(ok(await get(who, "/v1/profile/seasons")));
+    ok(await get(who, "/v1/profile/achievements"));
+    earned.push(await medals(who));
+  }
   return {
     points: await count("track_points where rider_id = any($1::uuid[])", riders),
     days: await count("ride_days where rider_id = any($1::uuid[])", riders),
@@ -60,6 +69,7 @@ async function belongings(people) {
     riders: await count("riders where id = any($1::uuid[])", riders),
     keys: await count("rider_keys where rider_id = any($1::uuid[])", riders),
     seasons,
+    earned,
   };
 }
 
@@ -299,6 +309,27 @@ test("единственный участник: группа удаляется
   const rest = ok(await dropGroup(ivan, group));
   assert.deepEqual([rest.ok, rest.activeGroup, rest.groups.map((item) => item.id)], [true, keep.id, [keep.id]]);
   await oldBuildWorks(ivan);
+});
+
+test("ачивка, которую сервер ещё не успел записать, с кубком и с группой не пропадает", options, async () => {
+  for (const what of ["кубок", "группа"]) {
+    const [ivan, oleg, anna] = [await profile("Иван"), await profile("Олег"), await profile("Анна")];
+    const { group, cup } = await oldCup("Старый кубок", ivan, [oleg, anna]);
+    const people = (await groupOf(ivan, group)).members.map((person) => person.id);
+    await played(cup.id, people);
+    assert.deepEqual(await medals(ivan), [], "победа в дуэли ещё не посчитана");
+
+    ok(await (what === "кубок" ? dropCup(ivan, group, cup, "Старый кубок") : dropGroup(ivan, group, "Старый кубок")));
+    assert.equal(await count("duels where cup_id = $1", [cup.id]), 0);
+    const kept = await medals(ivan);
+    assert.deepEqual(kept.map((row) => [row.achievement, row.level]), [["duelist", 1]], what);
+
+    // Дуэли больше нет, а медаль в профиле есть, и повторный расчёт её не меняет.
+    const items = ok(await get(ivan, "/v1/profile/achievements")).groups.flatMap((item) => item.items);
+    assert.equal(items.find((item) => item.id === "duelist").level, 1);
+    assert.deepEqual(await medals(ivan), kept);
+    assert.deepEqual(await medals(oleg), []);
+  }
 });
 
 test("вход по коду во время удаления кубка: человек остаётся в группе", options, async () => {
