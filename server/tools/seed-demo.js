@@ -169,7 +169,9 @@ for (const [name, times] of Object.entries(reactionTimes)) {
 // Прошедший кубок: месяц назад, три дня, в составе четверо из пяти.
 if (process.env.DEMO_GROUPS === "1") {
   const group = (await call("GET", "/v1/groups", { token: created.token })).activeGroup;
-  const first = now - 30 * 86_400;
+  // Полдень по UTC, а не текущая минута: иначе вечером часть спусков уходит за полночь, в день после кубка,
+  // и победитель меняется в зависимости от времени запуска.
+  const first = Math.floor(now / 86_400 - 30) * 86_400 + 12 * 3600;
   const pastSpeeds = { Иван: [[18, 16], [19.5]], Олег: [[20, 17], [17, 16]], Анна: [[16], [16.5, 15]], Макс: [[21], []] };
   for (const [index, [name, days]] of Object.entries(pastSpeeds).entries()) {
     for (const [dayIndex, speeds] of days.entries()) {
