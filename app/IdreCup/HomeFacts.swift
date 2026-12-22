@@ -130,7 +130,7 @@ enum HomeFacts {
         switch age(date, today: today) {
         case 0: return "сегодня"
         case 1: return "вчера"
-        default: return Archive.dateBrief(date)
+        default: return Format.dateBrief(date)
         }
     }
 
