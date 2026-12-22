@@ -4,18 +4,24 @@ import SwiftUI
 /// Корень приложения: экран входа, пока на телефоне нет ключа профиля, иначе разделы и нижняя панель.
 struct RootView: View {
     enum Screen: String, CaseIterable {
+        /// «Главная», бывший «Мой день»: в параметре запуска осталось `-section day`.
+        case home = "day"
+        case map
         case rating
         case duels
-        case map
-        case day
         case evening
+
+        /// Порядок вкладок. Дуэли и вечер работают только во время кубка: вне его их нет, первые три места те же.
+        static func tabs(cupIsOn: Bool) -> [Screen] {
+            cupIsOn ? [.home, .map, .rating, .duels, .evening] : [.home, .map, .rating]
+        }
 
         var title: String {
             switch self {
             case .rating: return "Рейтинг"
             case .duels: return "Дуэли"
             case .map: return "Карта"
-            case .day: return "Мой день"
+            case .home: return "Главная"
             case .evening: return "Вечер"
             }
         }
@@ -25,7 +31,7 @@ struct RootView: View {
             case .rating: return "trophy.fill"
             case .duels: return "flag.checkered.2.crossed"
             case .map: return "mountain.2.fill"
-            case .day: return "chart.bar.fill"
+            case .home: return "house.fill"
             case .evening: return "moon.stars.fill"
             }
         }
@@ -35,6 +41,7 @@ struct RootView: View {
     @ObservedObject private var network = NetworkMonitor.shared
     @StateObject private var homeStore = HomeStore()
     @StateObject private var session = Session()
+    @StateObject private var homeFeed = HomeFeed()
     @State private var section: Screen
     /// «Карта» в карточке лыжной школы: какое своё место показать на карте.
     @State private var mapFocus: MapFocus?
@@ -50,9 +57,9 @@ struct RootView: View {
         data = PisteData.load()
         terrain = TerrainData.load()
         // Раздел и демо-день можно задать при запуске: -section map -demo YES (для снимков экрана).
-        // По умолчанию «Мой день»: утром там вся сводка дня (решено 17.11.2026).
+        // По умолчанию «Главная»: на курорте там запись и сводка дня, дома — сезон, кубок и группа.
         let asked = UserDefaults.standard.string(forKey: "section").flatMap { Screen(rawValue: $0) }
-        _section = State(initialValue: asked ?? .day)
+        _section = State(initialValue: asked ?? .home)
     }
 
     /// Экран входа виден только тому, у кого на телефоне нет ключа. Кто вошёл прошлой сборкой,
@@ -89,15 +96,15 @@ struct RootView: View {
             if UserDefaults.standard.bool(forKey: "liveTest") {
                 live.startTest()
             }
-            // Кнопка «Начать запись» в уведомлении: включаем запись и открываем «Мой день».
+            // Кнопка «Начать запись» в уведомлении: включаем запись и открываем «Главную».
             Notifier.shared.onStartRecording = { [weak tracker] in
                 tracker?.start()
-                section = .day
+                section = .home
             }
             if Notifier.shared.pendingStart {
                 Notifier.shared.pendingStart = false
                 tracker.start()
-                section = .day
+                section = .home
             }
             tracker.onChange = { [weak tracker, weak session] in
                 guard let tracker, let session else { return }
@@ -182,16 +189,23 @@ struct RootView: View {
         tracker.showDemo(DemoTrack.make(data: data, terrain: terrain))
     }
 
+    /// Без группы и вне кубка — три вкладки. Прежний сервер без групп: участник кубка видит все пять, как раньше.
+    private var tabs: [Screen] {
+        Screen.tabs(cupIsOn: session.phase == .signedIn && session.cupIsOn)
+    }
+
     private var sections: some View {
         ZStack {
             // Карта остаётся в памяти, чтобы 3D-сцена не строилась заново при каждом переключении.
             MapScreen(data: data, terrain: terrain, focus: mapFocus, showsFreeCrowns: $showsFreeCrowns)
                 .opacity(section == .map ? 1 : 0)
                 .allowsHitTesting(section == .map)
-            if section == .day {
-                MyDayScreen(startDemo: showDemo, showOnMap: { place in
+            if section == .home {
+                HomeScreen(feed: homeFeed, startDemo: showDemo, showOnMap: { place in
                     mapFocus = MapFocus(id: (mapFocus?.id ?? 0) + 1, name: place.name)
                     section = .map
+                }, showRating: {
+                    section = .rating
                 })
             }
             if section == .rating {
@@ -211,66 +225,14 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            sectionBar
+            HomeSectionBar(tabs: tabs, section: $section, duelCalls: session.duelCalls)
         }
         .onChange(of: section) { _, now in
             if now != .map { showsFreeCrowns = false }
         }
-    }
-
-    private var sectionBar: some View {
-        HStack(spacing: 4) {
-            ForEach(Screen.allCases, id: \.self) { item in
-                let isActive = item == section
-                Button {
-                    section = item
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: item.symbol)
-                            .font(.system(size: 17, weight: .bold))
-                            // Предложение 5: флажки покачиваются, пока ждёт вызов на дуэль.
-                            .symbolEffect(.wiggle, options: .repeating, isActive: item == .duels && session.duelCalls > 0)
-                            .frame(width: 56, height: 30)
-                            .background(isActive ? Palette.accentSoft : Color.clear, in: Capsule())
-                            .overlay(alignment: .topTrailing) {
-                                // Кто-то вызвал на дуэль и ждёт ответа.
-                                if item == .duels && session.duelCalls > 0 {
-                                    Image(systemName: "circle.fill")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(Palette.error)
-                                        .symbolEffect(.pulse, options: .repeating)
-                                        .offset(x: -8, y: 2)
-                                }
-                            }
-                        Text(item.title)
-                            .font(Typo.caption2)
-                    }
-                    // На стекле — только textPrimary и accentText (контраст поверх карты).
-                    .foregroundStyle(isActive ? Palette.accentText : Palette.textPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.title)
-                .accessibilityAddTraits(isActive ? .isSelected : [])
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        // Предложение 1: таб-бар — плавающая стеклянная капсула, контент уходит под неё.
-        // iOS 26 — Liquid Glass, iOS 18 — ultraThinMaterial (glassBackground в Tokens.swift).
-        .glassBackground(in: Capsule())
-        .overlay(Capsule().stroke(Palette.glassStroke, lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.25), radius: 12, y: 4)
-        .padding(.horizontal, Spacing.l)
-        .padding(.bottom, 4)
-        .background(alignment: .bottom) {
-            // Список уходит под панель в темноту, а не просвечивает сквозь подписи. На карте фон не нужен.
-            if section != .map {
-                LinearGradient(colors: [Palette.base.opacity(0), Palette.base], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea(edges: .bottom)
-                    .allowsHitTesting(false)
-            }
+        // Кубок закончился, а открыта его вкладка: возвращаемся на «Главную».
+        .onChange(of: tabs) { _, now in
+            if !now.contains(section) { section = .home }
         }
     }
 }

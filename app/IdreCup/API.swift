@@ -185,7 +185,7 @@ struct DayPair: Decodable {
     let bonus: Int
 }
 
-/// Моя пройденная трасса за день: по ней «Мой день» подписывает спуск.
+/// Моя пройденная трасса за день: по ней «Главная» подписывает спуск.
 struct MyTrail: Decodable {
     let number: Int
     let name: String

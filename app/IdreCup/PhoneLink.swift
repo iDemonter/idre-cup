@@ -6,7 +6,7 @@ import WatchConnectivity
 final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
     static let shared = PhoneLink()
 
-    /// На часах стоит Idre Cup: «Мой день» тогда предлагает разрешение «Всегда».
+    /// На часах стоит Idre Cup: «Главная» тогда предлагает разрешение «Всегда».
     @Published private(set) var hasWatchApp = false
 
     /// Место и очки за сегодня, идущие событие и дуэль. Задаёт RootView, пока приложение открыто.
@@ -72,7 +72,7 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
                 tracker.start()
                 // Из кармана запись начнётся только с разрешением «Всегда».
                 if !tracker.isAlways && !Self.isForeground {
-                    note = "Открой Idre Cup на телефоне: в «Моём дне» разреши геопозицию «Всегда»."
+                    note = "Открой Idre Cup на телефоне: на «Главной» разреши геопозицию «Всегда»."
                 }
             }
         case "pause":

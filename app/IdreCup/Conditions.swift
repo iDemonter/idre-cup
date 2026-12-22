@@ -121,7 +121,7 @@ extension ConditionsReply.Day {
     }
 }
 
-/// Полоса условий в «Моём дне»: погода сейчас и днём, до скольки лифты, сколько открыто. Нажатие — подробности.
+/// Полоса условий на «Главной»: погода сейчас и днём, до скольки лифты, сколько открыто. Нажатие — подробности.
 struct ConditionsStrip: View {
     let conditions: ConditionsReply
     @State private var showsDetails = false
