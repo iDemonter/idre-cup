@@ -175,11 +175,11 @@
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
-| AchievementBadge | Состояние: Получена / Закрыта (вида «Скрытая» в коде нет: скрытых ачивок нет) | `AchievementParts.swift` · `AchievementBadge` | есть (не проверено сборкой) | [143:878](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-878) |
-| AchievementCell | свойства «Название», «Подпись» | `AchievementParts.swift` · `AchievementCell` | есть (не проверено сборкой) | [143:879](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-879) |
-| AchievementRow | Состояние: В процессе / Описание | `AchievementParts.swift` · `AchievementRow` (ближайшие медали в профиле) | есть (не проверено сборкой) | [143:968](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-968) |
-| AchievementShelf | свойство «Счётчик» | `AchievementParts.swift` · `AchievementShelf` | есть (не проверено сборкой) | [255:10589](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-10589) |
-| Achievement/… (рисунки) | 14 ачивок, 24 рисунка | `Assets.xcassets/Medals` · `medal-<id>`, у ачивок с уровнями `medal-<id>-1…3` | есть (не проверено сборкой) | [141:1415](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=141-1415) |
+| AchievementBadge | Состояние: Получена / Закрыта (вида «Скрытая» в коде нет: скрытых ачивок нет) | `AchievementParts.swift` · `AchievementBadge` | есть | [143:878](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-878) |
+| AchievementCell | свойства «Название», «Подпись» | `AchievementParts.swift` · `AchievementCell` | есть | [143:879](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-879) |
+| AchievementRow | Состояние: В процессе / Описание | `AchievementParts.swift` · `AchievementRow` (ближайшие медали в профиле) | есть | [143:968](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=143-968) |
+| AchievementShelf | свойство «Счётчик» | `AchievementParts.swift` · `AchievementShelf` | есть | [255:10589](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-10589) |
+| Achievement/… (рисунки) | 14 ачивок, 24 рисунка | `Assets.xcassets/Medals` · `medal-<id>`, у ачивок с уровнями `medal-<id>-1…3` | есть | [141:1415](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=141-1415) |
 
 | Экран | Код | Макет |
 |---|---|---|
