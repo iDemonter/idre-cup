@@ -50,6 +50,13 @@ enum HomeFacts {
         return HomeLine(title: "\(name) · \(place(mine.place))", caption: joined([scored, rest]))
     }
 
+    /// «18–24 янв. · Idre Fjäll». Год не пишем: рядом метка «ЧЕРЕЗ 27 ДНЕЙ», а с годом курорт не помещается.
+    static func dates(_ cup: GroupCup) -> String {
+        let range = GroupFormat.range(cup.startsOn, cup.endsOn)?
+            .replacingOccurrences(of: #" \d{4}"#, with: "", options: .regularExpression)
+        return [range, cup.resort?.name].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// Зачёт сезона между кубками.
     static func season(group: String, rows: [SeasonReply.Row], isMe: (String) -> Bool) -> HomeLine {
         guard let mine = rows.first(where: { isMe($0.id) }), rows.contains(where: { $0.points > 0 }) else {

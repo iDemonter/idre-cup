@@ -124,6 +124,8 @@ struct HomeScreen: View {
         }
         if tracker.isDemo {
             demoBanner
+        }
+        if tracker.isDemo, !isActive {
             bigButton("Вернуться к своему дню", symbol: "arrow.uturn.backward", filled: false) { tracker.leaveDemo() }
             DayHero(state: .off, stats: tracker.stats)
         } else if isActive {
@@ -361,7 +363,7 @@ struct HomeScreen: View {
         Button {
             openProfile(.group, .cup(cup.id))
         } label: {
-            CupHistoryRow(name: cup.name, caption: GroupFormat.caption(cup), badge: GroupFormat.badge(cup))
+            CupHistoryRow(name: cup.name, caption: HomeFacts.dates(cup), badge: GroupFormat.badge(cup))
         }
         .buttonStyle(.plain)
     }
