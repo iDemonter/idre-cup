@@ -25,6 +25,10 @@ struct Person: Codable, Equatable, Identifiable {
     var isAdmin: Bool
     /// Номер версии аватара или nil, если его нет.
     var avatar: Int?
+    /// Детский профиль: за скорость и время очков не получает. Прежний сервер поля не присылает.
+    var kid: Bool? = nil
+
+    var isKid: Bool { kid == true }
 }
 
 struct EntryReply: Decodable {
@@ -51,11 +55,19 @@ struct Profile: Codable, Equatable {
     var name: String
     /// Номер версии аватара или nil, если его нет.
     var avatar: Int?
+    /// Это профиль ребёнка: его создал и ведёт взрослый.
+    var isKid: Bool
 
-    init(id: String, name: String, avatar: Int?) {
+    init(id: String, name: String, avatar: Int?, isKid: Bool = false) {
         self.id = id
         self.name = name
         self.avatar = avatar
+        self.isKid = isKid
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, avatar
+        case isKid = "kid"
     }
 
     // Остальные поля профиля (например, createdAt) приложению не нужны и не читаются.
@@ -64,6 +76,7 @@ struct Profile: Codable, Equatable {
         id = try container.decode(String.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         avatar = try? container.decode(Int.self, forKey: .avatar)
+        isKid = (try? container.decode(Bool.self, forKey: .isKid)) ?? false
     }
 }
 
@@ -163,6 +176,8 @@ struct DayRow: Decodable, Identifiable {
     /// Очки за паровозы и за ставки на чужие дуэли. На старом сервере этих полей нет.
     let trainPoints: Int?
     let betPoints: Int?
+    /// Ребёнок: очков и места за скорость у него нет, сама скорость не приходит.
+    var kid: Bool? = nil
 }
 
 /// Паровоз: трое и больше начали одну трассу в пределах минуты.
@@ -250,6 +265,8 @@ struct SeasonReply: Decodable {
         let meets: Int
         let crowns: Int
         let history: [Day]
+        /// Ребёнок: скорость не приходит.
+        var kid: Bool? = nil
     }
 
     struct Crown: Decodable, Identifiable {
@@ -723,8 +740,9 @@ struct API {
         }
     }
 
-    func uploadAvatar(_ jpeg: Data) async throws -> Int? {
-        var request = makeRequest("PUT", "/v1/me/avatar")
+    /// `path` — чей аватар: свой или ребёнка.
+    func uploadAvatar(_ jpeg: Data, to path: String = "/v1/me/avatar") async throws -> Int? {
+        var request = makeRequest("PUT", path)
         request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         request.httpBody = jpeg
         let data = try await perform(request)
@@ -738,6 +756,11 @@ struct API {
     /// Своя картинка: работает и у профиля без группы.
     func ownAvatar(version: Int) async throws -> Data {
         try await perform(makeRequest("GET", "/v1/profile/avatar?v=\(version)"))
+    }
+
+    /// Картинка своего ребёнка: он может быть и не в той группе, что выбрана на телефоне.
+    func kidAvatar(of id: String, version: Int) async throws -> Data {
+        try await perform(makeRequest("GET", "/v1/profile/kids/\(id)/avatar?v=\(version)"))
     }
 }
 

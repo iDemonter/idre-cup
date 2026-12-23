@@ -7,11 +7,12 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import express from "express";
 import { analyze, meters } from "./analyzer.js";
-import { scoreDay } from "./scoring.js";
+import { scoreDay, sortDay } from "./scoring.js";
 import { antiprizes, betScores, findTrains, trainScores } from "./social.js";
 import { loadTrails, matchRun, toMeters, trailLabel } from "./trails.js";
 import { TV_PAGE } from "./tv.js";
 import { loadResorts, resortOf, seasonDay, seasonTable } from "./season.js";
+import { mountKids } from "./kids.js";
 import { mountProfiles } from "./profiles.js";
 import { mountMySeasons } from "./my-seasons.js";
 import { mountAchievements } from "./achievements.js";
@@ -71,7 +72,8 @@ function cupJson(row) {
 }
 
 // avatar: номер версии картинки или null, если аватара нет. Сама картинка: GET /v1/participants/:id/avatar.
-const personJson = (row) => ({ id: row.id, name: row.name, isAdmin: row.is_admin, avatar: row.avatar ?? null });
+// kid: детский профиль — без скорости и корон (docs/spec-additions-kids-2026-12.md).
+const personJson = (row) => ({ id: row.id, name: row.name, isAdmin: row.is_admin, avatar: row.avatar ?? null, kid: row.kid });
 // Колонки участника и кубка (PERSON_COLUMNS, CUP_COLUMNS) — в group-store.js: участник принадлежит группе,
 // «кубок» прежних запросов — текущий кубок его группы.
 // Точки трека принадлежат профилю. Условие «точки участника $1» в запросах к track_points.
@@ -131,7 +133,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       `select k.id as key_id, k.label, k.active_participant_id,
               (k.last_used_at is null or k.last_used_at < now() - interval '10 minutes') as stale,
               r.id, r.name, case when r.avatar is null then null else r.avatar_version end as avatar,
-              extract(epoch from r.created_at)::float8 as created_at
+              extract(epoch from r.created_at)::float8 as created_at, r.guardian_id is not null as kid
        from rider_keys k join riders r on r.id = k.rider_id
        where k.key_hash = $1 and k.revoked_at is null and r.deleted_at is null`,
       [hashToken(token)],
@@ -165,6 +167,13 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     next();
   }
 
+  // Детским профилем распоряжается взрослый: вход, имя, аватар и группы с телефона ребёнка не меняются.
+  const kidDenied = (message = "Это делает взрослый, который создал профиль") => new ApiError(403, "kid_profile", message);
+  function grownOnly(req, _res, next) {
+    if (req.rider.kid) throw kidDenied();
+    next();
+  }
+
   // Запросы кубка: нужен участник активного кубка.
   async function auth(req, _res, next) {
     await identify(req);
@@ -191,7 +200,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   async function createRider(client, name) {
     const rider = await client.query(
       `insert into riders (name) values ($1)
-       returning id, name, null::integer as avatar, extract(epoch from created_at)::float8 as created_at`,
+       returning id, name, null::integer as avatar, extract(epoch from created_at)::float8 as created_at, false as kid`,
       [name],
     );
     return rider.rows[0];
@@ -319,6 +328,13 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
 
   app.post("/v1/participants/:id/restore", auth, async (req, res) => {
     const person = await findPerson(req);
+    if (person.kid) {
+      // Код ребёнка выдаёт только его взрослый: ни сам ребёнок, ни админ.
+      const mine = await db.query("select 1 from riders where id = $1 and guardian_id = $2", [person.rider_id, req.rider.id]);
+      if (mine.rows.length === 0) throw kidDenied();
+      res.json({ code: await issueRestoreCode(person.rider_id, true), name: person.name, hours: 24 });
+      return;
+    }
     if (person.id !== req.me.id) adminOnly(req);
     res.json({ code: await issueRestoreCode(person.rider_id, person.id === req.me.id), name: person.name, hours: 24 });
   });
@@ -334,7 +350,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     return inTransaction(async (client) => {
       const found = await client.query(
         `select id, name, case when avatar is null then null else avatar_version end as avatar,
-                extract(epoch from created_at)::float8 as created_at
+                extract(epoch from created_at)::float8 as created_at, guardian_id is not null as kid
          from riders
          where restore_code_hash = $1 and restore_expires > now() and deleted_at is null and (restore_by_owner or not $2)
          for update`,
@@ -434,7 +450,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   });
 
   // --- Переименовать: себя может каждый, других только админ.
-  app.patch("/v1/participants/:id", auth, async (req, res) => {
+  app.patch("/v1/participants/:id", auth, grownOnly, async (req, res) => {
     const person = await findPerson(req);
     if (person.id !== req.me.id) adminOnly(req);
     const name = cleanName(req.body?.name);
@@ -455,7 +471,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     adminOnly(req);
     const person = await findPerson(req);
     if (person.id === req.me.id) throw new ApiError(409, "self_remove", "Сначала передайте права админа");
-    await db.query("update participants set removed_at = now() where id = $1", [person.id]);
+    await groups.removeMember(db, person.id);
     res.json({ ok: true });
   });
 
@@ -463,6 +479,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   app.post("/v1/participants/:id/admin", auth, async (req, res) => {
     adminOnly(req);
     const person = await findPerson(req);
+    if (person.kid) throw kidDenied("Детский профиль не может быть админом");
     await inTransaction(async (client) => {
       await client.query("update participants set is_admin = false where group_id = $1", [req.me.group_id]);
       await client.query("update participants set is_admin = true where id = $1", [person.id]);
@@ -482,19 +499,26 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
 
   // Аватар принадлежит профилю: он один во всех кубках. /v1/me/avatar — прежний адрес, /v1/profile/avatar — новый.
   const avatarBody = express.raw({ type: ["image/jpeg", "image/png"], limit: "300kb" });
-  app.put(["/v1/me/avatar", "/v1/profile/avatar"], riderAuth, avatarBody, async (req, res) => {
-    if (!Buffer.isBuffer(req.body) || !imageType(req.body)) throw new ApiError(400, "bad_image", "Нужна картинка JPEG или PNG");
+  async function saveAvatar(riderId, image) {
+    if (!Buffer.isBuffer(image) || !imageType(image)) throw new ApiError(400, "bad_image", "Нужна картинка JPEG или PNG");
     const updated = await db.query(
       "update riders set avatar = $1, avatar_version = avatar_version + 1 where id = $2 returning avatar_version",
-      [req.body, req.rider.id],
+      [image, riderId],
     );
-    await dropOldAvatar(req.rider.id);
-    res.json({ avatar: updated.rows[0].avatar_version });
+    await dropOldAvatar(riderId);
+    return updated.rows[0].avatar_version;
+  }
+  async function dropAvatar(riderId) {
+    await db.query("update riders set avatar = null, avatar_version = avatar_version + 1 where id = $1", [riderId]);
+    await dropOldAvatar(riderId);
+  }
+
+  app.put(["/v1/me/avatar", "/v1/profile/avatar"], riderAuth, grownOnly, avatarBody, async (req, res) => {
+    res.json({ avatar: await saveAvatar(req.rider.id, req.body) });
   });
 
-  app.delete(["/v1/me/avatar", "/v1/profile/avatar"], riderAuth, async (req, res) => {
-    await db.query("update riders set avatar = null, avatar_version = avatar_version + 1 where id = $1", [req.rider.id]);
-    await dropOldAvatar(req.rider.id);
+  app.delete(["/v1/me/avatar", "/v1/profile/avatar"], riderAuth, grownOnly, async (req, res) => {
+    await dropAvatar(req.rider.id);
     res.json({ avatar: null });
   });
 
@@ -576,6 +600,13 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   });
 
   const statsCache = new Map();
+  // Идущие расчёты: зачёт считает все дни кубка разом, и каждый просит одни и те же дни людей. Один трек грузится
+  // и разбирается один раз: без этого таблица на 16 человек считалась бы дольше, чем её ждёт телефон.
+  const counting = new Map();
+  function shared(key, work) {
+    if (!counting.has(key)) counting.set(key, work().finally(() => counting.delete(key)));
+    return counting.get(key);
+  }
 
   // --- Итоги по набору точек: скорость, перепад, спуски и пройденные трассы.
   function summarize(rows, cup) {
@@ -614,7 +645,10 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     "extract(epoch from ts)::float8 as t, lat, lon, coalesce(altitude_m, 0)::float8 as alt, coalesce(speed_mps, -1)::float8 as speed";
 
   // --- Итоги участника за отрезок времени (секунды с 1970): по ним считаются дуэли.
-  async function rangeStats(participantId, from, to, cup) {
+  const rangeStats = (participantId, from, to, cup) =>
+    shared(`${participantId}|${from}|${to}|${cup.geofence}`, () => countRange(participantId, from, to, cup));
+
+  async function countRange(participantId, from, to, cup) {
     const range = "ts >= to_timestamp($2) and ts <= to_timestamp($3)";
     const mark = await db.query(
       `select count(*)::int as count, extract(epoch from max(ts))::float8 as last from track_points where ${TRACK_OF} and ${range}`,
@@ -646,7 +680,10 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   }
 
   // --- Итоги дня участника по его треку. Пересчитываются, только когда пришли новые точки.
-  async function dayStats(participantId, date, cup) {
+  const dayStats = (participantId, date, cup) =>
+    shared(`${participantId}|${date}|${cup.geofence}|${cup.timezone}`, () => countDay(participantId, date, cup));
+
+  async function countDay(participantId, date, cup) {
     const range = `ts >= ($2::date::timestamp at time zone $3) and ts < (($2::date + 1)::timestamp at time zone $3)`;
     const mark = await db.query(
       `select count(*)::int as count, extract(epoch from max(ts))::float8 as last from track_points where ${TRACK_OF} and ${range}`,
@@ -701,6 +738,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   /**
    * Лучшие времена на трассах за зачётные дни до даты until включительно.
    * holders: трасса → { id, seconds, at } (король), personal: участник → (трасса → секунды).
+   * Ребёнок корон не держит; его трассы в personal нужны «Разведке».
    */
   async function bestTimes(cup, people, until) {
     const holders = new Map();
@@ -710,6 +748,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
         for (const run of (await dayStats(person.id, date, cup)).trailRuns) {
           const mine = personal.get(person.id);
           if (!mine.has(run.number) || run.seconds < mine.get(run.number)) mine.set(run.number, run.seconds);
+          if (person.kid) continue;
           const best = holders.get(run.number);
           // При равном времени король тот, кто проехал раньше.
           if (!best || run.seconds < best.seconds || (run.seconds === best.seconds && run.end < best.at)) {
@@ -948,6 +987,10 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     // И тот, кто вызывает, и соперник — из состава кубка.
     const other = (await inCupOnly(req)).find((person) => person.id === body.opponent);
     if (!other) throw new ApiError(404, "no_participant", "Такого участника в кубке нет");
+    if (kind !== "endurance") {
+      if (req.me.kid) throw kidDenied("Дуэли на скорость и время для детского профиля закрыты. Есть «Выносливость»");
+      if (other.kid) throw kidDenied(`С участником ${other.name} дуэли на скорость и время закрыты: это детский профиль. Есть «Выносливость»`);
+    }
 
     await refreshDuels(cup);
     const busy = await db.query(
@@ -1071,6 +1114,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   // --- События дня: короткие задания для всего кубка. Сервер сам выбирает время и вид.
   const eventRules = rules.events;
   const EVENT_KINDS = Object.keys(eventRules.kinds);
+  const SPEED_EVENTS = ["best", "hunt"];
   const EVENT_COLUMNS = `id, cup_id, to_char(day, 'YYYY-MM-DD') as day, slot, kind, status,
     extract(epoch from starts_at)::float8 as starts_at, extract(epoch from ends_at)::float8 as ends_at, leader_id, results`;
   const clockMinutes = (text) => {
@@ -1132,7 +1176,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
    * Ход события по каждому участнику. value: что показал за время события, goal: что надо превзойти, done: задание выполнено.
    * double: метры перепада, которые пошли в объём дважды. best и hunt: скорость, м/с. explore: номер новой трассы.
    */
-  async function eventEntries(cup, people, event) {
+  async function eventEntries(cup, everyone, event) {
+    // «Побей себя» и «Охота на лидера» — про скорость: детей в них нет.
+    const people = SPEED_EVENTS.includes(event.kind) ? everyone.filter((person) => !person.kid) : everyone;
     const windows = await Promise.all(people.map((person) => rangeStats(person.id, event.starts_at, event.ends_at, cup)));
     const speedOf = (stats) => (stats.runs > 0 ? roundSpeed(stats.topSpeed) : null);
     if (event.kind === "double") {
@@ -1210,7 +1256,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
           }
         }
         const vertical = mine.reduce((sum, row) => sum + (row?.vertical ?? 0), 0);
-        return { id: person.id, name: person.name, points: perDay.reduce((sum, value) => sum + value, 0), days: perDay, joker, vertical };
+        return { id: person.id, name: person.name, kid: person.kid, points: perDay.reduce((sum, value) => sum + value, 0), days: perDay, joker, vertical };
       })
       .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, "ru"));
     let place = 0;
@@ -1239,8 +1285,10 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   /** Событие начинается: выбирается вид (тот, что возможен и сегодня ещё не был) и идёт время. */
   async function startEvent(cup, people, event, wanted = null) {
     const standing = await standingRows(cup, people, event.day);
-    const leader = standing.rows[0] && standing.rows[0].points > 0 ? standing.rows[0].id : null;
-    const ridden = await Promise.all(people.map((person) => dayStats(person.id, event.day, cup)));
+    // Охотятся на лучшего из взрослых, даже если зачёт ведёт ребёнок.
+    const top = standing.rows.find((row) => !row.kid);
+    const leader = top && top.points > 0 ? top.id : null;
+    const ridden = await Promise.all(people.filter((person) => !person.kid).map((person) => dayStats(person.id, event.day, cup)));
     const anyRuns = ridden.some((stats) => stats.runs > 0);
     // Охоте нужен лидер, «побей себя» нужен хотя бы один спуск за сегодня.
     const possible = EVENT_KINDS.filter((kind) => (kind !== "hunt" || leader) && (kind !== "best" || anyRuns));
@@ -1433,13 +1481,18 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const day = await scoredDay(cup, people, date);
     const riders = day.rows.filter((row) => row.runs > 0);
     const names = people.map((person) => person.name);
-    const others = (right) => shuffle(names.filter((name) => name !== right)).slice(0, 3);
+    // О скорости и коронах — только взрослые: детей нет и среди вариантов ответа.
+    const grownNames = people.filter((person) => !person.kid).map((person) => person.name);
+    const others = (right, from = names) => shuffle(from.filter((name) => name !== right)).slice(0, 3);
     const questions = [];
     if (riders.length >= 2 && names.length >= 2) {
-      const fastest = riders.reduce((a, b) => (b.topSpeed > a.topSpeed ? b : a));
-      questions.push(makeQuestion("Кто сегодня был быстрее всех?", [fastest.name, ...others(fastest.name)]));
-      const kmh = Math.round(fastest.topSpeed * 3.6);
-      questions.push(makeQuestion(`Какую максимальную скорость сегодня показал ${fastest.name}?`, [kmh, kmh - 9, kmh + 8, kmh + 17].map((value) => `${value} км/ч`)));
+      const grownRiders = riders.filter((row) => !row.kid);
+      if (grownRiders.length >= 2) {
+        const fastest = grownRiders.reduce((a, b) => (b.topSpeed > a.topSpeed ? b : a));
+        questions.push(makeQuestion("Кто сегодня был быстрее всех?", [fastest.name, ...others(fastest.name, grownNames)]));
+        const kmh = Math.round(fastest.topSpeed * 3.6);
+        questions.push(makeQuestion(`Какую максимальную скорость сегодня показал ${fastest.name}?`, [kmh, kmh - 9, kmh + 8, kmh + 17].map((value) => `${value} км/ч`)));
+      }
       const most = riders.reduce((a, b) => (b.runs > a.runs ? b : a));
       if (riders.filter((row) => row.runs === most.runs).length === 1) {
         questions.push(makeQuestion("Кто сделал больше всех спусков сегодня?", [most.name, ...others(most.name)]));
@@ -1453,9 +1506,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const personName = new Map(people.map((person) => [person.id, person.name]));
     for (const trail of shuffle(trails)) {
       const now = after.holders.get(trail.number);
-      if (!now || now.id === before.holders.get(trail.number)?.id || names.length < 2) continue;
+      if (!now || now.id === before.holders.get(trail.number)?.id || grownNames.length < 2) continue;
       const holder = personName.get(now.id);
-      questions.push(makeQuestion(`Кто сегодня забрал корону трассы ${trailLabel(trail.number)} ${trail.name}?`, [holder, ...others(holder)]));
+      questions.push(makeQuestion(`Кто сегодня забрал корону трассы ${trailLabel(trail.number)} ${trail.name}?`, [holder, ...others(holder, grownNames)]));
       break;
     }
     return shuffle(questions.filter((question) => question.options.length >= 2)).slice(0, quizRules.dayQuestions);
@@ -1747,9 +1800,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const day = await scoredDay(cup, people, date);
     const names = new Map(people.map((person) => [person.id, person.name]));
     const riders = day.rows.filter((row) => row.runs > 0);
-    const best = (value) => {
-      if (riders.length === 0) return null;
-      const top = riders.reduce((winner, row) => (value(row) > value(winner) ? row : winner));
+    const best = (value, among = riders) => {
+      if (among.length === 0) return null;
+      const top = among.reduce((winner, row) => (value(row) > value(winner) ? row : winner));
       return { id: top.id, name: top.name, value: value(top) };
     };
 
@@ -1790,6 +1843,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       antiRiders.push({
         id: row.id,
         name: row.name,
+        kid: row.kid,
         firstLift: stats.spans.firstLift,
         firstRun: stats.spans.firstRun,
         lastRun: stats.spans.lastRun,
@@ -1805,7 +1859,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       antiprizes: antiprizes(antiRiders, rules.evening.antiprizes, trackRules.movingSpeed),
       trains: day.trains,
       rows: day.rows.map((row) => ({ id: row.id, name: row.name, points: row.points, runs: row.runs })),
-      fastest: best((row) => row.topSpeed),
+      fastest: best((row) => row.topSpeed, riders.filter((row) => !row.kid)),
       vertical: best((row) => row.vertical),
       runs: best((row) => row.runs),
       crowns,
@@ -1844,7 +1898,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const stats = await Promise.all(people.map((person) => dayStats(person.id, date, cup)));
     const rows = people.map((person, index) => {
       const { trailRuns: _runs, spans: _spans, ...numbers } = stats[index];
-      return { id: person.id, name: person.name, ...numbers };
+      // Скорость ребёнка другим не видна и в местах не участвует.
+      return { id: person.id, name: person.name, kid: person.kid, ...numbers, ...(person.kid ? { topSpeed: 0 } : {}) };
     });
 
     // Короны: кто держит лучшее время на трассе к концу этого дня.
@@ -1852,13 +1907,14 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const crowns = new Map();
     for (const holder of holders.values()) crowns.set(holder.id, (crowns.get(holder.id) ?? 0) + 1);
 
-    // Автогонки: двое стартовали на одной трассе почти одновременно, побеждает меньшее время.
+    // Автогонки: двое стартовали на одной трассе почти одновременно, побеждает меньшее время. Дети в них не участвуют.
     const wins = new Map();
-    const starts = people.flatMap((person, index) => stats[index].trailRuns.map((run) => ({ ...run, id: person.id })));
-    for (let a = 0; a < starts.length; a += 1) {
-      for (let b = a + 1; b < starts.length; b += 1) {
-        const one = starts[a];
-        const two = starts[b];
+    const startsOf = (list) => list.flatMap((person) => stats[people.indexOf(person)].trailRuns.map((run) => ({ ...run, id: person.id })));
+    const races = startsOf(people.filter((person) => !person.kid));
+    for (let a = 0; a < races.length; a += 1) {
+      for (let b = a + 1; b < races.length; b += 1) {
+        const one = races[a];
+        const two = races[b];
         if (one.id === two.id || one.number !== two.number) continue;
         if (Math.abs(one.start - two.start) > rules.crowns.autoRaceStartWindowSeconds || one.seconds === two.seconds) continue;
         const winner = one.seconds < two.seconds ? one.id : two.id;
@@ -1868,7 +1924,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
 
     // Паровозы: трое и больше стартовали на одной трассе почти одновременно — очки каждому в составе.
     // Один и тот же спуск может быть и автогонкой, и паровозом.
-    const trains = findTrains(starts, rules.train);
+    const trains = findTrains(startsOf(people), rules.train);
     const trainTotals = trainScores(trains, rules.train);
 
     // Дуэли: ставка переходит от проигравшего к победителю и на последнем дне не удваивается.
@@ -1951,7 +2007,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       }
     }
 
-    scored.sort((a, b) => b.points - a.points || b.topSpeed - a.topSpeed || a.name.localeCompare(b.name, "ru"));
+    sortDay(scored);
     const personNames = new Map(people.map((person) => [person.id, person.name]));
     const trainList = trains.map((train) => ({
       number: train.number,
@@ -1983,7 +2039,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
         const season = await seasonDayStats(person.id, date, cup);
         for (const place of season.places) {
           if (place.resort.startsWith("idre-") || place.resort === "other") continue;
-          elsewhere.push({ id: person.id, name: person.name, resort: resortInfo.get(place.resort)?.name ?? place.resort, vertical: place.vertical, runs: place.runs, topSpeed: place.topSpeed });
+          elsewhere.push({ id: person.id, name: person.name, resort: resortInfo.get(place.resort)?.name ?? place.resort, vertical: place.vertical, runs: place.runs, topSpeed: person.kid ? 0 : place.topSpeed });
         }
       }
     }
@@ -2023,7 +2079,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     }
     const { holders, personal } = await bestTimes(cup, people, await today(cup));
     const names = new Map(people.map((person) => [person.id, person.name]));
-    const mine = personal.get(req.me.id) ?? new Map();
+    // Своё лучшее время ребёнку не показываем.
+    const mine = (req.me.kid ? null : personal.get(req.me.id)) ?? new Map();
     res.json({
       trails: trails.map((trail) => {
         const holder = holders.get(trail.number);
@@ -2048,7 +2105,10 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     return { from, to };
   }
 
-  async function seasonDayStats(participantId, date, cup) {
+  const seasonDayStats = (participantId, date, cup) =>
+    shared(`season|${participantId}|${date}|${cup.geofence}|${cup.timezone}`, () => countSeasonDay(participantId, date, cup));
+
+  async function countSeasonDay(participantId, date, cup) {
     const range = `ts >= ($2::date::timestamp at time zone $3) and ts < (($2::date + 1)::timestamp at time zone $3)`;
     const mark = await db.query(
       `select count(*)::int as count, extract(epoch from max(ts))::float8 as last from track_points where ${TRACK_OF} and ${range}`,
@@ -2139,6 +2199,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const until = addDays(cup.starts_on, cup.days);
     const { dates, rows, jerseys } = await standingRows(cup, people, until);
     const dayTables = await Promise.all(dates.map((date) => scoredDay(cup, people, date)));
+    const kids = new Set(people.filter((person) => person.kid).map((person) => person.id));
     const { holders, personal } = await bestTimes(cup, people, until);
     const names = new Map(people.map((person) => [person.id, person.name]));
     for (const row of rows) {
@@ -2176,7 +2237,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
           };
         }),
       // Лучшее время каждого на каждой трассе: по нему прежний /v1/crowns отдаёт «моё время».
-      personal: Object.fromEntries([...personal].map(([id, times]) => [id, Object.fromEntries(times)])),
+      personal: Object.fromEntries([...personal].filter(([id]) => !kids.has(id)).map(([id, times]) => [id, Object.fromEntries(times)])),
       dayTables,
     };
   });
@@ -2335,7 +2396,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   app.locals.achievements = mountAchievements(app, { db, rules, resorts, riderAuth, archive: rideArchive });
 
   // --- Запросы профиля: /v1/profile…, /v1/auth/apple….
-  mountProfiles(app, {
+  const profiles = mountProfiles(app, {
     db,
     ApiError,
     limit,
@@ -2363,8 +2424,29 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     PERSON_COLUMNS,
     fetcher,
     appleAudience,
+    grownOnly,
+    kidDenied,
     clearStats: () => statsCache.clear(),
     forgetGames: (client, participantIds, goneName) => bluff.forget(client, participantIds, goneName),
+  });
+
+  // --- Детские профили: /v1/profile/kids….
+  mountKids(app, {
+    db,
+    ApiError,
+    limit,
+    riderAuth,
+    grownOnly,
+    groups,
+    profiles,
+    issueRestoreCode,
+    cleanName,
+    maxKids: rules.kids?.maxPerAdult ?? 6,
+    avatarBody,
+    saveAvatar,
+    dropAvatar,
+    sendAvatar,
+    clearStats: () => statsCache.clear(),
   });
 
   // --- Группы и кубки в них: /v1/groups….
@@ -2375,6 +2457,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     groups,
     limit,
     riderAuth,
+    grownOnly,
     activeParticipant,
     cleanName,
     cleanDate,

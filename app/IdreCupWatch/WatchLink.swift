@@ -8,6 +8,8 @@ struct PhoneState: Equatable {
     var paused = false
     /// м/с
     var speed = 0.0
+    /// Телефон ребёнка: скорость не показываем.
+    var hidesSpeed = false
     var vertical = 0.0
     var runs = 0
     var moving: TimeInterval = 0
@@ -28,6 +30,7 @@ struct PhoneState: Equatable {
         recording = dictionary["recording"] as? Bool ?? false
         paused = dictionary["paused"] as? Bool ?? false
         speed = dictionary["speed"] as? Double ?? 0
+        hidesSpeed = dictionary["hidesSpeed"] as? Bool ?? false
         vertical = dictionary["vertical"] as? Double ?? 0
         runs = dictionary["runs"] as? Int ?? 0
         moving = dictionary["moving"] as? Double ?? 0

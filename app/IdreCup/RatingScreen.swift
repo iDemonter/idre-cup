@@ -183,10 +183,14 @@ struct RatingScreen: View {
                 SoloSeasonFigures {
                     showsSeasons = true
                 }
-                JoinGroupCard(
-                    onCreate: { newGroupWay = .create },
-                    onJoin: { newGroupWay = .join }
-                )
+                if session.isKid {
+                    HintBanner(text: KidMode.noGroup)
+                } else {
+                    JoinGroupCard(
+                        onCreate: { newGroupWay = .create },
+                        onJoin: { newGroupWay = .join }
+                    )
+                }
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -217,7 +221,8 @@ struct RatingScreen: View {
                         HintBanner(symbol: "eye.fill", text: "Вы в группе, но не в составе этого кубка: таблица и события видны, очки кубка вам не идут. Состав отмечает админ. Ваши дни идут в зачёт сезона.")
                     }
                     Picker("", selection: $mode) {
-                        ForEach(Mode.allCases, id: \.self) { item in
+                        // Корона — это лучшее время на трассе: ребёнок в них не участвует, и вкладки у него нет.
+                        ForEach(Mode.allCases.filter { !session.isKid || $0 != .crowns }, id: \.self) { item in
                             Text(item.rawValue).tag(item)
                         }
                     }
@@ -363,7 +368,7 @@ struct RatingScreen: View {
                         place: row.points > 0 ? index + 1 : nil,
                         person: person(row.id, row.name),
                         detail: Text(row.runs > 0
-                            ? "\(Format.kmh(row.topSpeed)) км/ч · \(Format.meters(row.vertical)) м · \(row.runs) \(Format.plural(row.runs, "спуск", "спуска", "спусков"))"
+                            ? KidMode.figures(speed: row.topSpeed, vertical: row.vertical, runs: row.runs, hidesSpeed: row.kid == true)
                             : "ещё не катался"),
                         points: signed(row.points),
                         footnote: dayFootnote(row)
@@ -377,7 +382,9 @@ struct RatingScreen: View {
                         rowCard(
                             place: nil,
                             person: person(other.id, other.name),
-                            detail: Text("\(Format.kmh(other.topSpeed)) км/ч · \(Format.meters(other.vertical)) м · \(other.runs) \(Format.plural(other.runs, "спуск", "спуска", "спусков"))"),
+                            detail: Text(KidMode.figures(
+                                speed: other.topSpeed, vertical: other.vertical, runs: other.runs, hidesSpeed: session.hidesSpeed(of: other.id)
+                            )),
                             points: "",
                             footnote: Text("\(other.resort) · в зачёт недели не идёт, в сезон идёт")
                         )
@@ -480,7 +487,8 @@ struct RatingScreen: View {
     private func dayFootnote(_ row: DayRow) -> Text? {
         var parts: [Text] = []
         if row.runs > 0 {
-            parts = [Text("скорость \(place(row.speedPlace))"), Text("объём \(place(row.volumePlace))")]
+            if row.kid != true { parts.append(Text("скорость \(place(row.speedPlace))")) }
+            parts.append(Text("объём \(place(row.volumePlace))"))
         }
         if let count = row.crowns, count > 0 {
             parts.append(badge(CupSymbol.crown, String(count)))

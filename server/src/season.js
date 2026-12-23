@@ -149,7 +149,8 @@ export function seasonDay(points, resorts, trackRules, free = false) {
 
 /**
  * Таблица сезона.
- * @param {{id:string, name:string}[]} people
+ * Детский профиль (kid) корон сезона не держит и своей скорости не показывает; дни, перепад и встречи — как у всех.
+ * @param {{id:string, name:string, kid?:boolean}[]} people
  * @param {Map<string, {date:string, day:ReturnType<typeof seasonDay>}[]>} days дни каждого участника
  * @param {{dayPoints:number, verticalPer:number, verticalMax:number, meetPoints:number, crownPoints:number}} rules
  */
@@ -171,6 +172,7 @@ export function seasonTable(people, days, rules) {
   const crowns = new Map();
   const personal = new Map();
   for (const person of people) {
+    if (person.kid) continue; // корона — лучшее время, дети в этом не участвуют
     const mine = new Map();
     for (const { day } of days.get(person.id) ?? []) {
       for (const place of day.places) {
@@ -189,6 +191,7 @@ export function seasonTable(people, days, rules) {
   for (const holder of crowns.values()) crownCount.set(holder.id, (crownCount.get(holder.id) ?? 0) + 1);
 
   const rows = people.map((person) => {
+    const shownSpeed = (speed) => (person.kid ? 0 : speed);
     const list = (days.get(person.id) ?? []).filter(({ day }) => day.runs > 0);
     let points = 0;
     let meets = 0;
@@ -203,18 +206,19 @@ export function seasonTable(people, days, rules) {
       if (met) meets += 1;
       bestDay = Math.max(bestDay, day.vertical);
       for (const place of day.places) resorts.add(place.resort);
-      history.push({ date, resorts: day.places.map((place) => place.resort), vertical: day.vertical, runs: day.runs, topSpeed: day.topSpeed, met, points: dayPoints });
+      history.push({ date, resorts: day.places.map((place) => place.resort), vertical: day.vertical, runs: day.runs, topSpeed: shownSpeed(day.topSpeed), met, points: dayPoints });
     }
     const crownsHeld = crownCount.get(person.id) ?? 0;
     points += crownsHeld * rules.crownPoints;
     return {
       id: person.id,
       name: person.name,
+      kid: person.kid ?? false,
       points,
       days: list.length,
       vertical: list.reduce((sum, { day }) => sum + day.vertical, 0),
       runs: list.reduce((sum, { day }) => sum + day.runs, 0),
-      topSpeed: Math.max(0, ...list.map(({ day }) => day.topSpeed)),
+      topSpeed: shownSpeed(Math.max(0, ...list.map(({ day }) => day.topSpeed))),
       bestDay,
       resorts: [...resorts],
       meets,

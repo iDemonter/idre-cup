@@ -47,7 +47,8 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
         var state: [String: Any] = [
             "recording": tracker.isRecording && !tracker.isDemo,
             "paused": tracker.isPaused,
-            "speed": stats.topSpeed,
+            "speed": KidMode.hidesSpeed ? 0 : stats.topSpeed,
+            "hidesSpeed": KidMode.hidesSpeed,
             "vertical": stats.vertical,
             "runs": stats.runs,
             "moving": stats.movingTime,

@@ -842,7 +842,7 @@ struct MapScreen: View {
         guard let number = piste.number, let row = crowns[number] else { return nil }
         guard let holder = row.holder else { return "корона свободна" }
         var text = "\(holder.name ?? "?") · \(Format.lap(holder.seconds))"
-        if holder.id != session.me?.id {
+        if holder.id != session.me?.id, !session.isKid {
             text += row.mine.map { " · моё \(Format.lap($0))" } ?? " · я здесь ещё не был"
         }
         return text

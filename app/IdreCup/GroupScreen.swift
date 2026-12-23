@@ -88,7 +88,7 @@ struct GroupScreen: View {
                 }
             }
         } message: {
-            Text("Он пропадёт из зачёта сезона и из таблицы идущего кубка; в итогах прошедших кубков останется. Профиль и треки остаются у него: вернуться можно по коду приглашения.")
+            Text("Он пропадёт из зачёта сезона и из таблицы идущего кубка; в итогах прошедших кубков останется. Профиль и треки остаются у него: вернуться можно по коду приглашения. Вместе со взрослым из группы выйдут его дети.")
         }
         .confirmationDialog(
             "Передать права админа: \(promoted?.name ?? "")?",
@@ -150,7 +150,8 @@ struct GroupScreen: View {
         peopleCard(group)
 
         VStack(spacing: 0) {
-            if !group.isAdmin || group.members.count > 1 {
+            // Ребёнка из группы убирает взрослый.
+            if !session.isKid, !group.isAdmin || !others(in: group).isEmpty {
                 RemovalLink(title: "Выйти из группы") {
                     if canLeave {
                         asksLeave = true
@@ -296,10 +297,12 @@ struct GroupScreen: View {
             } label: {
                 Label("Имя в группе", systemImage: "pencil")
             }
-            Button {
-                promoted = person
-            } label: {
-                Label("Передать админа", systemImage: "crown")
+            if !person.isKid {
+                Button {
+                    promoted = person
+                } label: {
+                    Label("Передать админа", systemImage: "crown")
+                }
             }
             Button(role: .destructive) {
                 removed = person
@@ -323,13 +326,25 @@ struct GroupScreen: View {
     /// Админ не может выйти, пока в группе есть другие: сначала передаёт права.
     private var canLeave: Bool {
         guard let group = session.group else { return false }
-        return !group.isAdmin || group.members.count < 2
+        return !group.isAdmin || others(in: group).isEmpty
+    }
+
+    /// Все, кроме меня и моих детей: дети выходят вместе со мной.
+    private func others(in group: GroupDetail) -> [Person] {
+        let mine = Set((session.kids ?? []).flatMap(\.groups).compactMap(\.member))
+        return group.members.filter { $0.id != group.me.id && !mine.contains($0.id) }
     }
 
     private var leaveNote: String {
         guard let group = session.group else { return "" }
-        if group.members.count < 2 {
-            return "Вы последний участник: группа удалится вместе с историей кубков. Ваши треки и статистика останутся в профиле."
+        let rest = others(in: group)
+        if rest.isEmpty {
+            return group.members.count < 2
+                ? "Вы последний участник: группа удалится вместе с историей кубков. Ваши треки и статистика останутся в профиле."
+                : "Кроме вас в группе только ваши дети: группа удалится вместе с историей кубков. Треки и статистика останутся в профилях."
+        }
+        if rest.count < group.members.count - 1 {
+            return "Вы и ваши дети пропадёте из зачёта сезона и из таблицы идущего кубка. Треки и статистика останутся в профилях; вернуться можно по коду приглашения."
         }
         return "Вы пропадёте из зачёта сезона и из таблицы идущего кубка. Треки и статистика останутся в профиле; вернуться можно по коду приглашения."
     }

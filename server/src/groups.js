@@ -20,7 +20,7 @@ const CUP_VIEW = `c.id, c.group_id, c.name, to_char(c.starts_on, 'YYYY-MM-DD') a
   extract(epoch from r.saved_at)::float8 as saved_at, r.results->'rows' as result_rows`;
 
 export function mountGroups(app, deps) {
-  const { db, rules, ApiError, groups, limit, riderAuth, activeParticipant, cleanName, cleanDate, loadCup, seasonView, sendAvatar, resorts, awardMedals, clearStats } =
+  const { db, rules, ApiError, groups, limit, riderAuth, grownOnly, activeParticipant, cleanName, cleanDate, loadCup, seasonView, sendAvatar, resorts, awardMedals, clearStats } =
     deps;
 
   const resortName = new Map(resorts.map((resort) => [resort.id, resort.name]));
@@ -50,7 +50,7 @@ export function mountGroups(app, deps) {
   }
   const badDays = () => new ApiError(400, "bad_days", `Кубок длится от 1 до ${MAX_CUP_DAYS} дней`);
 
-  const memberJson = (row) => ({ id: row.id, name: row.name, isAdmin: row.is_admin, avatar: row.avatar ?? null, joinedAt: row.joined });
+  const memberJson = (row) => ({ id: row.id, name: row.name, isAdmin: row.is_admin, avatar: row.avatar ?? null, kid: row.kid, joinedAt: row.joined });
 
   /** Дата, которая есть в календаре: 2027-02-30 сюда не проходит. */
   function calendarDate(value) {
@@ -201,7 +201,7 @@ export function mountGroups(app, deps) {
   }
 
   // --- Создать группу: профиль становится её админом, группа — активной на этом телефоне.
-  app.post("/v1/groups", riderAuth, async (req, res) => {
+  app.post("/v1/groups", riderAuth, grownOnly, async (req, res) => {
     limit(req);
     const name = cleanName(req.body?.name);
     const code = await groups.uniqueCode();
@@ -219,7 +219,7 @@ export function mountGroups(app, deps) {
 
   // --- Войти в группу по коду приглашения. Имя по умолчанию — имя профиля; если оно в группе занято (name_taken),
   // телефон просит уточнить имя для этой группы и повторяет запрос с name.
-  app.post("/v1/groups/join", riderAuth, async (req, res) => {
+  app.post("/v1/groups/join", riderAuth, grownOnly, async (req, res) => {
     limit(req);
     const code = typeof req.body?.code === "string" ? req.body.code.trim().toUpperCase() : "";
     const group = (await db.query("select id from groups where invite_code = $1", [code])).rows[0];
@@ -319,18 +319,17 @@ export function mountGroups(app, deps) {
   });
 
   // --- Выйти из группы. Профиль, треки, дни и спуски остаются у человека.
-  app.post("/v1/groups/:group/leave", riderAuth, member, async (req, res) => {
+  app.post("/v1/groups/:group/leave", riderAuth, grownOnly, member, async (req, res) => {
     const { id, me } = req.group;
     await groups.inTransaction(async (client) => {
       await client.query("select 1 from groups where id = $1 for update", [id]);
-      const others = await client.query("select 1 from participants where group_id = $1 and removed_at is null and id <> $2 limit 1", [id, me.id]);
-      if (others.rows.length === 0) {
-        // Последний участник: группа удаляется вместе с кубками. По её коду больше не войти.
+      if (!(await groups.othersThan(client, me.id))) {
+        // Последний участник (дети без взрослого в группе не остаются): группа удаляется вместе с кубками. По её коду больше не войти.
         await client.query("delete from groups where id = $1", [id]);
         return;
       }
       if (me.is_admin) throw new ApiError(409, "admin_first", "Сначала передайте права админа");
-      await client.query("update participants set removed_at = now() where id = $1", [me.id]);
+      await groups.removeMember(client, me.id);
     });
     clearStats();
     // Активной становится другая группа профиля, если она есть.
@@ -339,7 +338,7 @@ export function mountGroups(app, deps) {
   });
 
   // --- Имя в этой группе: себя может каждый, других только админ. Имя профиля не меняется.
-  app.patch("/v1/groups/:group/members/:member", riderAuth, member, async (req, res) => {
+  app.patch("/v1/groups/:group/members/:member", riderAuth, grownOnly, member, async (req, res) => {
     const person = findMember(req);
     if (person.id !== req.group.me.id) adminOnly(req);
     const name = cleanName(req.body?.name);
@@ -360,7 +359,7 @@ export function mountGroups(app, deps) {
     adminOnly(req);
     const person = findMember(req);
     if (person.id === req.group.me.id) throw new ApiError(409, "self_remove", "Себя так не убрать: выйдите из группы");
-    await db.query("update participants set removed_at = now() where id = $1", [person.id]);
+    await groups.removeMember(db, person.id);
     clearStats();
     res.json({ ok: true });
   });
@@ -369,6 +368,7 @@ export function mountGroups(app, deps) {
   app.post("/v1/groups/:group/members/:member/admin", riderAuth, member, async (req, res) => {
     adminOnly(req);
     const person = findMember(req);
+    if (person.kid) throw new ApiError(403, "kid_profile", "Детский профиль не может быть админом");
     await groups.inTransaction(async (client) => {
       await client.query("update participants set is_admin = false where group_id = $1", [req.group.id]);
       await client.query("update participants set is_admin = true where id = $1", [person.id]);

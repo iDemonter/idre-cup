@@ -47,7 +47,7 @@ struct RideCard: View {
                 .foregroundStyle(Palette.textPrimary)
                 .lineLimit(2)
             Spacer(minLength: Spacing.s)
-            Text("\(isRun ? "−" : "+")\(Format.meters(segment.vertical)) м · \(Format.duration(segment.duration))")
+            Text(progress(segment))
                 .foregroundStyle(Palette.accentText)
                 .monospacedDigit()
                 .fixedSize()
@@ -56,24 +56,34 @@ struct RideCard: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// «−92 м · 0:41»; время спуска ребёнку не показываем.
+    private func progress(_ segment: TrackSegment) -> String {
+        let isRun = segment.kind == .run
+        let height = "\(isRun ? "−" : "+")\(Format.meters(segment.vertical)) м"
+        return isRun && KidMode.hidesSpeed ? height : "\(height) · \(Format.duration(segment.duration))"
+    }
+
     private func lastRun(_ run: TrackSegment, earlier: [TrackSegment]) -> some View {
         let name = tracker.name(of: run)
-        let verdict = name.flatMap { compare(run, $0, with: earlier) }
+        let verdict = KidMode.hidesSpeed ? nil : name.flatMap { compare(run, $0, with: earlier) }
         return VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(["Последний спуск", name?.title].compactMap { $0 }.joined(separator: " · "))
                 .font(Typo.subheadline)
                 .foregroundStyle(Palette.textSecondary)
                 .lineLimit(2)
             HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                Text(Format.kmh(run.topSpeed))
+                // На телефоне ребёнка — перепад: без скорости, времени и сравнения с прошлым разом. Figma 295:1372.
+                Text(KidMode.hidesSpeed ? Format.meters(run.vertical) : Format.kmh(run.topSpeed))
                     .font(Typo.numberXL)
                     .foregroundStyle(Palette.accentText)
-                Text("км/ч")
+                Text(KidMode.hidesSpeed ? "м перепада" : "км/ч")
                     .font(Typo.title3)
                     .foregroundStyle(Palette.textSecondary)
-                Text(Format.duration(name?.lap ?? run.duration))
-                    .font(Typo.numberL)
-                    .foregroundStyle(Palette.textPrimary)
+                if !KidMode.hidesSpeed {
+                    Text(Format.duration(name?.lap ?? run.duration))
+                        .font(Typo.numberL)
+                        .foregroundStyle(Palette.textPrimary)
+                }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.6)
@@ -132,7 +142,7 @@ struct DayFacts: View {
         let runs = stats.segments.filter { $0.kind == .run }
         let lifts = stats.segments.filter { $0.kind == .lift }
         var items: [Fact] = []
-        if let best = runs.max(by: { $0.topSpeed < $1.topSpeed }) {
+        if !KidMode.hidesSpeed, let best = runs.max(by: { $0.topSpeed < $1.topSpeed }) {
             let place = name(best)?.title ?? "в \(Format.clock(best.start))"
             items.append(Fact(title: "Лучший спуск", value: "\(place) · \(Format.kmh(best.topSpeed)) км/ч"))
         }

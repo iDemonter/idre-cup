@@ -93,7 +93,7 @@ enum HomeFacts {
         "\(count) \(Format.plural(count, "очко", "очка", "очков"))"
     }
 
-    /// «до второго»: в группе не больше восьми человек.
+    /// «до второго»: с девятого места — цифрой.
     private static func ordinal(_ place: Int) -> String {
         let names = ["первого", "второго", "третьего", "четвёртого", "пятого", "шестого", "седьмого", "восьмого"]
         return names.indices.contains(place - 1) ? names[place - 1] : "\(place)-го"

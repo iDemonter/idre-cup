@@ -9,12 +9,12 @@ struct WatchHome: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 status
-                Text("\(Format.kmh(link.state.speed)) км/ч")
+                Text(link.state.hidesSpeed ? "\(Format.meters(link.state.vertical)) м" : "\(Format.kmh(link.state.speed)) км/ч")
                     .font(Typo.numberL)
                     .foregroundStyle(Palette.textPrimary)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                Text("\(Format.meters(link.state.vertical)) м · \(link.state.runs) \(Format.plural(link.state.runs, "спуск", "спуска", "спусков"))")
+                Text(totals)
                     .font(Typo.footnote)
                     .foregroundStyle(Palette.textSecondary)
                 if let points = link.state.points {
@@ -38,6 +38,12 @@ struct WatchHome: View {
             Button("Стоп", role: .destructive) { link.send("stop") }
             Button("Отмена", role: .cancel) {}
         }
+    }
+
+    /// «629 м · 3 спуска»; на часах ребёнка перепад уже стоит крупно.
+    private var totals: String {
+        let runs = "\(link.state.runs) \(Format.plural(link.state.runs, "спуск", "спуска", "спусков"))"
+        return link.state.hidesSpeed ? runs : "\(Format.meters(link.state.vertical)) м · \(runs)"
     }
 
     private var status: some View {

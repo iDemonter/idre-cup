@@ -45,7 +45,7 @@ test("config отдаёт правила из спецификации", async (
   assert.deepEqual(rules.day.volumePoints, [10, 7, 5, 3, 1]);
   assert.equal(rules.duel.stake, 5);
   assert.equal(rules.lastDayMultiplier, 2);
-  assert.equal(rules.maxParticipants, 8);
+  assert.equal(rules.maxParticipants, 16);
 });
 
 test("неизвестный адрес даёт 404", async () => {

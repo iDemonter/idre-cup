@@ -71,13 +71,15 @@ struct TrailHistoryScreen: View {
         } else {
             totals(history)
 
-            // График читается слева направо: от первого прохода к последнему.
-            let byTime = Array(history.list.reversed())
-            PisteTimeChart(
-                times: byTime.map(\.seconds),
-                from: byTime.first.map { Format.dateBrief($0.day.date) },
-                to: byTime.last.map { Format.dateBrief($0.day.date) }
-            )
+            if !KidMode.hidesSpeed {
+                // График читается слева направо: от первого прохода к последнему.
+                let byTime = Array(history.list.reversed())
+                PisteTimeChart(
+                    times: byTime.map(\.seconds),
+                    from: byTime.first.map { Format.dateBrief($0.day.date) },
+                    to: byTime.last.map { Format.dateBrief($0.day.date) }
+                )
+            }
 
             let shown = showsAll ? history.list : Array(history.list.prefix(Self.shortList))
             SectionTitle("ПРОХОДЫ")
@@ -87,7 +89,7 @@ struct TrailHistoryScreen: View {
                         SeasonDayRow(
                             title: "\(Format.dateLong(pass.day.date)) · \(Format.clock(pass.start, zone: nil))",
                             caption: caption(pass),
-                            value: Format.lap(pass.seconds)
+                            value: KidMode.hidesSpeed ? nil : Format.lap(pass.seconds)
                         )
                     }
                     .buttonStyle(.plain)
@@ -133,8 +135,10 @@ struct TrailHistoryScreen: View {
     private func totals(_ history: TrailHistoryReply) -> some View {
         HStack(alignment: .top, spacing: Spacing.m) {
             StatTile(symbol: "flag.checkered.2.crossed", value: Format.count(history.passes), caption: Format.plural(history.passes, "проход", "прохода", "проходов"))
-            StatTile(symbol: "clock.fill", value: history.best.map { Format.lap($0) } ?? "—", caption: "лучшее")
-            StatTile(symbol: "arrow.down.right", value: history.average.map { Format.lap($0) } ?? "—", caption: "среднее")
+            if !KidMode.hidesSpeed {
+                StatTile(symbol: "clock.fill", value: history.best.map { Format.lap($0) } ?? "—", caption: "лучшее")
+                StatTile(symbol: "arrow.down.right", value: history.average.map { Format.lap($0) } ?? "—", caption: "среднее")
+            }
         }
         .padding(.horizontal, Spacing.l)
         .padding(.vertical, 14)
@@ -145,7 +149,7 @@ struct TrailHistoryScreen: View {
     /// «лучшее время · 13-й спуск за день».
     private func caption(_ pass: TrailHistoryReply.Pass) -> String {
         var parts: [String] = []
-        if pass.best == true { parts.append("лучшее время") }
+        if pass.best == true, !KidMode.hidesSpeed { parts.append("лучшее время") }
         if let run = pass.run { parts.append("\(Format.ordinal(run)) спуск за день") }
         // Без номера спуска строка не остаётся пустой: тогда в ней место.
         return parts.isEmpty ? pass.day.place : parts.joined(separator: " · ")

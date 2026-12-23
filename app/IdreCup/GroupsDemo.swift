@@ -17,7 +17,7 @@ enum GroupsDemo: String {
     case undated
     /// Только что созданная группа: я один, кубков ещё не было.
     case empty
-    /// Группа заполнена: 8 из 8.
+    /// Группа заполнена: 16 из 16.
     case full
     /// Сервер не ответил.
     case offline
@@ -50,10 +50,9 @@ enum GroupsDemo: String {
     private static let yulia = Person(id: "demo-yulia", name: "Юля", isAdmin: false, avatar: nil)
     private static let five = [ivan, oleg, anna, maks, yulia]
     private static let more = [
-        Person(id: "demo-katya", name: "Катя", isAdmin: false, avatar: nil),
-        Person(id: "demo-dima", name: "Дима", isAdmin: false, avatar: nil),
-        Person(id: "demo-sonya", name: "Соня", isAdmin: false, avatar: nil),
-    ]
+        "katya": "Катя", "dima": "Дима", "sonya": "Соня", "lev": "Лев", "vera": "Вера", "kostya": "Костя",
+        "rita": "Рита", "timur": "Тимур", "nina": "Нина", "grisha": "Гриша", "zoya": "Зоя",
+    ].sorted { $0.key < $1.key }.map { Person(id: "demo-\($0.key)", name: $0.value, isAdmin: false, avatar: nil) }
 
     private var people: [Person] {
         switch self {
@@ -111,7 +110,7 @@ enum GroupsDemo: String {
         default: cup = openCup(.running)
         }
         return GroupDetail(
-            id: "demo-snow", name: self == .undated ? "Idre Cup" : "Снежная компания", code: "SNOW27", maxMembers: 8,
+            id: "demo-snow", name: self == .undated ? "Idre Cup" : "Снежная компания", code: "SNOW27", maxMembers: 16,
             me: self == .watching ? Self.yulia : Self.ivan,
             members: people, cup: cup, undatedCup: self == .undated ? undatedCup : nil,
             pastCups: self == .empty || self == .undated ? [] : Self.pastCups, cupResorts: [Self.idre]

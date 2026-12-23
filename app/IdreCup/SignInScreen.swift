@@ -5,18 +5,22 @@ import SwiftUI
 /// Вход при первом запуске: «Войти через Apple», затем имя и аватар. После этого приложение работает без группы.
 /// Figma: «Вход · первый запуск» 154:6410 и «Имя и аватар» 154:6449.
 ///
-/// Для снимков экрана: `-onboarding welcome` и `-onboarding name` (экран показывает `RootView`),
+/// Для снимков экрана: `-onboarding welcome`, `-onboarding name` и `-onboarding code` (экран показывает `RootView`),
 /// `-onboardingName Иван` подставляет имя на втором шаге.
 struct SignInScreen: View {
     @EnvironmentObject private var session: Session
 
     /// Предпросмотр шага «имя и аватар» без настоящего входа.
     private let previewsName = UserDefaults.standard.string(forKey: "onboarding") == "name"
+    /// Предпросмотр входа по коду.
+    private let previewsCode = UserDefaults.standard.string(forKey: "onboarding") == "code"
 
     var body: some View {
         Group {
             if session.awaitsName || previewsName {
                 SignInNameStep()
+            } else if previewsCode {
+                CodeSignInScreen(onClose: {})
             } else {
                 SignInWelcomeStep()
             }
@@ -27,12 +31,12 @@ struct SignInScreen: View {
 
 // MARK: - Приветствие
 
-/// Шаг 1: что это за приложение и кнопка «Войти через Apple». Figma 154:6410.
+/// Шаг 1: что это за приложение, «Войти через Apple» и «Войти по коду» — для ребёнка и для кода возврата.
+/// Figma 154:6410, с кнопкой кода — 296:11743.
 private struct SignInWelcomeStep: View {
     @EnvironmentObject private var session: Session
 
     @State private var asksCode = false
-    @State private var code = ""
 
     private static let privacyURL = URL(string: "https://github.com/iDemonter/idre-cup/blob/main/docs/privacy.md")
 
@@ -51,21 +55,10 @@ private struct SignInWelcomeStep: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
         }
-        .alert("Код возврата", isPresented: $asksCode) {
-            TextField("Код из 8 знаков", text: $code)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-            Button("Войти") {
-                let entered = code.trimmingCharacters(in: .whitespaces).uppercased()
-                code = ""
-                guard !entered.isEmpty else { return }
-                Task { await session.restore(code: entered) }
-            }
-            Button("Отмена", role: .cancel) {
-                code = ""
-            }
-        } message: {
-            Text("Код выдаётся в профиле на прежнем телефоне («Вход и устройства») или админом группы.")
+        .sheet(isPresented: $asksCode) {
+            CodeSignInScreen(onClose: { asksCode = false })
+                .environmentObject(session)
+                .preferredColorScheme(.dark)
         }
     }
 
@@ -116,7 +109,7 @@ private struct SignInWelcomeStep: View {
 
     private var entry: some View {
         VStack(spacing: Spacing.m) {
-            if let problem = session.problem {
+            if let problem = session.problem, !asksCode {
                 Text(problem)
                     .font(Typo.caption1)
                     .foregroundStyle(Palette.error)
@@ -133,6 +126,12 @@ private struct SignInWelcomeStep: View {
             .allowsHitTesting(!session.isBusy)
             .opacity(session.isBusy ? 0.6 : 1)
 
+            // Ребёнку Apple ID не нужен: он входит по коду взрослого. Сюда же вводят свой код возврата.
+            IdreButton(title: "Войти по коду", kind: .secondary, size: .large) {
+                asksCode = true
+            }
+            .disabled(session.isBusy)
+
             Text("Вход нужен, чтобы профиль и история не терялись при смене телефона. Группа и код приглашения не требуются.")
                 .font(Typo.caption1)
                 .foregroundStyle(Palette.textSecondary)
@@ -140,31 +139,14 @@ private struct SignInWelcomeStep: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
 
-            VStack(spacing: 0) {
-                if let url = Self.privacyURL {
-                    Link(destination: url) {
-                        Text("Политика конфиденциальности")
-                            .font(Typo.caption1)
-                            .foregroundStyle(Palette.accentText)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                }
-
-                // Этого элемента нет в макете 154:6410: в заметке к разделу код возврата помечен как нерешённый.
-                // Он оставлен, потому что по спецификации код возврата остаётся запасным путём: без него человек,
-                // который не привязал Apple ID, не перейдёт на новый телефон.
-                Button {
-                    asksCode = true
-                } label: {
-                    Text("Войти по коду возврата")
+            if let url = Self.privacyURL {
+                Link(destination: url) {
+                    Text("Политика конфиденциальности")
                         .font(Typo.caption1)
-                        .foregroundStyle(Palette.textSecondary)
+                        .foregroundStyle(Palette.accentText)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .disabled(session.isBusy)
             }
         }
     }

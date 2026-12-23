@@ -32,7 +32,9 @@ struct HomeSeasonCard: View {
                 HStack(alignment: .top, spacing: Spacing.xl) {
                     figure(totals.map { Format.count($0.days) }, Format.plural(totals?.days ?? 0, "день", "дня", "дней"))
                     figure(totals.map { Format.count($0.runs) }, Format.plural(totals?.runs ?? 0, "спуск", "спуска", "спусков"))
-                    figure(totals.map { Format.kmh($0.topSpeed) }, "макс. км/ч")
+                    if !KidMode.hidesSpeed {
+                        figure(totals.map { Format.kmh($0.topSpeed) }, "макс. км/ч")
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

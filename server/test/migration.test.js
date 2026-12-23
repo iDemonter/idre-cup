@@ -13,7 +13,7 @@ const folder = new URL("../db/migrations/", import.meta.url);
 const sqlOf = (file) => readFileSync(new URL(file, folder), "utf8");
 const rollbackSql = readFileSync(new URL("../db/rollback/011-profiles.sql", import.meta.url), "utf8");
 // Более поздние миграции ссылаются на riders и откатываются первыми, от новой к старой.
-const laterRollbackSql = ["015-achievements.sql", "013-plans.sql", "012-ride-archive.sql"]
+const laterRollbackSql = ["017-kids.sql", "015-achievements.sql", "013-plans.sql", "012-ride-archive.sql"]
   .map((file) => readFileSync(new URL(`../db/rollback/${file}`, import.meta.url), "utf8"))
   .join("\n");
 const hash = (token) => createHash("sha256").update(token).digest("hex");

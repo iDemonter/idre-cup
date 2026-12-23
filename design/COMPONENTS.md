@@ -125,7 +125,7 @@
 Отличия от макетов, которые ждут решения или следующих шагов:
 
 - «Мои сезоны» (строка в профиле, ссылка и плитки на вкладке рейтинга, строка в списке удаляемого) сделаны шагом 2: см. раздел «Мои сезоны» ниже.
-- Код возврата: в макетах его нет (в заметке к разделу он помечен как нерешённый). В коде оставлены две текстовые ссылки — «Войти по коду возврата» на экране входа и получение своего кода в «Входе и устройствах», пока Apple ID не привязан: иначе человек без Apple ID не перейдёт на новый телефон.
+- Код возврата: в макетах его нет (в заметке к разделу он помечен как нерешённый). В коде — кнопка «Войти по коду» на экране входа (раздел 20, макет 296:11743) и ссылка на получение своего кода в «Входе и устройствах», пока Apple ID не привязан: иначе человек без Apple ID не перейдёт на новый телефон.
 - Привязка Apple ID для тех, кто вошёл прежней сборкой: строка «Привязать Apple ID» в профиле и кнопка в «Входе и устройствах» собраны из `NavRow` и `IdreButton`, отдельного макета нет.
 - Подписи `GroupRow` и предупреждение «имя занято» на сервере без групп: числа участников в невыбранных группах и названия группы он не отдаёт. На сервере с группами (шаг 3) в строке — число участников и кубок, в предупреждении — название группы.
 
@@ -352,11 +352,36 @@
 
 «Реакция» из приложения убрана; на сервере она остаётся для старых сборок. Её кадры на странице «Экраны — сейчас» устарели.
 
+## Предложение 20 (23.12.2026): детский профиль
+
+Раздел Figma: [20 · Детский профиль](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=296-11272), компоненты — на [листе «детский профиль»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=295-1247). Поведение — [docs/spec-additions-kids-2026-12.md](../docs/spec-additions-kids-2026-12.md). Со снимками макеты ещё не сверены. Снимки без сервера — `-groupsDemo admin -kidsDemo YES`, вход по коду — `-onboarding code`.
+
+| Компонент Figma | Варианты | Код | Статус | Узел |
+|---|---|---|---|---|
+| KidRow | — | `KidParts.swift` · `KidRow` (в `ProfileScreen`, раздел «Дети») | есть | [295:1249](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=295-1249) |
+| ConsentRow | Отмечено: Нет / Да | `KidParts.swift` · `ConsentRow` (в `NewKidScreen`) | есть | [295:1262](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=295-1262) |
+| KidCodeCard | — | `KidParts.swift` · `KidCodeCard` | есть | [295:1263](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=295-1263) |
+| RideCard · без скорости | — | `RideCard.swift` при `KidMode.hidesSpeed` | есть | [295:1372](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=295-1372) |
+| DayHero · без скорости | — | `DayHero.swift` при `KidMode.hidesSpeed` | есть | [295:1385](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=295-1385) |
+
+| Экран | Код | Макет |
+|---|---|---|
+| Профиль взрослого · «Дети» | `ProfileScreen.swift` · `kidRows` | [296:11274](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=296-11274) |
+| Новый профиль | `NewKidScreen.swift` | [296:11516](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=296-11516) |
+| Код для ребёнка | `KidParts.swift` · `KidCodeStep` | [296:11582](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=296-11582) |
+| Управление профилем | `KidScreen.swift` | [296:11647](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=296-11647) |
+| Первый запуск с «Войти по коду» | `SignInScreen.swift` · `SignInWelcomeStep` | [296:11743](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=296-11743) |
+| Вход по коду | `CodeSignInScreen.swift` | [296:11780](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=296-11780) |
+| Профиль на телефоне ребёнка | `ProfileScreen.swift` · `meCard()` | [296:11842](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=296-11842) |
+| Главная ребёнка | `HomeScreen.swift` | [296:12068](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=296-12068) |
+
+Карточка с аватаром и именем ребёнка — тот же MeCard, в коде `KidParts.swift` · `KidCard`.
+
 ## Токены
 
 | Figma | Код | Где |
 |---|---|---|
-| Коллекция «Цвета» (Light, Dark), 41 переменная | `Palette.*`, `Palette.person[0…11]` | `design/tokens.json` → `app/Shared/Design/Tokens.swift` |
+| Коллекция «Цвета» (Light, Dark), 45 переменных | `Palette.*`, `Palette.person[0…15]` | `design/tokens.json` → `app/Shared/Design/Tokens.swift` |
 | Коллекция «Размеры»: Отступы | `Spacing.xs/s/m/l/xl/xxl/screen` = 4/8/12/16/24/32/20 | там же |
 | Коллекция «Размеры»: Радиусы | `Radius.badge/control/card/cardLarge/capsule` = 10/14/18/24/999 (игровой), 6/10/14/16/999 (строгий) | там же |
 | Текстовые стили «Текст/…», «Цифры/…» | `Typo.*`, `.overlineStyle()` | там же |

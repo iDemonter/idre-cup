@@ -66,7 +66,7 @@ test("группа: создать, войти по коду, занятое и�
   const group = await newGroup(ivan, "Снежная компания");
   assert.equal(group.name, "Снежная компания");
   assert.match(group.code, /^[A-Z2-9]{6}$/);
-  assert.equal(group.maxMembers, 8);
+  assert.equal(group.maxMembers, 16);
   assert.deepEqual(group.me, group.members[0]);
   assert.equal(group.me.name, "Иван");
   assert.equal(group.me.isAdmin, true);
@@ -201,7 +201,7 @@ test("доступ: кубок создаёт только админ, чужа�
   // Своё имя в группе участник меняет сам; кубок и группу читает.
   const renamed = await call("PATCH", `/v1/groups/${group.id}/members/${olegId}`, { token: oleg.token, body: { name: "Олег О." } });
   assert.equal(renamed.status, 200);
-  assert.deepEqual({ ...renamed.body.member, joinedAt: 0 }, { id: olegId, name: "Олег О.", isAdmin: false, avatar: null, joinedAt: 0 });
+  assert.deepEqual({ ...renamed.body.member, joinedAt: 0 }, { id: olegId, name: "Олег О.", isAdmin: false, avatar: null, kid: false, joinedAt: 0 });
   assert.equal((await get(oleg, `/v1/groups/${group.id}/cups/${cupId}`)).status, 200);
   const clash = await call("PATCH", `/v1/groups/${group.id}/members/${olegId}`, { token: oleg.token, body: { name: "иван" } });
   assert.equal(clash.status, 409);
@@ -693,14 +693,14 @@ test("личный план принадлежит профилю: группы,
   assert.deepEqual((await get(ivan, "/v1/me")).body.plan, planOf("Домик Ивана"));
 });
 
-test("в группе не больше восьми человек; новый код приглашения; название и даты сезона", options, async () => {
+test("в группе не больше шестнадцати человек; новый код приглашения; название и даты сезона", options, async () => {
   const ivan = await profile("Иван");
   const group = await newGroup(ivan, "Полная");
-  for (let index = 2; index <= 8; index += 1) await member(await profile(`Гость ${index}`), group);
-  const ninth = await join(await profile("Девятый"), group.code);
-  assert.equal(ninth.status, 409);
-  assert.equal(ninth.body.error, "group_full");
-  const legacy = await call("POST", "/v1/join", { body: { code: group.code, name: "Десятый" } });
+  for (let index = 2; index <= 16; index += 1) await member(await profile(`Гость ${index}`), group);
+  const extra = await join(await profile("Семнадцатый"), group.code);
+  assert.equal(extra.status, 409);
+  assert.equal(extra.body.error, "group_full");
+  const legacy = await call("POST", "/v1/join", { body: { code: group.code, name: "Восемнадцатый" } });
   assert.equal(legacy.status, 409);
   assert.equal(legacy.body.error, "cup_full", "прежний запрос отвечает прежним кодом отказа");
 

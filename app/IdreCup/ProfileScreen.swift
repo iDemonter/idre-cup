@@ -26,6 +26,9 @@ struct ProfileScreen: View {
         case cup(String)
         case pastCup(String)
         case groupSeason
+        /// Дети взрослого: новый профиль и управление созданным.
+        case newKid
+        case kid(String)
     }
 
     @EnvironmentObject private var session: Session
@@ -72,6 +75,8 @@ struct ProfileScreen: View {
         case "newGroup": return [.newGroup]
         case "devices": return [.devices]
         case "delete": return [.delete]
+        case "newKid": return [.newKid]
+        case "kid": return [.kid(defaults.string(forKey: "kidID") ?? KidsDemo.anna.id)]
         default: return []
         }
     }
@@ -108,11 +113,15 @@ struct ProfileScreen: View {
                         .buttonStyle(.plain)
                     }
 
-                    if session.profile != nil {
+                    if session.isKid {
+                        KidNote("Имя, аватар и вход меняет взрослый, который создал профиль.")
+                    } else if session.profile != nil {
                         NavigationLink(value: Route.newGroup) {
                             NavRow(symbol: "plus", title: "Новая группа или вход по коду")
                         }
                         .buttonStyle(.plain)
+
+                        kidRows
 
                         SectionTitle("НАСТРОЙКИ")
                         if session.hasAppleLogin == false {
@@ -153,6 +162,9 @@ struct ProfileScreen: View {
         // Профиль мог прийти с сервера уже после открытия листа: тогда спрашиваем устройства ещё раз.
         .task(id: session.profile?.id) {
             await session.loadDevices()
+        }
+        .task(id: session.profile?.id) {
+            await session.loadKids()
         }
         .task(id: session.profile?.id) {
             guard hasArchive else { return }
@@ -207,6 +219,10 @@ struct ProfileScreen: View {
             DevicesScreen(onClose: { dismiss() })
         case .delete:
             DeleteProfileScreen(onClose: { dismiss() })
+        case .newKid:
+            NewKidScreen(onClose: { dismiss() })
+        case .kid(let id):
+            KidScreen(id: id, onClose: { dismiss() })
         case .achievements:
             AchievementsScreen(known: summary?.achievements, onClose: { dismiss() })
         case .seasons:
@@ -305,7 +321,26 @@ struct ProfileScreen: View {
 
     // MARK: - Я
 
+    @ViewBuilder
     private func meCard(_ me: Person) -> some View {
+        if session.isKid {
+            // На телефоне ребёнка имя и аватар только видны. Figma 296:11842.
+            VStack(spacing: 14) {
+                AvatarView(person: me, size: 112)
+                Text(currentName)
+                    .font(Typo.title3)
+                    .foregroundStyle(Palette.textPrimary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(18)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous))
+        } else {
+            editableCard(me)
+        }
+    }
+
+    private func editableCard(_ me: Person) -> some View {
         VStack(spacing: 14) {
             AvatarView(person: me, size: 112)
 
@@ -470,6 +505,28 @@ struct ProfileScreen: View {
             parts.append("пробная")
         }
         return parts.joined(separator: " · ")
+    }
+
+    // MARK: - Дети
+
+    /// «Дети»: профили, которые создал этот взрослый. На сервере без детских профилей раздела нет.
+    @ViewBuilder
+    private var kidRows: some View {
+        if let kids = session.kids {
+            SectionTitle("ДЕТИ")
+            ForEach(kids) { kid in
+                NavigationLink(value: Route.kid(kid.id)) {
+                    KidRow(kid: kid)
+                }
+                .buttonStyle(.plain)
+            }
+            if kids.count < session.maxKids {
+                NavigationLink(value: Route.newKid) {
+                    NavRow(symbol: "plus", title: "Добавить ребёнка")
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     // MARK: - Вход и устройства

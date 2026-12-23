@@ -1,5 +1,12 @@
 import SwiftUI
 
+extension EventsReply {
+    /// Для телефона ребёнка: события на скорость («Побей себя», «Охота на лидера») он не видит и уведомлений о них не получает.
+    var withoutSpeed: EventsReply {
+        EventsReply(now: now, upcoming: upcoming, events: events.filter { $0.kind != "best" && $0.kind != "hunt" })
+    }
+}
+
 extension GameEvent {
     var isRunning: Bool { status == "active" || status == "counting" }
 

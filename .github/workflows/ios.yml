@@ -245,7 +245,7 @@ jobs:
 
           # Группа и кубок как событие на выдуманной группе (GroupsDemo.swift): имена выдуманные, сервер не нужен.
           # admin — идёт кубок, я админ и в составе; watching — я участник не из состава; between — следующий кубок назначен;
-          # idle — кубка нет и не назначен; empty — новая группа из одного человека; full — восемь человек.
+          # idle — кубка нет и не назначен; empty — новая группа из одного человека; full — шестнадцать человек.
           GROUP="-section rating -showProfile YES -groupsDemo"
           shoot group 10 $GROUP admin -profileRoute group
           shoot group-member 8 $GROUP watching -profileRoute group
@@ -258,6 +258,16 @@ jobs:
           shoot cup-remove-name 10 $GROUP undated -profileRoute cup -cupID demo-undated -removal cup
           shoot cup-remove 10 $GROUP between -profileRoute cup -removal cup
           shoot group-remove-name 10 $GROUP undated -profileRoute group -removal group -removalName "Idre Cup"
+          # Дети (Kids.swift): раздел в профиле взрослого, новый профиль, код и управление; вход ребёнка по коду.
+          shoot kids 8 $GROUP admin -kidsDemo YES
+          shoot kid-new 8 $GROUP admin -kidsDemo YES -profileRoute newKid
+          shoot kid-code 8 $GROUP admin -kidsDemo YES -profileRoute newKid -kidCode YES
+          shoot kid-manage 8 $GROUP admin -kidsDemo YES -profileRoute kid
+          shoot signin-code 8 -onboarding code
+          # Телефон ребёнка: профиль, «Главная» и рейтинг без скорости.
+          shoot kid-phone-profile 8 $GROUP admin -kidPhone YES
+          shoot kid-phone-home 8 -section day -nearDemo YES -groupsDemo admin -kidPhone YES -seasonsDemo full
+          shoot kid-phone-seasons 8 $GROUP admin -kidPhone YES -profileRoute seasons -seasonsDemo full
           shoot group-offline 8 $GROUP offline -profileRoute group
           shoot group-loading 8 $GROUP loading -profileRoute group
           shoot group-season 8 $GROUP admin -profileRoute groupSeason

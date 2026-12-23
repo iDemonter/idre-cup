@@ -153,7 +153,9 @@ struct HomeScreen: View {
             // Кнопка записи всегда первая: утром её не надо искать под погодой.
             bigButton("Начать запись", symbol: "record.circle", filled: true) { tracker.start() }
             if isNewcomer {
-                hint("Спуски, скорость и время на трассах посчитаются сами. Телефон можно убрать в карман.")
+                hint(session.isKid
+                    ? "Спуски и перепад посчитаются сами. Телефон можно убрать в карман."
+                    : "Спуски, скорость и время на трассах посчитаются сами. Телефон можно убрать в карман.")
             }
             alwaysNote
             schoolCard
@@ -161,7 +163,7 @@ struct HomeScreen: View {
             if let conditions = feed.conditions {
                 DayBrief(conditions: conditions)
             }
-            if isNewcomer {
+            if isNewcomer, !session.isKid {
                 Button {
                     newGroupWay = .join
                 } label: {
@@ -190,7 +192,11 @@ struct HomeScreen: View {
     private var home: some View {
         schoolCard
         if isNewcomer {
-            WelcomeCard(onJoin: { newGroupWay = .join }, onCreate: { newGroupWay = .create })
+            if session.isKid {
+                HintBanner(text: KidMode.noGroup)
+            } else {
+                WelcomeCard(onJoin: { newGroupWay = .join }, onCreate: { newGroupWay = .create })
+            }
             onTheMountain
             homeRecord
             demoButton
@@ -214,7 +220,11 @@ struct HomeScreen: View {
             }
             homeRecord
             if session.phase == .profileOnly, feed.personal.isSettled {
-                JoinGroupCard(onCreate: { newGroupWay = .create }, onJoin: { newGroupWay = .join })
+                if session.isKid {
+                    HintBanner(text: KidMode.noGroup)
+                } else {
+                    JoinGroupCard(onCreate: { newGroupWay = .create }, onJoin: { newGroupWay = .join })
+                }
             }
         }
     }

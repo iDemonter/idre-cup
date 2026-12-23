@@ -38,9 +38,10 @@ export const CUP_COLUMNS = `id, group_id, name, (select grp.invite_code from gro
   (select to_char(grp.season_from, 'YYYY-MM-DD') from groups grp where grp.id = cups.group_id) as season_from,
   (select to_char(grp.season_to, 'YYYY-MM-DD') from groups grp where grp.id = cups.group_id) as season_to`;
 
-// Участник группы. Аватар лежит в профиле (riders), участник берёт его оттуда.
+// Участник группы. Аватар и то, что профиль детский (kid), лежат в профиле (riders), участник берёт их оттуда.
 export const PERSON_COLUMNS = `id, name, is_admin, rider_id, group_id,
-  (select case when r.avatar is null then null else r.avatar_version end from riders r where r.id = participants.rider_id) as avatar`;
+  (select case when r.avatar is null then null else r.avatar_version end from riders r where r.id = participants.rider_id) as avatar,
+  (select r.guardian_id is not null from riders r where r.id = participants.rider_id) as kid`;
 
 /**
  * @param {{ db: import("pg").Pool, rules: object, ApiError: any }} options
@@ -197,6 +198,27 @@ export function createGroupStore({ db, rules, ApiError }) {
     }
     return person;
   }
+
+  /**
+   * Участник выходит из группы или его убирают. Ребёнок бывает в группе только вместе со своим взрослым,
+   * поэтому дети выходят вместе с ним. Профили и треки остаются у людей.
+   */
+  const removeMember = (client, participantId) =>
+    client.query(
+      `update participants p set removed_at = now()
+       from participants gone
+       where gone.id = $1 and p.group_id = gone.group_id and p.removed_at is null
+         and (p.id = gone.id or p.rider_id in (select id from riders where guardian_id = gone.rider_id))`,
+      [participantId],
+    );
+
+  /** Есть ли в группе кто-то, кроме этого участника и его детей. */
+  const othersThan = async (client, participantId) =>
+    (await client.query(
+      `select 1 from participants me join participants o on o.group_id = me.group_id and o.id <> me.id and o.removed_at is null
+       where me.id = $1 and not exists (select 1 from riders kid where kid.id = o.rider_id and kid.guardian_id = me.rider_id) limit 1`,
+      [participantId],
+    )).rows.length > 0;
 
   /** Участники группы по порядку входа. */
   async function members(groupId, client = db) {
@@ -384,6 +406,8 @@ export function createGroupStore({ db, rules, ApiError }) {
     setRoster,
     fillRoster,
     addMember,
+    removeMember,
+    othersThan,
     members,
     roster,
     checkSeat,

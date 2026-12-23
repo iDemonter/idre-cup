@@ -25,7 +25,7 @@ struct RideLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 6) {
                         Image(systemName: "figure.skiing.downhill")
-                        Text("\(Format.kmh(context.state.topSpeed)) км/ч")
+                        Text(context.state.lead)
                             .lineLimit(1)
                     }
                     .font(Typo.callout)
@@ -50,7 +50,7 @@ struct RideLiveActivity: Widget {
                 Image(systemName: "figure.skiing.downhill")
                     .foregroundStyle(Palette.accentText)
             } compactTrailing: {
-                Text(Format.kmh(context.state.topSpeed))
+                Text(context.state.shortLead)
                     .font(Typo.footnote)
                     .monospacedDigit()
                     .foregroundStyle(Palette.accentText)
@@ -65,10 +65,7 @@ struct RideLiveActivity: Widget {
 
     /// «629 м · 3 спуска · 2-е место, +19».
     private func summary(_ state: RideAttributes.ContentState) -> String {
-        var parts = [
-            "\(Format.meters(state.vertical)) м",
-            "\(state.runs) \(Format.plural(state.runs, "спуск", "спуска", "спусков"))",
-        ]
+        var parts = state.totals
         if let points = state.points {
             let score = points < 0 ? "−\(-points)" : "+\(points)"
             parts.append(state.place.map { "\($0)-е место, \(score)" } ?? score)
@@ -79,6 +76,24 @@ struct RideLiveActivity: Widget {
             parts.append("дуэль: \(rival)")
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+private extension RideAttributes.ContentState {
+    /// Главная цифра: скорость, а на телефоне ребёнка — перепад.
+    var lead: String {
+        hidesSpeed == true ? "\(Format.meters(vertical)) м" : "\(Format.kmh(topSpeed)) км/ч"
+    }
+
+    /// Та же цифра без единицы: рядом с вырезом камеры места мало.
+    var shortLead: String {
+        hidesSpeed == true ? Format.meters(vertical) : Format.kmh(topSpeed)
+    }
+
+    /// «629 м», «3 спуска»: перепад не повторяется, если он уже главная цифра.
+    var totals: [String] {
+        let count = "\(runs) \(Format.plural(runs, "спуск", "спуска", "спусков"))"
+        return hidesSpeed == true ? [count] : ["\(Format.meters(vertical)) м", count]
     }
 }
 
@@ -117,7 +132,7 @@ private struct RideContent: View {
             }
             .font(Typo.overline)
             .foregroundStyle(Palette.accentText)
-            Text("\(Format.kmh(state.topSpeed)) км/ч")
+            Text(state.lead)
                 .font(Typo.numberM)
                 .foregroundStyle(Palette.textPrimary)
                 .minimumScaleFactor(0.7)
@@ -131,7 +146,7 @@ private struct RideContent: View {
     }
 
     private func line(_ state: RideAttributes.ContentState) -> String {
-        var parts = ["\(Format.meters(state.vertical)) м", "\(state.runs) \(Format.plural(state.runs, "спуск", "спуска", "спусков"))"]
+        var parts = state.totals
         if let points = state.points {
             parts.append(points < 0 ? "−\(-points)" : "+\(points)")
         }

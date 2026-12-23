@@ -49,10 +49,12 @@ export function mountBluff(app, deps) {
       const date = await today(cup);
       const stats = await dayStats(personId, date, cup);
       if (stats.spans.firstRun === null) return [];
-      const everyone = (await Promise.all(people.map(async (person) => (await dayStats(person.id, date, cup)).trailRuns))).flat();
+      const kid = people.some((person) => person.id === personId && person.kid);
+      // «Обычное» время на трассе — по взрослым: детская езда в сравнение не идёт.
+      const everyone = (await Promise.all(people.filter((person) => !person.kid).map(async (person) => (await dayStats(person.id, date, cup)).trailRuns))).flat();
       const others = await Promise.all(people.filter((person) => person.id !== personId).map((person) => dayPoints(person.id, date, cup, 30)));
       const moments = dayMoments(
-        { points: await dayPoints(personId, date, cup, 5), trailRuns: stats.trailRuns, from: stats.spans.firstRun, to: stats.spans.lastRun, others, everyone },
+        { points: await dayPoints(personId, date, cup, 5), trailRuns: stats.trailRuns, from: stats.spans.firstRun, to: stats.spans.lastRun, others, everyone, kid },
         { rules: settings().moments, timezone: cup.timezone, placeOf, trailName: (number) => trailNames.get(number) ?? null },
       );
       return moments.map(({ own, shown }) => ({ source: "day", own, shown }));

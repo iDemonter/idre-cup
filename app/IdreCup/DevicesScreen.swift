@@ -84,7 +84,7 @@ struct DevicesScreen: View {
         .alert(item: $restoreCode) { issued in
             Alert(
                 title: Text("Код возврата: \(issued.code)"),
-                message: Text("На новом телефоне: «Войти по коду возврата» на первом экране. Действует \(issued.hours) часа, один раз."),
+                message: Text("На новом телефоне: «Войти по коду» на первом экране. Действует \(issued.hours) часа, один раз."),
                 dismissButton: .default(Text("Понятно"))
             )
         }
@@ -155,8 +155,12 @@ struct DevicesScreen: View {
     /// «этот телефон», «был в сети 14 декабря» или «добавлен 2 декабря».
     private func caption(for device: DevicesReply.Device) -> String {
         if device.current { return "этот телефон" }
-        if let used = device.lastUsedAt { return "был в сети \(Self.day(used))" }
-        if let created = device.createdAt { return "добавлен \(Self.day(created))" }
+        return Self.caption(lastUsedAt: device.lastUsedAt, createdAt: device.createdAt)
+    }
+
+    static func caption(lastUsedAt: Double?, createdAt: Double?) -> String {
+        if let used = lastUsedAt { return "был в сети \(day(used))" }
+        if let created = createdAt { return "добавлен \(day(created))" }
         return "другой телефон"
     }
 
