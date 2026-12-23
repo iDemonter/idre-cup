@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// «Вечер»: итоги дня (церемония) и игра «Реакция». Очки игры идут в сегодняшний день.
+/// «Вечер»: итоги дня (церемония) и игры на компанию — «Блеф» и викторина. Очки игр идут в сегодняшний день.
+/// Макет карточек игр: Figma, 284:9946.
 struct EveningScreen: View {
     let data: PisteData
     let terrain: TerrainData?
@@ -12,7 +13,12 @@ struct EveningScreen: View {
     @State private var showsStories = UserDefaults.standard.bool(forKey: "stories")
     @State private var games: GamesReply?
     @State private var didLoad = false
-    @State private var playing: ReactionGame?
+    /// Открытая партия «Блефа».
+    @State private var bluff: BluffState? = BluffDemo.mode?.game
+    /// Собираем игроков или входим: второе нажатие не нужно.
+    @State private var isOpening = false
+    /// Сразу войти в собранную партию. Для снимков экрана с живым сервером: -bluffJoin YES.
+    @State private var joinsAtOnce = UserDefaults.standard.bool(forKey: "bluffJoin")
     @State private var failure: String?
 
     var body: some View {
@@ -22,7 +28,7 @@ struct EveningScreen: View {
                 if session.phase != .signedIn {
                     note("Вечер идёт внутри группы. Создайте группу или войдите по коду в разделе «Рейтинг».")
                 } else if case .none(let next) = session.cupMoment {
-                    NoCupCard(text: "Итоги дня, игра «Реакция» и викторина идут только во время кубка. Между кубками копится зачёт сезона: он на вкладке «Рейтинг».", next: next)
+                    NoCupCard(text: "Итоги дня, «Блеф» и викторина идут только во время кубка. Между кубками копится зачёт сезона: он на вкладке «Рейтинг».", next: next)
                 } else {
                     if session.cupMoment == .watching {
                         HintBanner(symbol: "eye.fill", text: "Вы не в составе этого кубка: итоги дня видны, очки игр идут только тем, кто едет.")
@@ -33,8 +39,13 @@ struct EveningScreen: View {
                     if terrain != nil {
                         replayButton
                     }
+                    if let failure {
+                        Text(failure)
+                            .font(Typo.caption1)
+                            .foregroundStyle(Palette.error)
+                    }
+                    bluffCard
                     quizCard
-                    gameCard
                     if let ceremony {
                         ceremonyCards(ceremony)
                     } else if didLoad {
@@ -53,7 +64,10 @@ struct EveningScreen: View {
         .task {
             while !Task.isCancelled {
                 await load()
-                try? await Task.sleep(for: .seconds(10))
+                // Карточка игры ждёт недолго: партию собирают, когда все уже сидят рядом.
+                try? await Task.sleep(for: .seconds(5))
+                if bluff == nil, session.cupIsOn, let value = await session.games() { games = value }
+                try? await Task.sleep(for: .seconds(5))
             }
         }
         // Во время викторины состояние нужно каждую секунду.
@@ -69,19 +83,12 @@ struct EveningScreen: View {
                     .environmentObject(session)
             }
         }
-        .fullScreenCover(item: $playing) { game in
-            ReactionView(game: game) { times in
-                Task {
-                    if !(await session.sendReaction(game, times: times)) {
-                        failure = session.problem
-                        session.problem = nil
-                    }
-                    playing = nil
-                    await load()
-                }
-            } onCancel: {
-                playing = nil
+        .fullScreenCover(item: $bluff) { game in
+            BluffScreen(game: game) {
+                bluff = nil
+                Task { await load() }
             }
+            .environmentObject(session)
         }
     }
 
@@ -92,6 +99,10 @@ struct EveningScreen: View {
         if let value = await freshCeremony { ceremony = value }
         if let value = await freshGames { games = value }
         didLoad = true
+        if joinsAtOnce, games?.bluff?.isOpen == true {
+            joinsAtOnce = false
+            openBluff()
+        }
     }
 
     private var header: some View {
@@ -106,8 +117,9 @@ struct EveningScreen: View {
     }
 
     private var overline: String {
-        if let number = ceremony?.dayNumber { return "ИТОГИ ДНЯ \(number)" }
-        return "ИТОГИ ДНЯ И ИГРЫ"
+        guard let name = session.cup?.name else { return "ИТОГИ ДНЯ И ИГРЫ" }
+        guard let number = ceremony?.dayNumber else { return name.uppercased() }
+        return "\(name.uppercased()) · ДЕНЬ \(number)"
     }
 
     /// Предложение 6: итоги дня по одной награде на весь экран, финал с конфетти. Можно показать всем на ТВ через AirPlay.
@@ -147,6 +159,68 @@ struct EveningScreen: View {
     }
 
 
+    // MARK: - «Блеф»
+
+    /// Смотрю кубок, но не еду: сервер в игру не пустит.
+    private var isWatching: Bool { session.cupMoment == .watching }
+
+    private var quizIsOn: Bool {
+        games?.games.contains { $0.status == "open" } == true
+    }
+
+    private var bluffCard: some View {
+        let game = games?.bluff
+        let isOpen = game?.isOpen == true
+        return PartyGameCard(
+            symbol: "theatermasks.fill",
+            title: "Блеф",
+            rule: "Придумайте ложь, в которую поверят, и найдите правду среди чужих выдумок.",
+            details: isOpen ? "Идёт · в игре: \(game?.players ?? 0)" : "3–16 человек · 15 минут",
+            button: !isOpen ? "Собрать игроков" : game?.joined == true ? "Вернуться в игру" : "Войти в игру",
+            isEnabled: !isWatching && !isOpening && (isOpen || !quizIsOn),
+            action: { openBluff() }
+        ) {
+            if let game, isOpen, !game.joined, let host = game.host {
+                Text("Собирает \(host).")
+                    .font(Typo.caption1)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            if let game, !isOpen, !game.results.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(game.results.prefix(5)) { row in
+                        PartyResultRow(
+                            place: row.place, name: row.name, score: row.score,
+                            points: row.cupPoints, isMe: row.id == session.me?.id
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /// Собрать игроков, войти в собранную партию или вернуться в свою.
+    private func openBluff() {
+        guard !isOpening else { return }
+        isOpening = true
+        failure = nil
+        let open = games?.bluff.flatMap { $0.isOpen ? $0 : nil }
+        Task {
+            defer { isOpening = false }
+            do {
+                if let open, open.joined {
+                    bluff = try await session.bluff("GET", "/\(open.id)")
+                } else if let open {
+                    bluff = try await session.bluff("POST", "/\(open.id)/join", body: [:])
+                } else {
+                    bluff = try await session.bluff("POST", "", body: [:])
+                }
+            } catch {
+                failure = error.localizedDescription
+                await load()
+            }
+        }
+    }
+
     // MARK: - Викторина
 
     private static let optionColors: [Color] = [Palette.pisteRed, Palette.pisteBlue, Palette.warning, Palette.pisteGreen]
@@ -154,61 +228,81 @@ struct EveningScreen: View {
 
     @ViewBuilder
     private var quizCard: some View {
-        let open = games?.games.first { $0.kind == "quiz" && $0.status == "open" }
-        let last = games?.games.first { $0.kind == "quiz" && $0.status == "finished" && $0.day == ceremony?.date }
-        let busy = games?.games.contains { $0.status == "open" } == true
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("ВИКТОРИНА")
-                    .font(Typo.overline)
-                    .foregroundStyle(Palette.textSecondary)
-                Spacer()
-                if let state = open?.quiz, state.phase != "intro" {
-                    Text("ВОПРОС \(min(state.index + 1, state.count)) ИЗ \(state.count)")
-                        .font(Typo.overline)
-                        .foregroundStyle(Palette.accentText)
+        if let open = games?.games.first(where: { $0.kind == "quiz" && $0.status == "open" }), let state = open.quiz {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                HStack {
+                    Text("Викторина")
+                        .overlineStyle()
+                        .foregroundStyle(Palette.textSecondary)
+                    Spacer()
+                    if state.phase != "intro" {
+                        Text("Вопрос \(min(state.index + 1, state.count)) из \(state.count)")
+                            .overlineStyle()
+                            .foregroundStyle(Palette.accentText)
+                    }
                 }
-            }
-            if let open, let state = open.quiz {
                 quizLive(open, state)
-            } else {
-                Text("Вопросы на телевизоре, ответы на телефонах. 6 общих вопросов про Idre, горы и лыжи и до 4 про ваш сегодняшний день. На каждый 20 секунд: чем быстрее правильный ответ, тем больше очков. Места дают 6, 4, 2 и 1 очко в сегодняшний день.")
-                    .font(Typo.caption1)
-                    .foregroundStyle(Palette.textSecondary)
-                if let last {
-                    results(last.results, isQuiz: true)
-                }
-                if session.isAdmin {
-                    actionButton("Начать викторину", symbol: "play.fill") {
-                        Task {
-                            if !(await session.startGame(kind: "quiz")) {
-                                failure = session.problem
-                                session.problem = nil
-                            }
-                            await load()
+                tvRow
+            }
+            .partyCard()
+        } else {
+            let last = games?.games.first { $0.kind == "quiz" && $0.status == "finished" && $0.day == ceremony?.date }
+            PartyGameCard(
+                symbol: "questionmark.circle.fill",
+                title: "Викторина",
+                rule: "Десять вопросов: про горы и про ваш день. Чем быстрее ответ, тем больше очков.",
+                details: session.isAdmin ? "2–16 человек · 6 минут" : "2–16 человек · 6 минут · начинает админ",
+                button: session.isAdmin ? "Начать викторину" : nil,
+                kind: .secondary,
+                isEnabled: !quizIsOn && games?.bluff?.isOpen != true && !session.isBusy,
+                action: { startQuiz() }
+            ) {
+                if let last, !last.results.isEmpty {
+                    VStack(spacing: 6) {
+                        ForEach(last.results) { row in
+                            PartyResultRow(
+                                place: row.place, name: row.name, score: Int(row.score),
+                                points: row.points, isMe: row.id == session.me?.id
+                            )
                         }
                     }
-                    .disabled(busy)
                 }
+                tvRow
             }
-            if let path = games?.tv, let link = session.tvLink(path) {
-                HStack(spacing: 8) {
+        }
+    }
+
+    private func startQuiz() {
+        Task {
+            failure = nil
+            if !(await session.startQuiz()) {
+                failure = session.problem
+                session.problem = nil
+            }
+            await load()
+        }
+    }
+
+    /// Адрес страницы для телевизора: одна на викторину и «Блеф».
+    @ViewBuilder
+    private var tvRow: some View {
+        if let path = games?.tv, let link = session.tvLink(path) {
+            ShareLink(item: link) {
+                HStack(spacing: Spacing.s) {
                     Image(systemName: "tv")
                     Text("На телевизоре: \(link.host ?? "")\(link.path)")
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    Spacer(minLength: 4)
-                    ShareLink(item: link) {
-                        Image(systemName: "square.and.arrow.up")
-                    }
+                    Spacer(minLength: Spacing.xs)
+                    Image(systemName: "square.and.arrow.up")
                 }
                 .font(Typo.caption1)
                 .foregroundStyle(Palette.accentText)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
     @ViewBuilder
@@ -306,105 +400,11 @@ struct EveningScreen: View {
 
     private func quizNote(_ state: QuizState) -> String {
         if state.phase == "reveal" {
-            guard let mine = state.mine else { return "Ты не ответил на этот вопрос." }
+            guard let mine = state.mine else { return "Вы не ответили на этот вопрос." }
             return mine.points > 0 ? "Верно! +\(mine.points)" : "Мимо. Правильный ответ: \(Self.letters[state.correct ?? 0])"
         }
         if state.mine != nil { return "Ответ принят. Ждём остальных…" }
         return "Ответили: \(state.answered ?? 0)"
-    }
-
-    // MARK: - «Реакция»
-
-    @ViewBuilder
-    private var gameCard: some View {
-        let open = games?.games.first { $0.kind != "quiz" && $0.status == "open" }
-        let last = games?.games.first { $0.kind != "quiz" && $0.status == "finished" && $0.day == ceremony?.date }
-        let quizRunning = games?.games.contains { $0.kind == "quiz" && $0.status == "open" } == true
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("ИГРА «РЕАКЦИЯ»")
-                    .font(Typo.overline)
-                    .foregroundStyle(Palette.textSecondary)
-                Spacer()
-                if open != nil {
-                    Text("ИДЁТ")
-                        .font(Typo.overline)
-                        .foregroundStyle(Palette.onAccent)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Palette.accent, in: Capsule())
-                }
-            }
-            Text("Три раунда: экран красный, ждёшь зелёного и жмёшь как можно быстрее. Нажал раньше — фальстарт, секунда штрафа. Время меряет твой телефон. Места дают 6, 4, 2 и 1 очко в сегодняшний день.")
-                .font(Typo.caption1)
-                .foregroundStyle(Palette.textSecondary)
-            if let failure {
-                Text(failure)
-                    .font(Typo.caption1)
-                    .foregroundStyle(Palette.error)
-            }
-            if let open {
-                if open.mine == nil {
-                    actionButton("Играть", symbol: "hand.tap.fill") { playing = open }
-                } else {
-                    Text("Ты сыграл: \(ms(open.mine?.score)). Ждём остальных: сыграли \(open.played.joined(separator: ", ")).")
-                        .font(Typo.caption1)
-                        .foregroundStyle(Palette.accentText)
-                }
-                results(open.results)
-            } else {
-                if let last {
-                    results(last.results)
-                }
-                if session.isAdmin && !quizRunning {
-                    actionButton(last == nil ? "Начать игру для всех" : "Ещё одна игра", symbol: "play.fill") {
-                        Task {
-                            if !(await session.startGame()) {
-                                failure = session.problem
-                                session.problem = nil
-                            }
-                            await load()
-                        }
-                    }
-                } else if last == nil {
-                    Text("Игру начинает админ кубка.")
-                        .font(Typo.caption1)
-                        .foregroundStyle(Palette.textSecondary)
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-    }
-
-    @ViewBuilder
-    private func results(_ rows: [ReactionGame.Result], isQuiz: Bool = false) -> some View {
-        if !rows.isEmpty {
-            VStack(spacing: 6) {
-                ForEach(rows) { row in
-                    HStack {
-                        Text("\(row.place). \(row.name)")
-                            .font(Typo.subheadline)
-                            .foregroundStyle(row.id == session.me?.id ? Palette.accentText : Palette.textPrimary)
-                        Spacer()
-                        Text(isQuiz ? "\(Int(row.score))" : ms(row.score))
-                            .font(Typo.caption1)
-                            .foregroundStyle(Palette.textSecondary)
-                            .monospacedDigit()
-                        Text("+\(row.points)")
-                            .font(Typo.subheadline)
-                            .foregroundStyle(Palette.accentText)
-                            .frame(width: 34, alignment: .trailing)
-                    }
-                }
-            }
-        }
-    }
-
-    private func ms(_ value: Double?) -> String {
-        guard let value else { return "—" }
-        return "\(Int(value.rounded())) мс"
     }
 
     // MARK: - Церемония
@@ -540,16 +540,6 @@ struct EveningScreen: View {
         return "+\(event.awards[0].points): " + event.awards.map(\.name).joined(separator: ", ")
     }
 
-    private func actionButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                Text(title)
-            }
-        }
-        .buttonStyle(IdreButtonStyle(verticalPadding: 14))
-    }
-
     private func note(_ text: String) -> some View {
         Text(text)
             .font(Typo.caption1)
@@ -557,117 +547,5 @@ struct EveningScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(Palette.accentSoft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-    }
-}
-
-/// Сама игра: раунд за раундом на весь экран. Время меряется по часам телефона.
-private struct ReactionView: View {
-    enum Phase {
-        case ready
-        case waiting
-        case go
-        case shown(Double?)
-    }
-
-    let game: ReactionGame
-    let onFinish: ([Double?]) -> Void
-    let onCancel: () -> Void
-
-    @State private var round = 0
-    @State private var phase = Phase.ready
-    @State private var times: [Double?] = []
-    @State private var greenAt: Date?
-    @State private var timer: Task<Void, Never>?
-
-    var body: some View {
-        ZStack {
-            background.ignoresSafeArea()
-            VStack(spacing: 16) {
-                Text("РАУНД \(min(round + 1, game.delays.count)) ИЗ \(game.delays.count)")
-                    .font(Typo.footnote)
-                    .foregroundStyle(.white.opacity(0.8))
-                Text(title)
-                    .font(Typo.largeTitle)
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                Text(subtitle)
-                    .font(Typo.headline)
-                    .foregroundStyle(.white.opacity(0.85))
-                    .multilineTextAlignment(.center)
-            }
-            .padding(30)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { tap() }
-        .overlay(alignment: .topTrailing) {
-            if case .ready = phase, round == 0 {
-                Button("Отмена", action: onCancel)
-                    .font(Typo.subheadline)
-                    .foregroundStyle(.white)
-                    .padding(20)
-            }
-        }
-        .onDisappear { timer?.cancel() }
-    }
-
-    private var background: Color {
-        switch phase {
-        case .waiting: return Palette.error
-        case .go: return Palette.pisteGreen
-        default: return Palette.base
-        }
-    }
-
-    private var title: String {
-        switch phase {
-        case .ready: return "Готов?"
-        case .waiting: return "Жди зелёного…"
-        case .go: return "ЖМИ!"
-        case let .shown(time): return time.map { "\(Int($0.rounded())) мс" } ?? "Фальстарт"
-        }
-    }
-
-    private var subtitle: String {
-        switch phase {
-        case .ready: return "Нажми в любом месте экрана, чтобы начать раунд."
-        case .waiting: return "Не нажимай, пока экран красный."
-        case .go: return ""
-        case .shown(nil): return "Штраф \(Int(game.falseStartMs)) мс. Нажми, чтобы продолжить."
-        case .shown: return round + 1 < game.delays.count ? "Нажми, чтобы продолжить." : "Нажми, чтобы отправить результат."
-        }
-    }
-
-    private func tap() {
-        switch phase {
-        case .ready:
-            phase = .waiting
-            let delay = game.delays[round] / 1000
-            timer = Task { @MainActor in
-                try? await Task.sleep(for: .seconds(delay))
-                guard !Task.isCancelled, case .waiting = phase else { return }
-                greenAt = Date()
-                phase = .go
-                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-            }
-        case .waiting:
-            timer?.cancel()
-            record(nil)
-        case .go:
-            let time = greenAt.map { Date().timeIntervalSince($0) * 1000 }
-            record(time.map { min(max($0, 50), 5_000) })
-        case .shown:
-            if times.count >= game.delays.count {
-                onFinish(times)
-            } else {
-                round += 1
-                phase = .ready
-            }
-        }
-    }
-
-    private func record(_ time: Double?) {
-        times.append(time)
-        phase = .shown(time)
-        UINotificationFeedbackGenerator().notificationOccurred(time == nil ? .error : .success)
     }
 }
