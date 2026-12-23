@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Установка Idre Cup</title>
+<style>
+  /* Цвета и размеры — токены приложения (design/tokens.json), тема — по настройке телефона. */
+  :root { color-scheme: light dark; --base:#f2f5fc; --surface:#fff; --text:#0b1026; --muted:#4b5680; --accent:#22c3f2; --onAccent:#0b1026; }
+  @media (prefers-color-scheme: dark) { :root { --base:#0b1026; --surface:#161d3f; --text:#fff; --muted:#c6ceef; --accent:#4fd8ff; } }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html, body { margin:0; background:var(--base); color:var(--text); font:17px/1.35 -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust:100%; }
+  body { min-height:100dvh; max-width:520px; margin:0 auto; display:flex; flex-direction:column; gap:16px;
+    padding:max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); }
+  h1 { margin:0; font-size:28px; line-height:1.2; font-weight:700; }
+  h2 { margin:0; font-size:20px; line-height:1.25; font-weight:600; }
+  p { margin:0; color:var(--muted); font-size:15px; }
+  .card { background:var(--surface); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:8px; }
+  ol { margin:0; padding-left:24px; display:flex; flex-direction:column; gap:8px; }
+  a.button { display:block; text-align:center; text-decoration:none; font-weight:600; min-height:52px; border-radius:14px; background:var(--accent); color:var(--onAccent); padding:14px 16px; }
+</style>
+</head>
+<body>
+<h1>Idre Cup</h1>
+<p>{{about}}</p>
+<a class="button" href="{{link}}" {{hidden}}>Установить</a>
+<div class="card">
+  <h2>Что делать</h2>
+  <ol>
+    <li>Откройте эту страницу на iPhone в Safari.</li>
+    <li>Нажмите «Установить» и подтвердите.</li>
+    <li>Вернитесь на экран «Домой» и дождитесь, пока значок загрузится.</li>
+  </ol>
+</div>
+<div class="card">
+  <h2>Если не ставится</h2>
+  <p>Приложение ставится только на телефоны, которые заранее добавил организатор. Напишите ему, какой это iPhone и что показано на экране.</p>
+  <p>Чтобы обновить приложение, нажмите «Установить» ещё раз. Удалять старое не нужно: записанный трек лежит в телефоне.</p>
+</div>
+</body>
+</html>

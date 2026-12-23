@@ -6,6 +6,8 @@ name: iOS
 #    По ним проверяется, как выглядит карта: Mac и симулятора под рукой нет.
 # 2. «TestFlight» — архив, подпись облачным сертификатом Apple и отправка в TestFlight.
 #    Запускается только из ветки main и только если заданы секреты репозитория.
+# 4. «Ad Hoc» — ручной запуск с ad_hoc: из такого же архива собирается .ipa для зарегистрированных iPhone.
+#    В TestFlight такой запуск ничего не отправляет. Номера устройств (UDID) в журнал не печатаются.
 
 on:
   push:
@@ -27,6 +29,10 @@ on:
         description: "Только проверить подпись: собрать и подписать, но в TestFlight не отправлять"
         type: boolean
         default: false
+      ad_hoc:
+        description: "Сборка для зарегистрированных iPhone (Ad Hoc). В TestFlight не отправляется"
+        type: boolean
+        default: false
   # Workflow «3D-модель курорта» коммитит данные моделей от имени github-actions, а такой коммит
   # сборку сам не запускает. Поэтому после него сборка запускается отсюда, на свежем main.
   workflow_run:
@@ -38,7 +44,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  # У Ad Hoc своя очередь: иначе ручной запуск из main отменял бы идущую отправку в TestFlight, и наоборот.
+  group: ios-${{ github.ref }}${{ inputs.ad_hoc && '-ad-hoc' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -83,7 +90,7 @@ jobs:
 
   screenshots:
     name: Снимки экрана
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !inputs.ad_hoc
     runs-on: macos-26
     timeout-minutes: 65
     permissions:
@@ -478,8 +485,8 @@ jobs:
   testflight:
     name: TestFlight
     needs: build
-    # Из main — отправка. Из другой ветки — только по ручному запуску с signing_only, без отправки.
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.signing_only)
+    # Из main — отправка. Из другой ветки — только по ручному запуску с signing_only или ad_hoc, без отправки.
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.signing_only || inputs.ad_hoc)
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -610,7 +617,7 @@ jobs:
 
       # Подпись облачным сертификатом Apple и отправка. Нужен ключ с ролью Admin.
       - name: Подпись и отправка в TestFlight
-        if: steps.check.outputs.ready == 'true' && github.ref == 'refs/heads/main' && !inputs.signing_only
+        if: steps.check.outputs.ready == 'true' && github.ref == 'refs/heads/main' && !inputs.signing_only && !inputs.ad_hoc
         run: |
           set -o pipefail
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
@@ -639,6 +646,102 @@ jobs:
               exit 1
             }
           echo "::notice::Сборка $BUILD_NUMBER отправлена в TestFlight. Обработка у Apple занимает 5–20 минут."
+
+      # Ad Hoc: тот же архив, но подпись для зарегистрированных iPhone. Внутри .ipa лежит список их номеров (UDID),
+      # поэтому вывод xcodebuild целиком не печатается, а из ошибок номера вырезаются. Файл не кладём в артефакты:
+      # репозиторий публичный.
+      - name: "Ad Hoc: подпись"
+        if: steps.check.outputs.ready == 'true' && inputs.ad_hoc
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/AdHocOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>release-testing</string>
+            <key>destination</key><string>export</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>thinning</key><string>&lt;none&gt;</string>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/IdreCup.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/AdHocOptions.plist" \
+            -exportPath "$RUNNER_TEMP/adhoc" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" > "$RUNNER_TEMP/adhoc.log" 2>&1 || {
+              { grep -iE 'error' "$RUNNER_TEMP/adhoc.log" || true; } | sort -u | head -20 \
+                | sed -E 's/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}/(номер скрыт)/g; s/[0-9A-Fa-f]{40}/(номер скрыт)/g; s#^#::error::Ad Hoc: #'
+              exit 1
+            }
+          mv "$RUNNER_TEMP"/adhoc/*.ipa "$RUNNER_TEMP/IdreCup-adhoc.ipa"
+
+      # То же, что для TestFlight (права), и ещё список устройств: печатается только их число.
+      - name: "Ad Hoc: проверить подпись"
+        if: steps.check.outputs.ready == 'true' && inputs.ad_hoc
+        run: |
+          set -euo pipefail
+          unzip -q "$RUNNER_TEMP/IdreCup-adhoc.ipa" -d "$RUNNER_TEMP/adhoc-ipa"
+          APP="$RUNNER_TEMP/adhoc-ipa/Payload/IdreCup.app"
+          failed=0
+          fail() { echo "::error::$1"; failed=1; }
+          need() {
+            rights="$(codesign -d --entitlements - --xml "$1" 2>/dev/null || true)"
+            if [[ "$rights" == *"$2"* ]]; then
+              echo "есть: $(basename "$1") · $2"
+            else
+              fail "Ad Hoc: в подписи $(basename "$1") нет права $2"
+            fi
+          }
+          need "$APP" com.apple.developer.applesignin
+          need "$APP" com.idemonter.idrecup.shared
+          need "$APP/PlugIns/IdreCupLive.appex" com.idemonter.idrecup.shared
+          codesign --verify --deep --strict "$APP" || fail "Ad Hoc: подпись повреждена"
+
+          # Число устройств в профиле. Сами номера остаются в файле на этой машине.
+          devices() {
+            security cms -D -i "$1/embedded.mobileprovision" 2>/dev/null \
+              | python3 -c 'import plistlib, sys; print(len(plistlib.loads(sys.stdin.buffer.read()).get("ProvisionedDevices", [])))' 2>/dev/null \
+              || echo 0
+          }
+          phones="$(devices "$APP")"
+          widget="$(devices "$APP/PlugIns/IdreCupLive.appex")"
+          watch="$(devices "$APP/Watch/IdreCupWatch.app")"
+          [ "$phones" -gt 0 ] || fail "Ad Hoc: в сборке нет ни одного зарегистрированного iPhone"
+          [ "$phones" = "$widget" ] || fail "Ad Hoc: у приложения и виджета разное число устройств ($phones и $widget), на части iPhone не установится"
+          echo "::notice::Ad Hoc $BUILD_NUMBER: устройств в сборке — $phones (виджет — $widget, часы — $watch). Нового iPhone не хватает — Apple ещё обрабатывает его, запустите сборку позже."
+          exit $failed
+
+      # Файл уходит сразу на сервер проекта (server/install). Ссылку на установку сборка не знает и не печатает.
+      - name: "Ad Hoc: отправить на сервер"
+        if: steps.check.outputs.ready == 'true' && inputs.ad_hoc
+        env:
+          INSTALL_UPLOAD_KEY: ${{ secrets.INSTALL_UPLOAD_KEY }}
+        run: |
+          set -euo pipefail
+          IPA="$RUNNER_TEMP/IdreCup-adhoc.ipa"
+          echo "Размер: $(( $(stat -f %z "$IPA") / 1048576 )) МБ"
+          if [ -z "$INSTALL_UPLOAD_KEY" ]; then
+            echo "::warning::Ad Hoc: сборка подписана и проверена, но не отправлена: не задан секрет INSTALL_UPLOAD_KEY"
+            exit 0
+          fi
+          SERVER="$(python3 -c 'import json; print(json.load(open("config/app.json"))["server"])')"
+          VERSION="$(plutil -extract CFBundleShortVersionString raw "$RUNNER_TEMP/adhoc-ipa/Payload/IdreCup.app/Info.plist")"
+          SUM="$(shasum -a 256 "$IPA" | cut -d' ' -f1)"
+          # Ключ идёт через стандартный ввод, чтобы не попасть в список процессов.
+          printf 'header = "Authorization: Bearer %s"\n' "$INSTALL_UPLOAD_KEY" \
+            | curl --config - --fail-with-body --silent --show-error --max-time 600 \
+                --header "X-App-Version: $VERSION" --header "X-App-Build: $BUILD_NUMBER" --header "X-App-SHA256: $SUM" \
+                --header "Expect:" --upload-file "$IPA" "$SERVER/install/upload" || {
+              echo "::error::Ad Hoc: сервер не принял сборку. Проверьте INSTALL_UPLOAD_KEY и маршрут /install (server/deploy.md, «Установка по ссылке»)"
+              exit 1
+            }
+          echo "::notice::Ad Hoc: сборка $BUILD_NUMBER на сервере. Ставится по той же закрытой ссылке, что и раньше."
 
       - name: Удалить ключ
         if: always()

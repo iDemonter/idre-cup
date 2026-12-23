@@ -65,3 +65,14 @@ jobs:
           done
           docker logs api
           exit 1
+
+      - name: Образ раздачи сборок собирается и запускается
+        run: |
+          docker build -t idre-cup-install server/install
+          docker run -d --name install --network host -e PORT=18081 --read-only --cap-drop ALL idre-cup-install
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18081/health | grep -q '"ok":true'; then echo "раздача сборок отвечает"; exit 0; fi
+            sleep 1
+          done
+          docker logs install
+          exit 1
