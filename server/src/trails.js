@@ -31,7 +31,8 @@ function toSegment(point, a, b) {
   return Math.hypot(point[0] - (a[0] + dx * t), point[1] - (a[1] + dy * t));
 }
 
-function toLine(point, line) {
+/** Расстояние от точки до ломаной, м. */
+export function toLine(point, line) {
   let best = Infinity;
   for (let i = 1; i < line.length; i += 1) best = Math.min(best, toSegment(point, line[i - 1], line[i]));
   return best;

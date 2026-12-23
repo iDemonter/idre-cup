@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Блеф</title>
+<style>
+  /* Цвета и размеры — токены приложения (design/tokens.json), тема — по настройке телефона. */
+  :root { color-scheme: light dark; --base:#f2f5fc; --surface:#fff; --raised:#e6ebf7; --border:#d3daee; --text:#0b1026; --muted:#4b5680; --faint:#7a84aa;
+    --accent:#22c3f2; --accentText:#00769f; --soft:rgba(0,163,214,.12); --onAccent:#0b1026; --good:#1c9e5f; --goodSoft:rgba(28,158,95,.15); --bad:#d92b51; }
+  @media (prefers-color-scheme: dark) {
+    :root { --base:#0b1026; --surface:#161d3f; --raised:#232c5c; --border:#2e3870; --text:#fff; --muted:#c6ceef; --faint:#7c87b6;
+      --accent:#4fd8ff; --accentText:#4fd8ff; --soft:rgba(79,216,255,.18); --good:#2fc27a; --goodSoft:rgba(47,194,122,.2); --bad:#f03e64; }
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html, body { margin:0; min-height:100%; background:var(--base); color:var(--text); font:17px/1.35 -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust:100%; }
+  body { min-height:100dvh; display:flex; flex-direction:column; max-width:520px; margin:0 auto;
+    padding:max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); gap:16px; }
+  header { display:flex; justify-content:space-between; align-items:center; min-height:28px; }
+  .over { font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0; }
+  .over.accent { color:var(--accentText); }
+  #clock { font-size:22px; font-weight:600; color:var(--accentText); font-variant-numeric:tabular-nums; }
+  #bar { height:3px; border-radius:2px; background:var(--raised); overflow:hidden; }
+  #bar i { display:block; height:100%; background:var(--accent); transition:width 1s linear; }
+  main { flex:1; display:flex; flex-direction:column; gap:12px; }
+  h1 { margin:0; font-size:28px; line-height:1.2; font-weight:700; }
+  h2 { margin:0; font-size:20px; line-height:1.25; font-weight:600; overflow-wrap:anywhere; }
+  p { margin:0; color:var(--muted); font-size:15px; overflow-wrap:anywhere; }
+  .card { background:var(--surface); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:8px; }
+  input { width:100%; font:inherit; color:var(--text); background:var(--surface); border:2px solid var(--border); border-radius:14px; padding:14px 16px; min-height:52px; outline:none; }
+  input:focus { border-color:var(--accent); }
+  button { font:inherit; font-weight:600; width:100%; min-height:52px; border:0; border-radius:14px; background:var(--accent); color:var(--onAccent); padding:14px 16px; cursor:pointer; }
+  button.second { background:var(--raised); color:var(--text); }
+  button:disabled { opacity:.4; cursor:default; }
+  .option { text-align:left; background:var(--surface); color:var(--text); border:2px solid transparent; overflow-wrap:anywhere; }
+  .option small { display:block; font-weight:400; font-size:13px; color:var(--muted); margin-top:2px; }
+  .option.on { border-color:var(--accent); background:var(--soft); }
+  .option.good { border-color:var(--good); background:var(--goodSoft); }
+  .option:disabled { opacity:1; }
+  .option.own { color:var(--faint); }
+  .error { color:var(--bad); font-weight:600; }
+  .push { margin-top:auto; }
+  .names { display:flex; flex-wrap:wrap; gap:8px; }
+  .names span { background:var(--raised); border-radius:99px; padding:6px 12px; font-size:15px; font-weight:600; }
+  .names span.off { color:var(--faint); font-weight:400; }
+  .row { display:flex; gap:12px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .row span:first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .row.me { color:var(--accentText); }
+</style>
+</head>
+<body>
+<header><p class="over" id="over">Блеф</p><div id="clock"></div></header>
+<div id="bar" hidden><i></i></div>
+<main id="main"><p>Подключаемся…</p></main>
+<p class="error" id="error" role="alert" hidden></p>
+<div id="live" aria-live="polite"></div>
+<script>
+const path = location.pathname.replace(/\/$/, "");
+const code = decodeURIComponent(path.split("/").pop()).toUpperCase();
+const byId = (id) => document.getElementById(id);
+const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+// Память браузера бывает закрыта (частный режим): тогда ключ живёт, пока открыта страница.
+let memory = null;
+const store = {
+  get key() { try { return localStorage.getItem("bluff:" + code) || memory; } catch { return memory; } },
+  set key(value) { memory = value; try { localStorage.setItem("bluff:" + code, value); } catch {} },
+};
+let game = null;
+let drawn = "";
+let editing = false; // человек переписывает уже отправленный ответ
+let draft = ""; // набранное: отказ сервера («слишком близко к правде») не стирает текст
+let stage = "";
+let busy = false;
+let order = 0; // ответы сервера могут прийти не по порядку: старый не затирает новый
+
+async function call(step, body) {
+  const mine = (order += 1);
+  const reply = await fetch(path + "/" + step, {
+    method: body ? "POST" : "GET",
+    cache: "no-store",
+    headers: { ...(body ? { "content-type": "application/json" } : {}), ...(store.key ? { authorization: "Bearer " + store.key } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await reply.json().catch(() => ({}));
+  if (!reply.ok) throw Object.assign(new Error(data.message || "Не получилось. Попробуйте ещё раз"), { code: data.error, shown: true });
+  if (data.key) store.key = data.key;
+  if (mine === order || body) { game = data.bluff; order = Math.max(order, mine); render(); }
+}
+const errorBox = byId("error");
+/** Ошибка стоит под полем, которого касается; без поля — под экраном. */
+function complain(text) {
+  errorBox.textContent = text || "";
+  errorBox.hidden = !text;
+  (byId("text") || byId("main")).after(errorBox);
+}
+async function act(step, body) {
+  if (busy) return;
+  busy = true;
+  let failed = "";
+  complain();
+  draft = byId("text")?.value || "";
+  for (const button of document.querySelectorAll("button")) button.disabled = true;
+  try {
+    editing = false;
+    await call(step, body);
+    draft = "";
+  } catch (error) {
+    if (step === "lie" || step === "truth") editing = true;
+    failed = error.shown ? error.message : "Нет связи. Попробуйте ещё раз";
+  }
+  busy = false;
+  drawn = "";
+  render();
+  complain(failed);
+}
+async function tick() {
+  if (busy || document.hidden) return;
+  try {
+    await call("state");
+    if (errorBox.dataset.net) { delete errorBox.dataset.net; complain(); }
+  } catch (error) {
+    if (error.code === "no_game") { byId("main").innerHTML = "<h1>Игры нет</h1><p>" + esc(error.message) + "</p>"; byId("live").innerHTML = ""; drawn = ""; return; }
+    errorBox.dataset.net = "1";
+    complain("Нет связи. Пробуем снова…");
+  }
+}
+
+const names = (list) => list.map((item) => (game.me && item.id === game.me.id ? "вы" : item.name)).join(", ");
+const field = (id, value, hint, limit) => '<input id="' + id + '" maxlength="' + limit + '" autocomplete="off" enterkeyhint="send" placeholder="' + esc(hint) + '" value="' + esc(draft || value || "") + '">';
+const options = (list) => list.join("");
+
+/** Экран: key меняется — экран рисуется заново; пока он тот же, набранный текст не трогаем. */
+function screen() {
+  if (!game.me) {
+    if (game.phase === "finished") return ["over", "<h1>Игра закончилась</h1><p>Когда соберут следующую, эта страница откроет её сама.</p>"];
+    return ["name", '<div class="push"></div><p class="over accent">Игра ' + esc(game.code) + "</p><h1>Как вас зовут?</h1><p>Это имя увидят все на телевизоре. Регистрация и приложение не нужны.</p>" +
+      field("text", "", "Имя", 24) + '<button data-step="join">Войти в игру</button><div class="push"></div>'];
+  }
+  if (game.phase === "lobby") {
+    const mine = game.mine;
+    if (!mine) return ["wait", "<h1>Вы в игре</h1><p>Ждём остальных.</p>"];
+    if (mine.truth && !editing) return ["ready" + mine.truth, "<h1>Вы готовы</h1>" + '<div class="card"><p class="over">Ваша правда</p><h2>' + esc(mine.truth) + "</h2></div><p>Ждём остальных. Правду откроют только в конце вопроса.</p>" + '<button class="second" data-edit>Изменить ответ</button>'];
+    if (mine.skipped && !editing) return ["skipped", "<h1>Вы в игре</h1><p>Вопроса про вас не будет. Остальные вопросы — ваши.</p>" + '<button class="second" data-edit>Всё-таки ответить</button>'];
+    return ["truth" + mine.question + editing, '<p class="over">Только для вас</p><h1>Как на самом деле?</h1><div class="card"><h2>' + esc(mine.question) + "</h2></div>" +
+      field("text", mine.truth, "Правда", game.answerLength) + "<p>Остальные увидят: «" + esc(mine.shown) + "» Ответьте так, как ответили бы про другого человека: ложь будет такой же.</p>" + '<button data-step="truth">Готово</button>' +
+      (mine.more ? '<button class="second" data-step="another">Другой вопрос</button>' : "") + '<button class="second" data-step="skip">Без вопроса про меня</button>'];
+  }
+  if (game.phase === "finished") {
+    const rows = (game.results || []).map((row) => '<div class="row' + (row.id === game.me.id ? " me" : "") + '"><span>' + row.place + ". " + esc(row.name) + "</span><span>" + row.score + "</span></div>");
+    return ["finished", "<h1>Итоги</h1>" + (rows.length ? '<div class="card">' + rows.join("") + "</div>" : "<p>Игра закрыта.</p>") +
+      (game.bestLie ? '<div class="card"><p class="over accent">Лучшая ложь вечера</p><h2>«' + esc(game.bestLie.text) + "»</h2><p>" + esc(game.bestLie.authors.join(" и ")) + ", поверили: " + game.bestLie.count + "</p></div>" : "") +
+      "<p>Не закрывайте страницу: если соберут ещё одну игру, она откроется здесь.</p>"];
+  }
+  const hero = game.question.hero === game.me.id;
+  const ask = "<h2>" + esc(game.question.text) + "</h2>";
+  const key = game.phase + game.round;
+  if (game.phase !== "reveal" && hero) {
+    return [key + "hero", "<h1>Сейчас врут про вас</h1><p>Не подсказывайте и держите лицо.</p>" + '<div class="card">' + ask + '<p class="over">Ваша правда</p><h2>' + esc(game.truth) + "</h2></div>"];
+  }
+  if (game.phase === "lie") {
+    if (game.lie && !editing) return [key + "sent" + game.lie, ask + '<div class="card"><p class="over">Ваша ложь</p><h2>' + esc(game.lie) + "</h2></div>" + '<button class="second" data-edit>Изменить</button>'];
+    return [key + "write", ask + field("text", game.lie, "Ваша ложь", game.answerLength) + "<p>Пишите так, чтобы поверили. За каждого обманутого — очко.</p>" + '<button data-step="lie">Отправить</button>'];
+  }
+  if (game.phase === "pick") {
+    const list = game.options.map((option) => '<button class="option' + (option.id === game.picked ? " on" : "") + (option.own ? " own" : "") + '" data-pick="' + option.id + '"' + (option.own || !game.canPick ? " disabled" : "") + ">" + esc(option.text) + (option.own ? "<small>Ваш ответ</small>" : "") + "</button>");
+    return [key + game.picked, '<p class="over">Где правда?</p>' + ask + options(list) + "<p>" + (game.canPick ? "Выбор можно поменять, пока идёт время." : "В этот раз выбирать не из чего: ждём остальных.") + "</p>"];
+  }
+  const items = game.reveal.items.map((item) => {
+    const by = item.believers.length ? names(item.believers) : "";
+    const own = item.authors.some((author) => author.id === game.me.id);
+    const line = item.truth ? "Правда" + (by ? " · нашли: " + by : " · не нашёл никто") : (own ? "Ваша ложь" : "Ложь · " + names(item.authors)) + (by ? " · поверили: " + by : " · не поверил никто");
+    return '<button class="option' + (item.truth ? " good" : "") + '" disabled>' + esc(item.text) + "<small>" + esc(line) + "</small></button>";
+  });
+  const gain = game.gain ? '<p class="over accent">' + (hero ? "Вопрос был про вас" : game.gain.found ? "Вы нашли правду" : "Правда открыта") + " · +" + game.gain.points + "</p>" : '<p class="over">Раскрываем</p>';
+  return [key + game.reveal.current, gain + ask + options(items)];
+}
+
+function render() {
+  if (!game) return;
+  // Новый шаг игры: недописанное и ошибка прошлого шага больше не нужны.
+  const now = game.id + game.phase + game.round;
+  if (now !== stage) { stage = now; editing = false; draft = ""; complain(); }
+  const playing = ["lie", "pick", "reveal"].includes(game.phase);
+  byId("over").textContent = playing ? "Блеф · вопрос " + (game.round + 1) + " из " + game.rounds : "Блеф";
+  byId("clock").textContent = game.total ? Math.floor(game.left / 60) + ":" + String(game.left % 60).padStart(2, "0") : "";
+  byId("bar").hidden = !game.total;
+  if (game.total) byId("bar").firstElementChild.style.width = (100 * game.left) / game.total + "%";
+  const [key, html] = screen();
+  if (key !== drawn) {
+    byId("main").innerHTML = html;
+    drawn = key;
+  }
+  const waited = game.players.filter((player) => player.waits || player.ready);
+  const showLive = game.phase === "lobby" || ((game.phase === "lie" || game.phase === "pick") && game.me);
+  const title = !game.me ? "Уже играют" : game.phase === "lobby" ? "Готовы " + game.players.filter((player) => player.ready).length + " из " + game.players.length : "Ответили " + waited.filter((player) => player.ready).length + " из " + waited.length;
+  const list = game.phase === "lobby" ? game.players : waited;
+  const live = !showLive ? "" : '<div class="card"><p class="over">' + title + '</p><div class="names">' + list.map((player) => '<span class="' + (player.ready || !game.me ? "" : "off") + '">' + (player.ready && game.me ? "✓ " : "") + esc(player.name) + "</span>").join("") + "</div></div>";
+  if (byId("live").innerHTML !== live) byId("live").innerHTML = live;
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  const text = byId("text")?.value.trim() || "";
+  if (button.dataset.edit !== undefined) { editing = true; render(); byId("text")?.focus(); return; }
+  if (button.dataset.pick) return void act("pick", { round: game.round, option: Number(button.dataset.pick) });
+  const step = button.dataset.step;
+  if (step === "another" || step === "skip") return void act("truth", { [step]: true });
+  if (!text) { byId("text").focus(); return; }
+  if (step === "join") act("join", { name: text });
+  if (step === "truth") act("truth", { text });
+  if (step === "lie") act("lie", { round: game.round, text });
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.target.id === "text") document.querySelector("button[data-step]")?.click();
+});
+document.addEventListener("visibilitychange", tick);
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

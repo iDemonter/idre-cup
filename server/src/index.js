@@ -43,6 +43,13 @@ if (app.locals.groups) {
   setInterval(saveDue, 600_000).unref();
 }
 
+// «Блеф»: брошенные партии доигрываются, ответы вчерашних стираются в полдень.
+if (app.locals.bluff) {
+  const sweep = () => app.locals.bluff.sweep().catch((error) => console.error("Партии «Блефа» не прибраны", error));
+  sweep();
+  setInterval(sweep, 600_000).unref();
+}
+
 // Ачивки: полученное записывается раз в час у всех, даже если человек профиль не открывал.
 if (app.locals.achievements) {
   const sweep = () => app.locals.achievements.sweep().catch((error) => console.error("Ачивки не посчитаны", error));

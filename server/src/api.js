@@ -17,6 +17,7 @@ import { mountMySeasons } from "./my-seasons.js";
 import { mountAchievements } from "./achievements.js";
 import { CUP_COLUMNS, PERSON_COLUMNS, createGroupStore, currentCupSql } from "./group-store.js";
 import { mountGroups } from "./groups.js";
+import { mountBluff } from "./bluff-api.js";
 import { loadPlan } from "./plan.js";
 import { closingTime, dayState, htmlLines, mergeSkistar, parseEdsasdalen, parseFlottsbro, parseIdre, parseSkiStockholm, parseSkistar, summarizeForecast } from "./conditions.js";
 
@@ -630,6 +631,18 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     statsCache.set(key, { count: mark.rows[0].count, last: mark.rows[0].last, stats });
     if (statsCache.size > 2000) statsCache.delete(statsCache.keys().next().value);
     return stats;
+  }
+
+  /** Точки участника за день, одна на окно sampleSeconds, по времени. Вне территории кубка — только если она не включена. */
+  async function dayPoints(participantId, date, cup, sampleSeconds) {
+    const found = await db.query(
+      `select distinct on (floor(extract(epoch from ts) / $4)) ${POINT_COLUMNS}
+       from track_points
+       where ${TRACK_OF} and ts >= ($2::date::timestamp at time zone $3) and ts < (($2::date + 1)::timestamp at time zone $3)
+       order by floor(extract(epoch from ts) / $4), ts`,
+      [participantId, date, cup.timezone, sampleSeconds],
+    );
+    return cup.geofence ? found.rows.filter((point) => onTerritory(point)) : found.rows;
   }
 
   // --- Итоги дня участника по его треку. Пересчитываются, только когда пришли новые точки.
@@ -1507,7 +1520,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   }
 
   async function refreshGames(cup, people) {
-    const open = await db.query(`select ${GAME_COLUMNS} from games where cup_id = $1 and status = 'open'`, [cup.id]);
+    await bluff.refresh(cup.id); // «Блеф» живёт отдельно: bluff-api.js
+    const open = await db.query(`select ${GAME_COLUMNS} from games where cup_id = $1 and status = 'open' and kind <> 'bluff'`, [cup.id]);
     const names = new Map(people.map((person) => [person.id, person.name]));
     for (const game of open.rows) {
       const played = Object.keys(game.entries ?? {}).filter((id) => names.has(id)).length;
@@ -1552,15 +1566,15 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     };
   }
 
-  // --- Игры: идущая (если есть) и последние законченные.
+  // --- Игры: идущая (если есть) и последние законченные. «Блеф» отдельным полем: прежние сборки приняли бы его за «Реакцию».
   app.get("/v1/games", auth, async (req, res) => {
     const cup = await loadCup(req.me.cup_id);
     const people = await loadPeople(cup.id);
     await refreshGames(cup, people);
     const names = new Map(people.map((person) => [person.id, person.name]));
-    const found = await db.query(`select ${GAME_COLUMNS} from games where cup_id = $1 order by created_at desc limit 10`, [cup.id]);
+    const found = await db.query(`select ${GAME_COLUMNS} from games where cup_id = $1 and kind <> 'bluff' order by created_at desc limit 10`, [cup.id]);
     const now = await serverNow();
-    res.json({ now, tv: `/tv/${cup.invite_code}`, games: found.rows.map((game) => gameJson(game, names, req.me.id, now)) });
+    res.json({ now, tv: `/tv/${cup.invite_code}`, games: found.rows.map((game) => gameJson(game, names, req.me.id, now)), bluff: await bluff.summary(cup, req.me.id) });
   });
 
   // --- Начать игру (админ): «Реакцию» или викторину ({kind: "quiz"}). Очки идут в сегодняшний день.
@@ -1645,7 +1659,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     res.json({ ok: true });
   });
 
-  // --- Экран для телевизора: страница по коду кубка, без входа. Показывает вопросы и счёт викторины.
+  // --- Экран для телевизора: страница по коду кубка, без входа. Показывает «Блеф» и викторину: что началось позже.
   app.get("/tv/:code", (req, res) => {
     res.type("html").send(TV_PAGE);
   });
@@ -1663,8 +1677,31 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       cup: cup.name,
       people: people.map((person) => person.name),
       quiz: game ? { status: game.status, ...quizState(game, names, now, null), results: game.status === "finished" ? game.results : null } : null,
+      bluff: await bluff.forTv(cup, game?.created_at ?? 0),
     });
   });
+
+  // --- «Блеф»: /v1/bluff… для приложения, /play/<код игры>… для гостей.
+  const bluff = mountBluff(app, {
+    db,
+    rules,
+    ApiError,
+    auth,
+    inCupOnly,
+    inTransaction,
+    loadCup,
+    loadPeople,
+    today,
+    dayStats,
+    dayPoints,
+    refreshGames,
+    resorts,
+    limit,
+    cleanName,
+    isUuid,
+    bearer,
+  });
+  app.locals.bluff = bluff;
 
   /** Очки вечерних игр за день. */
   async function gamePoints(cup, date) {
@@ -2327,6 +2364,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     fetcher,
     appleAudience,
     clearStats: () => statsCache.clear(),
+    forgetGames: (client, participantIds, goneName) => bluff.forget(client, participantIds, goneName),
   });
 
   // --- Группы и кубки в них: /v1/groups….
