@@ -122,6 +122,45 @@
       "questionSeconds": 20,
       "revealSeconds": 8
     },
+    "bluff": {
+      "minPlayers": 3,
+      "maxPlayers": 16,
+      "rounds": 6,
+      "lobbyMinutes": 30,
+      "lieSeconds": 60,
+      "pickSeconds": 30,
+      "revealSeconds": 7,
+      "truthSeconds": 14,
+      "maxOptions": 8,
+      "answerLength": 60,
+      "points": {
+        "found": 2,
+        "fooled": 1,
+        "hero": 1,
+        "heroMax": 3
+      },
+      "moments": {
+        "stop": {
+          "radiusMeters": 60,
+          "minMinutes": 12,
+          "limit": 2
+        },
+        "slow": {
+          "slowRatio": 2,
+          "slowExtraSeconds": 120
+        },
+        "detour": {
+          "farMeters": 1500,
+          "minMinutes": 10,
+          "sampleSeconds": 60,
+          "minOthers": 2
+        },
+        "series": {
+          "minTimes": 4
+        },
+        "placeMeters": 250
+      }
+    },
     "antiprizes": {
       "kinds": [
         "lark",

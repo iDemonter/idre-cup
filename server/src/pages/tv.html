@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idre Cup · Вечер</title>
+<style>
+  :root { --base:#0b1026; --surface:#161d3d; --raised:#222b55; --text:#f4f6ff; --muted:#9aa3c9; --accent:#4fd8ff;
+          --a:#ff4d6d; --b:#4f8bff; --c:#ffc94d; --d:#33d17a; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--base); color:var(--text);
+    font-family: -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
+  body { display:flex; flex-direction:column; padding:3.5vh 4vw; gap:3vh; }
+  header { display:flex; justify-content:space-between; align-items:baseline; }
+  .overline { color:var(--muted); font-weight:700; letter-spacing:.12em; font-size:2.2vh; text-transform:uppercase; }
+  h1 { margin:0; font-size:6.5vh; line-height:1.1; }
+  .timer { font-size:7vh; font-weight:800; color:var(--accent); font-variant-numeric:tabular-nums; }
+  main { flex:1; display:flex; gap:3vw; min-height:0; }
+  .stage { flex:3; display:flex; flex-direction:column; gap:3vh; justify-content:flex-start; overflow:hidden; min-width:0; }
+  .stage h1 { font-size:5.2vh; }
+  .board { flex:1.2; background:var(--surface); border-radius:3vh; padding:3vh 2vw; overflow:hidden; }
+  .board h2 { margin:0 0 2vh; font-size:2.4vh; color:var(--muted); letter-spacing:.12em; }
+  .row { display:flex; justify-content:space-between; font-size:3.4vh; padding:1vh 0; border-bottom:1px solid var(--raised); }
+  .row b { color:var(--accent); font-variant-numeric:tabular-nums; }
+  .options { display:grid; grid-template-columns:1fr 1fr; gap:2vh; }
+  .option { border-radius:2.5vh; padding:3vh 2vw; font-size:4.2vh; font-weight:700; display:flex; gap:1.5vw; align-items:center; min-height:14vh; transition:opacity .3s; }
+  .option .letter { font-size:3vh; opacity:.85; }
+  .option .count { margin-left:auto; font-size:3vh; opacity:.9; }
+  .o0 { background:var(--a); } .o1 { background:var(--b); } .o2 { background:var(--c); color:#1a1300; } .o3 { background:var(--d); color:#04210f; }
+  .dim { opacity:.25; }
+  .big { font-size:9vh; font-weight:800; }
+  .hint { color:var(--muted); font-size:3vh; }
+  .podium .row { font-size:5vh; }
+  [hidden] { display:none !important; }
+  /* «Блеф»: разметка по макетам «Телевизор · …», раздел 19 в Figma. */
+  #bluff { --surface:#161d3f; --raised:#232c5c; --text:#fff; --muted:#c6ceef; --faint:#7c87b6; --good:#2fc27a;
+    flex:1; min-height:0; display:flex; flex-direction:column; color:var(--text); }
+  #bluff .top { display:flex; justify-content:space-between; align-items:center; min-height:8vh; }
+  #bluff .over { color:var(--muted); font-weight:600; letter-spacing:.12em; font-size:2.4vh; text-transform:uppercase; }
+  #bluff .clock { font-size:7vh; font-weight:600; color:var(--accent); font-variant-numeric:tabular-nums; }
+  #bluff .center { flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:3.4vh; }
+  #bluff .quote { font-size:8vh; line-height:1.15; font-weight:700; max-width:88vw; overflow-wrap:anywhere; }
+  #bluff .verdict { font-size:4.4vh; font-weight:600; color:var(--accent); }
+  #bluff .verdict.good { color:var(--good); }
+  #bluff .foot { color:var(--muted); font-size:3vh; min-height:4vh; }
+  #bluff .question { display:flex; align-items:center; gap:2vw; margin:2vh 0 4vh; }
+  #bluff .question h1 { font-size:5.6vh; line-height:1.2; font-weight:700; overflow-wrap:anywhere; }
+  #bluff .answers { flex:1; min-height:0; display:grid; grid-template-columns:1fr 1fr; gap:2.4vh 1.6vw; align-content:start; }
+  #bluff .answer { background:var(--surface); border-radius:2.4vh; padding:2.6vh 2vw; font-size:3.8vh; font-weight:600; line-height:1.2; overflow-wrap:anywhere; }
+  #bluff .faces { display:flex; flex-wrap:wrap; gap:3vh 2.4vw; justify-content:flex-start; }
+  #bluff .center .faces { justify-content:center; }
+  #bluff .face { width:12vh; text-align:center; font-size:2.6vh; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #bluff .ring { position:relative; width:10vh; height:10vh; margin:0 auto 1.2vh; border-radius:50%; border:.45vh solid; background:var(--raised);
+    display:flex; align-items:center; justify-content:center; font-size:4.2vh; font-weight:600; flex:none; }
+  #bluff .question .ring { margin:0; }
+  #bluff .wait .ring, #bluff .wait { color:var(--faint); }
+  #bluff .wait .ring { opacity:.6; }
+  #bluff .tick { position:absolute; right:-.6vh; bottom:-.6vh; width:3.6vh; height:3.6vh; border-radius:50%; background:var(--good); color:#0b1026; font-size:2.4vh; line-height:3.6vh; text-align:center; }
+  #bluff .lobby { flex:1; min-height:0; display:grid; grid-template-columns:1.9fr 1fr; gap:4vw; align-items:center; }
+  #bluff .lobby h1 { font-size:8.4vh; line-height:1.1; margin:2vh 0 5vh; font-weight:700; }
+  #bluff .qr { background:var(--surface); border-radius:3vh; padding:3vh; text-align:center; font-size:3.4vh; font-weight:600; line-height:1.25; }
+  #bluff .qr img { display:block; width:100%; max-width:48vh; margin:0 auto 2.4vh; border-radius:1.6vh; background:#fff; }
+  #bluff .qr b { display:block; margin-top:1.4vh; color:var(--accent); font-weight:600; font-size:3vh; }
+  #bluff .table { width:100%; display:grid; grid-template-columns:1.4fr 1fr; gap:3vw; flex:1; min-height:0; align-items:start; }
+  #bluff .card { background:var(--surface); border-radius:3vh; padding:3vh 2vw; }
+  #bluff .line { display:flex; gap:1.6vw; padding:1.1vh 0; font-size:3.6vh; font-weight:600; font-variant-numeric:tabular-nums; }
+  #bluff .line span:first-child { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #bluff .line .cup { color:var(--accent); min-width:4vw; text-align:right; }
+  #bluff .many .line { font-size:2.7vh; padding:.7vh 0; }
+</style>
+</head>
+<body>
+<section id="bluff" hidden></section>
+<header>
+  <div><div class="overline" id="cup">Idre Cup</div><h1 id="title">Вечер</h1></div>
+  <div class="timer" id="timer"></div>
+</header>
+<main>
+  <section class="stage" id="stage"><div class="hint">Подключаемся…</div></section>
+  <aside class="board"><h2>СЧЁТ</h2><div id="scores"></div></aside>
+</main>
+<script>
+const letters = ["A", "B", "C", "D"];
+const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+async function tick() {
+  try {
+    const reply = await fetch(location.pathname.replace(/\/$/, "") + "/state", { cache: "no-store" });
+    if (!reply.ok) throw new Error(reply.status);
+    render(await reply.json());
+  } catch (error) {
+    // «Блеф» остаётся на экране как был: секунда без связи не повод убирать вопрос.
+    if (document.getElementById("bluff").hidden) document.getElementById("stage").innerHTML = '<div class="hint">Нет связи с сервером. Пробуем снова…</div>';
+  }
+}
+// --- «Блеф». Кто что видит, решает сервер: до раскрытия правды в данных нет.
+const COLORS = ["#f03e64", "#4f8bff", "#2fc27a", "#ff8a3d", "#9b6bff", "#ffc94d", "#2ec4b6", "#ff6fb5", "#b07d4f", "#6b7aa1", "#e04be0", "#7bd3ff"];
+const clockText = (left) => Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+let bluffDrawn = "";
+function face(game, id, options) {
+  const index = game.players.findIndex((player) => player.id === id);
+  const player = game.players[index] || { name: "?" };
+  const color = COLORS[Math.max(index, 0) % COLORS.length];
+  const ring = '<div class="ring" style="border-color:' + color + '">' + esc(player.name.slice(0, 1).toUpperCase()) + (options.tick ? '<span class="tick">✓</span>' : "") + "</div>";
+  return options.bare ? ring : '<div class="face' + (options.wait ? " wait" : "") + '">' + ring + esc(player.name) + "</div>";
+}
+function renderBluff(game, cup) {
+  const box = document.getElementById("bluff");
+  const faces = (list, options) => '<div class="faces">' + list.map((player) => face(game, player.id, options(player))).join("") + "</div>";
+  const over = (text) => '<div class="over">' + esc(text) + "</div>";
+  const top = (timer) => '<div class="top">' + over("Блеф · вопрос " + (game.round + 1) + " из " + game.rounds) + (timer ? '<div class="clock">' + clockText(game.left) + "</div>" : "") + "</div>";
+  const question = () => '<div class="question">' + face(game, game.question.hero, { bare: true }) + "<h1>" + esc(game.question.text) + "</h1></div>";
+  let html = "";
+  if (game.phase === "lobby") {
+    const ready = game.players.filter((player) => player.ready).length;
+    html = '<div class="lobby"><div>' + over("Блеф · " + cup) + "<h1>Кто сегодня врёт лучше всех?</h1>" +
+      faces(game.players, (player) => ({ tick: player.ready, wait: !player.ready })) +
+      '<p class="foot">Готовы ' + ready + " из " + game.players.length + (game.players.length < game.minPlayers ? ". Нужно хотя бы " + game.minPlayers + " игрока" : "") + "</p></div>" +
+      '<div class="qr"><img alt="Код для входа в игру" src="' + esc(game.play) + '/qr.svg">Наведите камеру<br>и введите имя<b>Код ' + esc(game.code) + "</b></div></div>";
+  } else if (game.phase === "lie") {
+    const waited = game.players.filter((player) => player.id !== game.question.hero);
+    html = top(true) + question() + '<div class="center">' + faces(waited, (player) => ({ tick: player.ready, wait: !player.ready })) + "</div>" +
+      '<div class="foot">Придумайте ложь на телефоне. Ответили ' + waited.filter((player) => player.ready).length + " из " + waited.length + "</div>";
+  } else if (game.phase === "pick") {
+    const waited = game.players.filter((player) => player.waits || player.ready);
+    html = top(true) + question() + '<div class="answers">' + game.options.map((option) => '<div class="answer">' + esc(option.text) + "</div>").join("") + "</div>" +
+      '<div class="foot">Где правда? Выбрали ' + waited.filter((player) => player.ready).length + " из " + waited.length + "</div>";
+  } else if (game.phase === "reveal") {
+    const item = game.reveal.items.find((entry) => entry.id === game.reveal.current);
+    const names = item.authors.map((author) => author.name).join(" и ");
+    const many = item.authors.length > 1;
+    html = top(false) + '<div class="center">' + (item.truth ? '<div class="foot">' + esc(game.question.text) + "</div>" : "") +
+      '<div class="quote">«' + esc(item.text) + "»</div>" +
+      '<div class="verdict' + (item.truth ? " good" : "") + '">' + (item.truth ? "Правда" : "Ложь. " + (many ? "Авторы: " : "Автор: ") + esc(names) + ", +" + item.points + (many ? " каждому" : "")) + "</div>" +
+      '<div class="foot">' + (item.believers.length ? (item.truth ? "Нашли правду" : "Поверили") : item.truth ? "Правду не нашёл никто" : "") + "</div>" +
+      (item.believers.length ? faces(item.believers, () => ({})) : "") + "</div>";
+  } else {
+    const rows = game.results || [];
+    html = '<div class="top">' + over("Блеф · итоги") + "</div>" + (rows.length === 0 ? '<div class="center"><div class="quote">Игра закрыта</div></div>' :
+      '<div class="table"><div class="card' + (rows.length > 9 ? " many" : "") + '">' + rows.map((row) => '<div class="line"><span>' + row.place + ". " + esc(row.name) + (row.guest ? ", гость" : "") + "</span><span>" + row.score +
+      "</span>" + (game.counted ? '<span class="cup">' + (row.cupPoints ? "+" + row.cupPoints : "—") + "</span>" : "") + "</div>").join("") + "</div>" +
+      (game.bestLie ? '<div class="card">' + over("Лучшая ложь вечера") + '<p style="font-size:4.6vh;font-weight:700;margin:2vh 0">«' + esc(game.bestLie.text) + '»</p><div class="foot">' + esc(game.bestLie.authors.join(" и ")) + ", поверили: " + game.bestLie.count + "</div></div>" : "") + "</div>");
+  }
+  if (html !== bluffDrawn) box.innerHTML = bluffDrawn = html;
+}
+function render(data) {
+  document.getElementById("bluff").hidden = !data.bluff;
+  document.querySelector("header").hidden = document.querySelector("main").hidden = Boolean(data.bluff);
+  if (data.bluff) return renderBluff(data.bluff, data.cup);
+  document.getElementById("cup").textContent = data.cup;
+  const quiz = data.quiz;
+  const stage = document.getElementById("stage");
+  const timer = document.getElementById("timer");
+  const title = document.getElementById("title");
+  const scores = (quiz && quiz.scores) || [];
+  document.getElementById("scores").innerHTML = scores.length
+    ? scores.map((row, index) => '<div class="row"><span>' + (index + 1) + ". " + esc(row.name) + "</span><b>" + row.score + "</b></div>").join("")
+    : data.people.map((name) => '<div class="row"><span>' + esc(name) + "</span><b>0</b></div>").join("");
+  if (!quiz || (quiz.status === "finished" && quiz.phase !== "finished")) {
+    title.textContent = "Вечер";
+    timer.textContent = "";
+    stage.innerHTML = '<div class="big">Ждём начала</div><div class="hint">Начните игру в приложении, вкладка «Вечер». Отвечать — на своём телефоне.</div>';
+    return;
+  }
+  if (quiz.phase === "intro") {
+    title.textContent = "Викторина";
+    timer.textContent = quiz.left;
+    stage.innerHTML = '<div class="big">Приготовьтесь!</div><div class="hint">' + quiz.count + " вопросов, на каждый " + "20 секунд. Отвечайте на своих телефонах во вкладке «Вечер». Чем быстрее правильный ответ, тем больше очков.</div>";
+    return;
+  }
+  if (quiz.phase === "finished") {
+    title.textContent = "Итоги викторины";
+    timer.textContent = "";
+    const results = quiz.results || scores;
+    stage.innerHTML = '<div class="podium">' + results.map((row, index) =>
+      '<div class="row"><span>' + (row.place || index + 1) + ". " + esc(row.name) + "</span><b>" + (row.points !== undefined ? "+" + row.points + " в зачёт" : row.score) + "</b></div>").join("") + "</div>";
+    return;
+  }
+  title.textContent = "Вопрос " + (quiz.index + 1) + " из " + quiz.count;
+  timer.textContent = quiz.phase === "question" ? quiz.left : "";
+  const reveal = quiz.phase === "reveal";
+  stage.innerHTML = '<h1>' + esc(quiz.question.text) + '</h1><div class="options">' +
+    quiz.question.options.map((option, index) =>
+      '<div class="option o' + index + (reveal && index !== quiz.correct ? " dim" : "") + '"><span class="letter">' + letters[index] + "</span>" + esc(option) +
+      (reveal ? '<span class="count">' + quiz.counts[index] + "</span>" : "") + "</div>").join("") +
+    "</div>" + '<div class="hint">' + (reveal ? "Правильный ответ: " + letters[quiz.correct] : "Ответили: " + (quiz.answered || 0) + " из " + data.people.length) + "</div>";
+}
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

@@ -39,6 +39,7 @@ export function mountProfiles(app, deps) {
     fetcher,
     appleAudience,
     clearStats,
+    forgetGames,
   } = deps;
 
   const verifyApple = appleVerifier({ fetcher, audience: appleAudience });
@@ -286,6 +287,8 @@ export function mountProfiles(app, deps) {
         ]);
       }
     }
+    // «Блеф»: имя, правда о себе и придуманная ложь лежат в ходе игры.
+    await forgetGames(client, [...ids], GONE);
     // Сохранённые итоги прошедших кубков: это единственное, что в них меняется после записи.
     const saved = await client.query(
       `select r.cup_id, c.group_id, r.results from cup_results r join cups c on c.id = r.cup_id where c.group_id = any($1::uuid[])`,

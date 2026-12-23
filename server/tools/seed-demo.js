@@ -157,11 +157,26 @@ if (process.env.DATABASE_URL) {
   await db.end();
 }
 
-// Вечер: «Реакция» сыграна всеми.
-const game = await call("POST", "/v1/games", { token: created.token, body: {} });
-const reactionTimes = { Иван: [231, 248, 219], Олег: [265, 240, 252], Анна: [214, null, 226], Макс: [198, 207, 221], Юля: [289, 274, 301] };
-for (const [name, times] of Object.entries(reactionTimes)) {
-  await call("POST", `/v1/games/${game.game.id}/result`, { token: tokens[name], body: { times } });
+// Вечер: партия «Блефа» сыграна всеми, по одному вопросу про Макса и Анну.
+const bluff = async (name, step, body) => (await call("POST", `/v1/bluff${step}`, { token: tokens[name], body })).bluff;
+const bluffId = (await bluff("Иван", "", {})).id;
+const bluffTruths = { Макс: "Доедает чужой бутерброд", Анна: "Поёт в подъёмнике" };
+for (const name of ["Олег", "Анна", "Макс", "Юля"]) await bluff(name, `/${bluffId}/join`, {});
+for (const name of Object.keys(tokens)) await bluff(name, `/${bluffId}/truth`, bluffTruths[name] ? { text: bluffTruths[name] } : { skip: true });
+let bluffState = await bluff("Иван", `/${bluffId}/start`, {});
+const bluffLies = { Иван: "Спит в кафе с открытым ртом", Олег: "Спорит с инструктором", Анна: "Ищет вторую палку", Макс: "Катается на санках", Юля: "Ждёт закрытый подъёмник" };
+while (bluffState.phase !== "finished") {
+  const { round, question } = bluffState;
+  const guessers = Object.keys(tokens).filter((name) => name !== question.heroName);
+  for (const name of guessers) bluffState = await bluff(name, `/${bluffId}/lie`, { round, text: bluffLies[name] });
+  // Иван и Юля находят правду, остальные верят лжи Ивана.
+  const optionOf = (text) => bluffState.options.find((option) => option.text === text).id;
+  const truth = optionOf(bluffTruths[question.heroName]);
+  const trap = optionOf(bluffLies["Иван"]);
+  for (const name of guessers) bluffState = await bluff(name, `/${bluffId}/pick`, { round, option: ["Иван", "Юля"].includes(name) ? truth : trap });
+  while (bluffState.phase === "reveal" && bluffState.round === round) {
+    bluffState = await bluff("Иван", `/${bluffId}/next`, { round, phase: "reveal" });
+  }
 }
 
 // Группа для экранов группы и прошедшего кубка — только по просьбе: дни прошедшего кубка попадают в зачёт сезона

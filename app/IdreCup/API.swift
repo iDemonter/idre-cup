@@ -441,7 +441,7 @@ struct EventReply: Decodable {
     let event: GameEvent
 }
 
-/// Вечерняя игра «Реакция».
+/// Игра из `/v1/games`: викторина. Имя и поля остались от прежней «Реакции»: её начинают только старые сборки.
 struct ReactionGame: Decodable, Identifiable {
     struct Mine: Decodable {
         let times: [Double?]
@@ -511,6 +511,8 @@ struct GamesReply: Decodable {
     /// Путь страницы для телевизора: /tv/<код кубка>.
     let tv: String?
     let games: [ReactionGame]
+    /// «Блеф»: идущая партия или последняя за сегодня. Прежний сервер поля не присылает.
+    var bluff: BluffSummary?
 }
 
 struct GameReply: Decodable {

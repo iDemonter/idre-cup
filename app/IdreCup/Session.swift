@@ -844,12 +844,19 @@ final class Session: ObservableObject {
         return try? await api.send("GET", "/v1/games")
     }
 
-    /// Начать игру (только админ): «Реакцию» или викторину (kind = "quiz").
-    func startGame(kind: String? = nil) async -> Bool {
-        let body: [String: Any] = kind.map { ["kind": $0] } ?? [:]
-        return await attempt { api in
-            let _: GameReply = try await api.send("POST", "/v1/games", body: body)
+    /// Начать викторину (только админ).
+    func startQuiz() async -> Bool {
+        await attempt { api in
+            let _: GameReply = try await api.send("POST", "/v1/games", body: ["kind": "quiz"])
         }
+    }
+
+    /// «Блеф»: собрать игроков (пустой путь), прочитать партию («/<id>») или сделать шаг («/<id>/lie»).
+    /// Ошибку отдаёт вызвавшему: она стоит под полем, которого касается.
+    func bluff(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> BluffState {
+        guard let api else { throw ApiFailure.offline }
+        let reply: BluffReply = try await api.send(method, "/v1/bluff\(path)", body: body)
+        return reply.bluff
     }
 
     /// Ответ на вопрос викторины.
@@ -859,18 +866,10 @@ final class Session: ObservableObject {
         }
     }
 
-    /// Полный адрес страницы викторины для телевизора.
+    /// Полный адрес страницы для телевизора или гостя.
     func tvLink(_ path: String) -> URL? {
         guard let server = api?.base else { return nil }
         return URL(string: path, relativeTo: server)?.absoluteURL
-    }
-
-    /// Мои времена в мс; nil за фальстарт.
-    func sendReaction(_ game: ReactionGame, times: [Double?]) async -> Bool {
-        let payload: [Any] = times.map { $0.map { Int($0.rounded()) as Any } ?? NSNull() }
-        return await attempt { api in
-            let _: GameReply = try await api.send("POST", "/v1/games/\(game.id)/result", body: ["times": payload])
-        }
     }
 
     // MARK: - Дуэли

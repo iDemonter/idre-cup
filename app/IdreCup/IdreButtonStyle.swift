@@ -6,18 +6,15 @@ import SwiftUI
 struct IdreButtonStyle: ButtonStyle {
     var kind: IdreButton.Kind = .primary
     var size: IdreButton.Size = .large
-    /// Свой вертикальный отступ там, где кнопка ниже обычной (игры вечера).
-    var verticalPadding: CGFloat?
 
     func makeBody(configuration: Configuration) -> some View {
-        Face(configuration: configuration, kind: kind, size: size, verticalPadding: verticalPadding)
+        Face(configuration: configuration, kind: kind, size: size)
     }
 
     private struct Face: View {
         let configuration: ButtonStyleConfiguration
         let kind: IdreButton.Kind
         let size: IdreButton.Size
-        let verticalPadding: CGFloat?
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
@@ -26,7 +23,7 @@ struct IdreButtonStyle: ButtonStyle {
                 .foregroundStyle(ink)
                 .frame(maxWidth: .infinity, minHeight: 20)
                 .padding(.horizontal, Spacing.screen)
-                .padding(.vertical, verticalPadding ?? (size == .large ? Spacing.l : Spacing.m))
+                .padding(.vertical, size == .large ? Spacing.l : Spacing.m)
                 .background(fill, in: shape)
                 .overlay {
                     // Большая вторичная кнопка — с тонкой обводкой, как в макете «Отмена».

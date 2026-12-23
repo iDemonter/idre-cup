@@ -34,6 +34,7 @@ docker compose up -d --build
 cd ~/idre-cup/server
 docker compose stop api
 # сначала поздние миграции, от новой к старой: 015 (ачивки), 014 (группы), 013 (личные планы), 012 (архив катания)
+docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/016-bluff.sql
 docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/015-achievements.sql
 docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/014-groups.sql
 docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/013-plans.sql
@@ -73,6 +74,8 @@ docker compose stop api
 docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rollback/014-groups.sql
 # затем вернуть на main код до групп: автообновление поставит его и запустит api
 ```
+
+Откат 016 («Блеф») — `db/rollback/016-bluff.sql`, тем же порядком. Идущая партия и ответы сыгранных теряются, очки остаются: сыгранные партии становятся викторинами без вопросов.
 
 Откат 015 (ачивки) — `db/rollback/015-achievements.sql`, тем же порядком. Он удаляет одну таблицу с датами полученных ачивок; после повторного применения сервер посчитает их заново по архиву. Если откатывается и 011, скрипт 015 выполняется раньше него: таблица ссылается на `riders`.
 

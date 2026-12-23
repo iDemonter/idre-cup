@@ -300,12 +300,12 @@ test("откат 014: участники снова в своём кубке, к
   assert.deepEqual(groups.map((group) => [group.name, group.members, group.cup.id]), [["Старый кубок", 3, ids.cup]]);
 });
 
-test("откат всей цепочки 015 → 014 → 013 → 012 → 011: прежняя схема и прежний вход; затем всё применяется снова", options, async () => {
+test("откат всей цепочки 016 → 015 → 014 → 013 → 012 → 011: прежняя схема и прежний вход; затем всё применяется снова", options, async () => {
   assert.deepEqual((await call("GET", "/v1/me", { token: keys.ivan })).body.plan, plan, "план на месте после повторного применения 014");
   const points = await count("track_points");
   // Пересчёт архива, который ещё идёт после приёма точек, должен закончиться до удаления его таблиц.
   await server.app.locals.archive.idle();
-  for (const file of ["015-achievements.sql", "014-groups.sql", "013-plans.sql", "012-ride-archive.sql", "011-profiles.sql"]) await db.query(rollbackOf(file));
+  for (const file of ["016-bluff.sql", "015-achievements.sql", "014-groups.sql", "013-plans.sql", "012-ride-archive.sql", "011-profiles.sql"]) await db.query(rollbackOf(file));
 
   for (const table of ["groups", "cup_members", "cup_results", "rider_plans", "rider_achievements", "ride_days", "riders", "rider_keys"]) {
     assert.equal(await exists(table), false, table);

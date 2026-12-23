@@ -264,6 +264,10 @@ jobs:
           shoot cup-past 8 $GROUP admin -profileRoute pastCup
           shoot cup-past-unsaved 8 $GROUP admin -profileRoute pastCup -cupID demo-idre-2025
           shoot cup-past-offline 8 $GROUP offline -profileRoute pastCup
+          # «Блеф» по шагам, без сервера (BluffDemo).
+          for STEP in truth lobby lie hero pick reveal results; do
+            shoot "bluff-$STEP" 8 -section evening -groupsDemo admin -bluffDemo "$STEP"
+          done
           # Вкладки кубка, когда кубка нет (зачёт сезона вместо пустого экрана) и когда человек не в составе.
           shoot rating-nocup 8 -section rating -groupsDemo idle
           shoot rating-nocup-next 8 -section rating -groupsDemo between
@@ -359,10 +363,26 @@ jobs:
             shoot evening-trains 15 -section evening -stories YES -story "Паровозы дня" -serverURL $SERVER -token "$TOKEN"
             shoot evening-antiprizes 15 -section evening -stories YES -story Антипризы -serverURL $SERVER -token "$TOKEN"
             shoot replay 25 -section evening -replay YES -replayAt 0.93 -serverURL $SERVER -token "$TOKEN"
+            # «Блеф» на живом сервере: партию собирает Олег, Иван входит в неё с телефона и видит свой вопрос; рядом — страницы телевизора и гостя.
+            CODE=$(python3 -c "import json; print(json.load(open('demo.json'))['code'])")
+            BLUFF=$(curl -fsS -X POST -H "Authorization: Bearer $VIEWER" -H "Content-Type: application/json" -d '{}' $SERVER/v1/bluff || true)
+            BLUFF_ID=$(echo "$BLUFF" | python3 -c "import json,sys; print(json.load(sys.stdin)['bluff']['id'])" || true)
+            BLUFF_CODE=$(echo "$BLUFF" | python3 -c "import json,sys; print(json.load(sys.stdin)['bluff']['code'])" || true)
+            if [ -n "$BLUFF_ID" ]; then
+              shoot bluff-server 13 -section evening -bluffJoin YES -serverURL $SERVER -token "$TOKEN"
+              for PAGE in "tv/$CODE bluff-tv" "play/$BLUFF_CODE bluff-guest"; do
+                limit 60 xcrun simctl openurl "$DEVICE" "$SERVER/${PAGE% *}" || true
+                sleep 6
+                limit 60 xcrun simctl io "$DEVICE" screenshot "shots/${PAGE#* }.png" || true
+              done
+              limit 60 xcrun simctl terminate "$DEVICE" com.apple.mobilesafari || true
+              curl -s -X POST -H "Authorization: Bearer $TOKEN" $SERVER/v1/bluff/$BLUFF_ID/finish > /dev/null || true
+            else
+              echo "::warning::Снимки «Блефа» на живом сервере пропущены: партия не собралась"
+            fi
             # Викторина: запускаем от имени админа; через ~12 с после старта идёт первый вопрос.
             curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"kind":"quiz"}' $SERVER/v1/games > /dev/null || true
             shoot quiz 13 -section evening -serverURL $SERVER -token "$TOKEN"
-            CODE=$(python3 -c "import json; print(json.load(open('demo.json'))['code'])")
             limit 60 xcrun simctl openurl "$DEVICE" "$SERVER/tv/$CODE" || true
             sleep 6
             limit 60 xcrun simctl io "$DEVICE" screenshot shots/quiz-tv.png || true
