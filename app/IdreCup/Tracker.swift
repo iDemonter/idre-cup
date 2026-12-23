@@ -43,7 +43,7 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     static let dozeLimit: TimeInterval = 4 * 60 * 60
     /// Прошлые дни, которые не успели уйти на сервер: читаются с диска один раз.
     private var backlog: [TrackPoint]?
-    /// Почему запись остановилась сама (показывается в «Моём дне»), или nil.
+    /// Почему запись остановилась сама (показывается на «Главной»), или nil.
     @Published private(set) var autoStopNote: String?
 
     var isDenied: Bool { status == .denied || status == .restricted }
@@ -208,7 +208,7 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         return Array(source[first..<min(first + limit, source.count)])
     }
 
-    // MARK: - Для экрана «Мой день»
+    // MARK: - Для «Главной»
 
     var firstPoint: Date? { points.first?.time }
     var lastPoint: Date? { points.last?.time }

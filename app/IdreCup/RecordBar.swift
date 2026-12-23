@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Запись в «Моём дне» (Figma: RecordBar 97:568): состояние крупно, кнопки 60 pt — попасть в перчатке.
+/// Запись на «Главной» (Figma: RecordBar 97:568): состояние крупно, кнопки 60 pt — попасть в перчатке.
 /// Честно говорит, если телефон потерял GPS: иначе запись «идёт», а спусков нет.
 struct RecordBar: View {
     @ObservedObject var tracker: Tracker

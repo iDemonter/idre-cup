@@ -13,7 +13,7 @@ final class Session: ObservableObject {
         case noServer
         /// Ключа нет: первый запуск, вход через Apple.
         case signedOut
-        /// Профиль есть, группы нет: работают запись трека, карта, условия на курортах и «Мой день».
+        /// Профиль есть, группы нет: работают запись трека, карта, условия на курортах и «Главная».
         case profileOnly
         /// Профиль и выбранный кубок.
         case signedIn
@@ -161,6 +161,12 @@ final class Session: ObservableObject {
         if let demo = GroupsDemo.mode {
             // Снимки экранов группы и кубка: выдуманная группа, сервер не нужен (GroupsDemo.swift).
             show(demo)
+            return
+        }
+        if HomeDemo.isSolo {
+            // Снимки «Главной» без группы (HomeDemo.swift): сервер тоже не нужен.
+            profile = HomeDemo.profile
+            phase = .profileOnly
             return
         }
         // Адрес: сначала тот, что знали раньше (или из параметра запуска), затем свежий из настроек в репозитории.
@@ -340,7 +346,14 @@ final class Session: ObservableObject {
             leaveCup()
             phase = .profileOnly
             return
-        case .unsupported, .unknown:
+        case .unknown:
+            // Список групп не ответил, а группа известна: остаёмся в ней. «Главная» обновляется раз в минуту,
+            // и один потерянный запрос не должен превращать участника в человека без группы.
+            if let group {
+                await settle(in: group, api: api)
+                return
+            }
+        case .unsupported:
             break
         }
 

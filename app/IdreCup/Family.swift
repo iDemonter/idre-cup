@@ -131,7 +131,7 @@ struct FamilyPlaceBadge: View {
 
 // MARK: - Карточка лыжной школы
 
-/// «Мой день» в дни занятий: когда отвести, когда и где забрать. Макет: Figma, SkiSchoolCard и SkiSchoolRow.
+/// «Главная» в дни занятий: когда отвести, когда и где забрать. Макет: Figma, SkiSchoolCard и SkiSchoolRow.
 struct SkiSchoolCard: View {
     let lessons: [FamilyPlan.Lesson]
     let now: Date
@@ -221,7 +221,7 @@ struct SkiSchoolCard: View {
     }
 }
 
-/// Запрос «показать место на карте» из «Моего дня»: номер меняется на каждое нажатие.
+/// Запрос «показать место на карте» с «Главной»: номер меняется на каждое нажатие.
 struct MapFocus: Equatable {
     let id: Int
     /// Имя своего места: как в плане (place.name или stay.title).

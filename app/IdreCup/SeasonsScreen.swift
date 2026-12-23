@@ -139,7 +139,7 @@ struct SeasonsScreen: View {
             EmptyState(
                 symbol: "figure.skiing.downhill",
                 title: isEverything ? "Ещё не катались" : "В этом сезоне ещё не катались",
-                text: "Включите запись в «Моём дне» на склоне: день, спуски и пройденные трассы появятся здесь сами."
+                text: "Включите запись на «Главной» перед первым спуском: день, спуски и пройденные трассы появятся здесь сами."
             )
         } else {
             SectionTitle(isEverything ? "ИТОГИ ЗА ВСЁ ВРЕМЯ" : "ИТОГИ СЕЗОНА \(season.season.name)")

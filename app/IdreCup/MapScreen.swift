@@ -43,7 +43,7 @@ struct MapScreen: View {
     /// Что открыто по сайту курорта и что из этого бледнеет на карте (считается раз, когда приходят условия).
     @State private var pisteStatus = SlopeStatus.unknown
     @State private var slopes = SlopeStatus.unknown
-    /// Последний курорт, открытый на карте: «Мой день» показывает его, если телефон далеко от курортов.
+    /// Последний курорт, открытый на карте: «Главная» показывает его, если телефон далеко от курортов.
     @AppStorage("mapResort") private var mapResort = "idre-fjall"
     @State private var distance: Double = MapScreen.overviewDistance
     @State private var selectedID: Int?
@@ -52,7 +52,7 @@ struct MapScreen: View {
     /// Режим «поставить жильё»: следующее нажатие на карту ставит звёздочку.
     @State private var isPlacingHome = false
 
-    /// Запрос из «Моего дня» показать своё место (сбор лыжной школы): меняется на каждое нажатие.
+    /// Запрос с «Главной» показать своё место (сбор лыжной школы): меняется на каждое нажатие.
     private let focus: MapFocus?
     /// Режим «Свободные короны»: включает экран корон, выключает крестик или уход с карты.
     @Binding private var showsFreeCrowns: Bool

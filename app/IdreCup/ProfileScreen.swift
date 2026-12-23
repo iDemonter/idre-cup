@@ -275,7 +275,7 @@ struct ProfileScreen: View {
             }
         }
         if isNewcomer {
-            Text("Первые откроются после записи в «Моём дне».")
+            Text("Первые откроются после записи на «Главной».")
                 .font(Typo.caption1)
                 .foregroundStyle(Palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)

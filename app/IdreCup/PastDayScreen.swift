@@ -1,9 +1,9 @@
 import CoreLocation
 import SwiftUI
 
-/// Прошлый день из «Моих сезонов»: тот же вид, что «Мой день», только для просмотра. Figma 156:6839.
+/// Прошлый день из «Моих сезонов»: тот же вид, что день на «Главной», только для просмотра. Figma 156:6839.
 /// Итог, спуски и подъёмы приходят с сервера (архив дней); записи, событий и очков кубка здесь нет.
-/// Вьюхи те же, что у «Моего дня»: DayFacts, SegmentRow, ReplayButton и ReplayView.
+/// Вьюхи те же, что у «Главной»: DayFacts, SegmentRow, ReplayButton и ReplayView.
 struct PastDayScreen: View {
     let id: String
     var back = "Мои сезоны"
@@ -96,7 +96,7 @@ struct PastDayScreen: View {
     }
 
     /// Названия участков. Трассу и лифт называет сервер; где он их не знает (лифты Idre, спуск не от створа до створа),
-    /// участок узнаётся на телефоне по линиям карты, как в «Моём дне».
+    /// участок узнаётся на телефоне по линиям карты, как на «Главной».
     private static func names(for day: RideDayReply) -> [Int: SlopeName] {
         let points = (day.track?.points ?? []).filter { $0.count >= 3 }.map {
             TrackPoint(time: Date(timeIntervalSince1970: $0[0]), latitude: $0[1], longitude: $0[2], altitude: 0, speed: -1, accuracy: 0)
@@ -157,7 +157,7 @@ struct PastDayScreen: View {
         if !segments.isEmpty {
             SectionTitle("СПУСКИ И ПОДЪЁМЫ · \(segments.count)")
             VStack(alignment: .leading, spacing: 0) {
-                // Как в «Моём дне»: последние сверху.
+                // Как на «Главной»: последние сверху.
                 ForEach(Array(segments.reversed())) { segment in
                     SegmentRow(segment: segment, name: names[segment.id]?.title, lap: names[segment.id]?.lap, zone: day.timeZone)
                 }

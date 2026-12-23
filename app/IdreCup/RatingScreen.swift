@@ -355,7 +355,7 @@ struct RatingScreen: View {
                 EventsCard(reply: events, clockOffset: eventsOffset, myID: session.me?.id)
             }
             if day.rows.allSatisfy({ $0.runs == 0 }) {
-                note("Сегодня ещё никто не катался. Включите запись в «Моём дне» и сделайте первый спуск.")
+                note("Сегодня ещё никто не катался. Включите запись на «Главной» и сделайте первый спуск.")
             }
             VStack(spacing: 8) {
                 ForEach(Array(day.rows.enumerated()), id: \.element.id) { index, row in

@@ -85,7 +85,7 @@ jobs:
     name: Снимки экрана
     if: github.event_name != 'pull_request'
     runs-on: macos-26
-    timeout-minutes: 62
+    timeout-minutes: 65
     permissions:
       contents: write   # снимки кладутся в ветку screenshots
     steps:
@@ -136,7 +136,7 @@ jobs:
           cat server.log | tail -5
 
       - name: Снимки экрана в симуляторе
-        timeout-minutes: 50
+        timeout-minutes: 54
         run: |
           APP=build/Build/Products/Debug-iphonesimulator/IdreCup.app
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "
@@ -273,8 +273,19 @@ jobs:
           shoot rating-crowns-empty 8 -section rating -ratingTab crowns -groupsDemo admin -crownsDemo empty
           shoot rating-crowns-watching 8 -section rating -ratingTab crowns -groupsDemo watching
           shoot model-free-crowns 25 -section map -freeCrowns YES -groupsDemo admin
-          shoot duels-nocup 8 -section duels -groupsDemo idle
-          shoot evening-nocup 8 -section evening -groupsDemo between
+          # «Главная» без сервера (HomeDemo.swift): дома, на курорте и у новичка. Вне кубка три вкладки, в кубке пять.
+          # Вкладок «Дуэли» и «Вечер» вне кубка нет, поэтому их пустые виды больше не снимаются.
+          shoot home-cup-next 10 -section day -groupsDemo between -seasonsDemo full
+          shoot home-nocup 8 -section day -groupsDemo idle -seasonsDemo full
+          shoot home-cup-on 8 -section day -groupsDemo admin -seasonsDemo full
+          shoot home-offline 8 -section day -groupsDemo idle -seasonsDemo offline
+          shoot home-group-new 8 -section day -groupsDemo empty -seasonsDemo empty
+          shoot home-group-nodays 8 -section day -groupsDemo between -seasonsDemo empty
+          shoot home-past-season 8 -section day -groupsDemo idle -pastDemo YES
+          shoot home-solo 8 -section day -soloDemo YES -seasonsDemo full
+          shoot home-newcomer 8 -section day -soloDemo YES -seasonsDemo empty
+          shoot home-resort 8 -section day -nearDemo YES -groupsDemo admin -seasonsDemo full
+          shoot home-resort-newcomer 8 -section day -nearDemo YES -soloDemo YES -seasonsDemo empty
 
           # Связка с сервером: демо-кубок на сервере, запущенном прямо здесь.
           if [ -f demo.json ]; then
@@ -289,7 +300,7 @@ jobs:
               shoot_archive rating-nogroup 12 -section rating -serverURL $SERVER -token "$SOLO"
               # У нового профиля дней ещё нет: тот же экран с личными цифрами сезона из выдуманного архива.
               shoot rating-nogroup-season 12 -section rating -seasonsDemo full -serverURL $SERVER -token "$SOLO"
-              shoot day-nogroup 15 -section day -serverURL $SERVER -token "$SOLO"
+              shoot day-nogroup 15 -section day -nearDemo YES -serverURL $SERVER -token "$SOLO"
               shoot profile-nogroup 12 -section rating -showProfile YES -serverURL $SERVER -token "$SOLO"
               shoot group-new 12 -section rating -showProfile YES -profileRoute newGroup -groupWay create -serverURL $SERVER -token "$SOLO"
               shoot group-join-name-taken 14 -section rating -showProfile YES -profileRoute newGroup -joinCode "$CODE" -serverURL $SERVER -token "$SOLO"
@@ -301,9 +312,9 @@ jobs:
             shoot rating-week 12 -section rating -ratingTab week -serverURL $SERVER -token "$TOKEN"
             shoot rating-crowns 12 -section rating -ratingTab crowns -serverURL $SERVER -token "$TOKEN"
             shoot rating-season 12 -section rating -ratingTab season -serverURL $SERVER -token "$TOKEN"
-            shoot day-conditions 15 -section day -serverURL $SERVER -token "$TOKEN"
+            shoot day-conditions 15 -section day -nearDemo YES -serverURL $SERVER -token "$TOKEN"
             # Личный план Ивана из seed-demo.js: карточка лыжной школы, свой домик и место сбора на картах.
-            shoot day-school 15 -section day -serverURL $SERVER -token "$TOKEN"
+            shoot day-school 15 -section day -nearDemo YES -serverURL $SERVER -token "$TOKEN"
             shoot model-cabin 25 -section map -look Модель -focusPlace "Наш домик" -serverURL $SERVER -token "$TOKEN"
             shoot satellite-school 30 -section map -look Спутник -focusPlace "Väst mellan" -serverURL $SERVER -token "$TOKEN"
             shoot profile 12 -section rating -showProfile YES -serverURL $SERVER -token "$TOKEN"
