@@ -74,7 +74,9 @@ struct RootView: View {
             if showsSignIn {
                 SignInScreen()
             } else {
+                // На телефоне ребёнка разделы без скорости (KidMode): с приходом профиля строим их заново.
                 sections
+                    .id(session.isKid)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {

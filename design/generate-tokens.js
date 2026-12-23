@@ -58,7 +58,7 @@ for (const [name, t] of Object.entries(tokens.color)) {
 }
 push("");
 push("    // MARK: Значки участников");
-push("    /// 12 цветов значков участников по порядку в кубке (PersonIcon). Одинаковы в обеих темах.");
+push("    /// 16 цветов значков участников по порядку в кубке (PersonIcon). Одинаковы в обеих темах.");
 push("    static let person: [Color] = [");
 for (const [name, t] of persons) {
   push(`        ${colorExpr(t.light, t.dark)}, // ${name} · ${t.note}`);

@@ -13,6 +13,8 @@ struct RideSnapshot: Codable, Equatable {
     /// «за Максом 4 очка» или «лидер дня».
     var behind: String?
     var topSpeed: Double = 0
+    /// Телефон ребёнка: скорость виджет не показывает.
+    var hidesSpeed: Bool?
     var vertical: Double = 0
     var runs = 0
     var recording = false

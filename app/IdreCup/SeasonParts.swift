@@ -204,9 +204,10 @@ extension Archive {
         }
     }
 
-    /// «1 420 м · 17 спусков · 58,2 км/ч».
+    /// «1 420 м · 17 спусков · 58,2 км/ч»; на телефоне ребёнка — без скорости.
     static func dayFigures(_ day: RideDay) -> String {
-        "\(Format.meters(day.vertical)) м · \(day.runs) \(Format.plural(day.runs, "спуск", "спуска", "спусков")) · \(Format.kmh(day.topSpeed)) км/ч"
+        let figures = "\(Format.meters(day.vertical)) м · \(day.runs) \(Format.plural(day.runs, "спуск", "спуска", "спусков"))"
+        return KidMode.hidesSpeed ? figures : "\(figures) · \(Format.kmh(day.topSpeed)) км/ч"
     }
 
     /// «6 дней».

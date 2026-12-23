@@ -15,7 +15,9 @@ struct SegmentRow: View {
 
     private var details: String {
         let clock = zone.map { Format.clock(segment.start.timeIntervalSince1970, zone: $0) } ?? Format.clock(segment.start)
-        return "\(clock) · \(isRun ? "−" : "+")\(Format.meters(segment.vertical)) м · \(Format.duration(segment.duration))"
+        let height = "\(clock) · \(isRun ? "−" : "+")\(Format.meters(segment.vertical)) м"
+        // Время спуска на телефоне ребёнка не показываем.
+        return isRun && KidMode.hidesSpeed ? height : "\(height) · \(Format.duration(segment.duration))"
     }
 
     var body: some View {
@@ -33,14 +35,14 @@ struct SegmentRow: View {
                 Text(details)
                     .font(Typo.footnote)
                     .foregroundStyle(Palette.textSecondary)
-                if let lap {
+                if let lap, !KidMode.hidesSpeed {
                     Text("в зачёт \(Format.lap(lap))")
                         .font(Typo.footnote)
                         .foregroundStyle(Palette.accentText)
                 }
             }
             Spacer(minLength: 0)
-            if isRun {
+            if isRun, !KidMode.hidesSpeed {
                 Text(Format.kmh(segment.topSpeed))
                     .font(Typo.numberM)
                     .foregroundStyle(Palette.accentText)

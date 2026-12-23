@@ -161,7 +161,9 @@ struct SeasonsScreen: View {
             StatChartTile(title: "Спуски", value: Format.count(totals.runs), chart: .bars(byDay.map { Double($0.runs) }))
             StatChartTile(title: "Путь на спусках", value: "\(distance(totals.distance)) км", chart: moving(totals.movingTime))
             StatChartTile(title: "Курорты", value: Format.count(totals.resorts.count), chart: .note(totals.resorts.map(\.name).joined(separator: ", ")))
-            StatChartTile(title: "Макс. скорость", value: "\(Format.kmh(totals.topSpeed)) км/ч", chart: fastest(totals.topSpeedDay))
+            if !KidMode.hidesSpeed {
+                StatChartTile(title: "Макс. скорость", value: "\(Format.kmh(totals.topSpeed)) км/ч", chart: fastest(totals.topSpeedDay))
+            }
         }
     }
 
@@ -189,7 +191,9 @@ struct SeasonsScreen: View {
 
     @ViewBuilder
     private func records(_ season: MySeasonReply) -> some View {
-        if let records = season.records, records.vertical != nil || records.runs != nil || records.trailTime != nil {
+        // Лучшее время на трассе ребёнку не показываем.
+        let trailTime = KidMode.hidesSpeed ? nil : season.records?.trailTime
+        if let records = season.records, records.vertical != nil || records.runs != nil || trailTime != nil {
             SectionTitle("ЛИЧНЫЕ РЕКОРДЫ")
             VStack(spacing: Spacing.s) {
                 if let best = records.vertical {
@@ -216,7 +220,7 @@ struct SeasonsScreen: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if let best = records.trailTime {
+                if let best = trailTime {
                     NavigationLink(value: ProfileScreen.Route.trail(best.trail.id, seasonFilter)) {
                         RecordRow(
                             symbol: "clock.fill",
@@ -271,7 +275,7 @@ struct SeasonsScreen: View {
                         SeasonDayRow(
                             title: trail.title,
                             caption: [trail.place, Archive.passesCount(trail.passes)].compactMap { $0 }.joined(separator: " · "),
-                            value: trail.best.map { Format.lap($0) }
+                            value: KidMode.hidesSpeed ? nil : trail.best.map { Format.lap($0) }
                         )
                     }
                     .buttonStyle(.plain)

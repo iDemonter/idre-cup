@@ -34,7 +34,13 @@ final class Session: ObservableObject {
     /// Экран входа в это время не показываем: новый вход затёр бы прежний ключ.
     @Published private(set) var isKeychainLocked = false
     /// Мой профиль. На сервере, который ещё не знает о профилях, его нет: тогда всё работает как раньше, через кубок.
-    @Published private(set) var profile: Profile?
+    @Published private(set) var profile: Profile? {
+        didSet { KidMode.hidesSpeed = profile?.isKid == true }
+    }
+    /// Мои дети (Kids.swift): загружаются, когда открыт профиль. nil — ещё не знаем или сервер о них не знает.
+    @Published var kids: [Kid]?
+    /// Сколько детских профилей можно завести: число присылает сервер.
+    var maxKids = 6
     /// Мои группы (пока это кубки). Выбранная отмечена `active`.
     @Published private(set) var groups: [CupEntry] = []
     /// Телефоны профиля и способы входа: загружаются, когда открыт профиль.
@@ -107,7 +113,7 @@ final class Session: ObservableObject {
 
     /// Я для аватара и заголовков: участник выбранного кубка, а без группы — сам профиль.
     var myself: Person? {
-        me ?? profile.map { Person(id: $0.id, name: $0.name, isAdmin: false, avatar: $0.avatar) }
+        me ?? profile.map { Person(id: $0.id, name: $0.name, isAdmin: false, avatar: $0.avatar, kid: $0.isKid) }
     }
 
     /// Это я: участник выбранного кубка или мой профиль.
@@ -403,6 +409,7 @@ final class Session: ObservableObject {
         profile = nil
         plan = nil
         groups = []
+        kids = nil
         devices = nil
         hasAppleLogin = nil
         pendingApple = nil
@@ -962,7 +969,8 @@ final class Session: ObservableObject {
     /// События сегодня. Заодно запоминает идущее (для Live Activity) и показывает уведомления о начале и итоге.
     func events() async -> EventsReply? {
         guard let api, phase == .signedIn else { return nil }
-        guard let reply: EventsReply = try? await api.send("GET", "/v1/events") else { return nil }
+        guard var reply: EventsReply = try? await api.send("GET", "/v1/events") else { return nil }
+        if isKid { reply = reply.withoutSpeed }
         let offset = reply.now - Date().timeIntervalSince1970
         if let running = reply.events.first(where: { $0.status == "active" }) {
             eventTitle = running.title
@@ -1036,6 +1044,7 @@ final class Session: ObservableObject {
             snapshot.place = row.points > 0 ? index + 1 : nil
             snapshot.behind = behind
             snapshot.topSpeed = row.topSpeed
+            snapshot.hidesSpeed = isKid
             snapshot.vertical = row.vertical
             snapshot.runs = row.runs
         }
@@ -1093,6 +1102,8 @@ final class Session: ObservableObject {
         let loaded: Data?
         if person.id == profile?.id {
             loaded = try? await api.ownAvatar(version: version)
+        } else if kid(person.id) != nil {
+            loaded = try? await api.kidAvatar(of: person.id, version: version)
         } else {
             loaded = try? await api.avatar(of: person.id, version: version)
         }
@@ -1102,7 +1113,7 @@ final class Session: ObservableObject {
     }
 
     /// Квадрат 256×256 из середины картинки, JPEG около 20–40 КБ.
-    private static func avatarData(from image: UIImage) -> Data? {
+    static func avatarData(from image: UIImage) -> Data? {
         let side = min(image.size.width, image.size.height)
         guard side > 0 else { return nil }
         let target = CGSize(width: 256, height: 256)
@@ -1179,7 +1190,9 @@ extension Session {
     /// Выдуманная группа для снимков экрана.
     func show(_ demo: GroupsDemo) {
         let shown = demo.detail
-        profile = Profile(id: "demo-profile", name: shown.me.name, avatar: nil)
+        // -kidPhone YES: тот же телефон, но профиль детский — без скорости и без управления.
+        let isKidPhone = defaults.bool(forKey: "kidPhone")
+        profile = Profile(id: "demo-profile", name: shown.me.name, avatar: nil, isKid: isKidPhone)
         groupList = demo.list
         group = demo.isReachable ? shown : nil
         groupSeason = demo.isReachable ? demo.season : nil

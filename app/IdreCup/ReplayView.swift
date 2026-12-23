@@ -230,8 +230,29 @@ struct ReplayView: View {
         .padding(.bottom, 8)
     }
 
+    /// Скорость ребёнка не показываем никому, а на его телефоне — и в повторе своего прошлого дня.
+    private func hidesSpeed(_ track: ReplayReply.Track) -> Bool {
+        (KidMode.hidesSpeed && day != nil) || session.hidesSpeed(of: track.id)
+    }
+
     /// Кто сейчас на карте и с какой скоростью едет.
+    @ViewBuilder
     private func riders(_ reply: ReplayReply) -> some View {
+        if reply.tracks.count > Self.shownRiders {
+            // Большая группа: список прокручивается, чтобы не закрыть модель.
+            ScrollView {
+                riderRows(reply)
+            }
+            .frame(height: 176)
+        } else {
+            riderRows(reply)
+        }
+    }
+
+    /// Сколько строк помещается под моделью без прокрутки.
+    private static let shownRiders = 8
+
+    private func riderRows(_ reply: ReplayReply) -> some View {
         VStack(spacing: 4) {
             ForEach(reply.tracks) { track in
                 let spot = position(track)
@@ -240,7 +261,7 @@ struct ReplayView: View {
                         .font(Typo.subheadline)
                         .foregroundStyle(spot == nil ? Palette.textSecondary : Palette.textPrimary)
                     Spacer()
-                    Text(spot.map { "\(Format.kmh($0.speed)) км/ч" } ?? "не на склоне")
+                    Text(spot.map { hidesSpeed(track) ? "на склоне" : "\(Format.kmh($0.speed)) км/ч" } ?? "не на склоне")
                         .font(Typo.caption1)
                         .monospacedDigit()
                         .foregroundStyle(spot == nil ? Palette.textSecondary : Palette.accentText)

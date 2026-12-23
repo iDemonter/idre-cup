@@ -36,8 +36,12 @@ struct RideLockScreenView: View {
             .foregroundStyle(Palette.textSecondary)
 
             HStack(alignment: .top, spacing: 0) {
-                metric(Format.kmh(state.topSpeed), "км/ч макс", isMain: true)
-                metric(Format.meters(state.vertical), "м перепад")
+                if state.hidesSpeed == true {
+                    metric(Format.meters(state.vertical), "м перепад", isMain: true)
+                } else {
+                    metric(Format.kmh(state.topSpeed), "км/ч макс", isMain: true)
+                    metric(Format.meters(state.vertical), "м перепад")
+                }
                 metric(String(state.runs), Format.plural(state.runs, "спуск", "спуска", "спусков"))
                 if let points = state.points {
                     metric(points < 0 ? "−\(-points)" : "+\(points)", state.place.map { "\($0)-е место" } ?? "очки")

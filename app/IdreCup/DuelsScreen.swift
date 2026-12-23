@@ -233,7 +233,9 @@ struct DuelsScreen: View {
             EmptyState(
                 symbol: "flag.2.crossed.fill",
                 title: "Дуэлей пока нет",
-                text: "Брось вызов другу: гонка по трассе, скорость или выносливость. Победитель забирает \(reply.stake) очков.",
+                text: session.isKid
+                    ? "Вызовите кого-нибудь: кто наберёт больше метров перепада. Победитель забирает \(reply.stake) очков."
+                    : "Брось вызов другу: гонка по трассе, скорость или выносливость. Победитель забирает \(reply.stake) очков.",
                 button: "Вызвать на дуэль"
             ) { showsNew = true }
         } else {
@@ -672,12 +674,18 @@ private struct NewDuelSheet: View {
                     opponents
                 }
                 group("ВИД") {
-                    Picker("", selection: $kind) {
-                        ForEach(DuelKind.allCases) { item in
-                            Text(item.title).tag(item)
+                    if kinds.count > 1 {
+                        Picker("", selection: $kind) {
+                            ForEach(kinds) { item in
+                                Text(item.title).tag(item)
+                            }
                         }
+                        .pickerStyle(.segmented)
+                    } else {
+                        Text(kind.title)
+                            .font(Typo.headline)
+                            .foregroundStyle(Palette.textPrimary)
                     }
-                    .pickerStyle(.segmented)
                     Text(kind.hint)
                         .font(Typo.caption1)
                         .foregroundStyle(Palette.textSecondary)
@@ -714,7 +722,11 @@ private struct NewDuelSheet: View {
             .padding(20)
         }
         .background(Palette.base.ignoresSafeArea())
+        .onChange(of: opponent?.id) { _, _ in
+            if !kinds.contains(kind) { kind = .endurance }
+        }
         .task {
+            if !kinds.contains(kind) { kind = .endurance }
             minutes = spans(kind).first ?? 60
             // Список трасс приходит с сервера; при плохой связи пробуем снова, пока лист открыт.
             while trails.isEmpty && !Task.isCancelled {
@@ -731,6 +743,11 @@ private struct NewDuelSheet: View {
         .onChange(of: kind) { _, fresh in
             minutes = spans(fresh).first ?? 60
         }
+    }
+
+    /// С ребёнком — только «Выносливость»: гонка и скорость подталкивали бы его ехать быстрее.
+    private var kinds: [DuelKind] {
+        session.isKid || opponent?.isKid == true ? [.endurance] : DuelKind.allCases
     }
 
     private func spans(_ kind: DuelKind) -> [Int] {

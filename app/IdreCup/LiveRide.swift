@@ -18,7 +18,7 @@ final class LiveRide {
         guard !isTest else { return }
         let stats = tracker.stats
         let state = RideAttributes.ContentState(
-            topSpeed: (stats.topSpeed * 36).rounded() / 36,
+            topSpeed: KidMode.hidesSpeed ? 0 : (stats.topSpeed * 36).rounded() / 36,
             vertical: stats.vertical.rounded(),
             runs: stats.runs,
             place: session.todayPlace,
@@ -27,7 +27,8 @@ final class LiveRide {
             duelEnds: session.duelEnds,
             eventTitle: session.eventTitle,
             eventEnds: session.eventEnds,
-            paused: tracker.isPaused
+            paused: tracker.isPaused,
+            hidesSpeed: KidMode.hidesSpeed ? true : nil
         )
         // Виджет и кнопка записи: идёт ли запись (цифры дня виджет берёт с сервера, см. Session.publishToWidget).
         let recording = tracker.isRecording || tracker.isPaused

@@ -96,7 +96,9 @@ struct RideWidgetView: View {
                 Text(snapshot?.place.map { "\($0)-е место · \(snapshot?.points.map { $0 > 0 ? "+\($0)" : "\($0)" } ?? "0")" } ?? "сегодня без спусков")
                     .font(Typo.headline)
                 if let snapshot, snapshot.runs > 0 {
-                    Text("макс \(Format.kmh(snapshot.topSpeed)) · \(Format.meters(snapshot.vertical)) м")
+                    Text(snapshot.hidesSpeed == true
+                        ? "\(Format.meters(snapshot.vertical)) м · \(snapshot.runs) \(Format.plural(snapshot.runs, "спуск", "спуска", "спусков"))"
+                        : "макс \(Format.kmh(snapshot.topSpeed)) · \(Format.meters(snapshot.vertical)) м")
                         .font(Typo.caption1)
                 }
             }
@@ -106,7 +108,9 @@ struct RideWidgetView: View {
                 header
                 Spacer(minLength: 0)
                 HStack(alignment: .bottom, spacing: Spacing.xl) {
-                    stat(snapshot.map { Format.kmh($0.topSpeed) } ?? "0", "км/ч")
+                    if entry.snapshot?.hidesSpeed != true {
+                        stat(snapshot.map { Format.kmh($0.topSpeed) } ?? "0", "км/ч")
+                    }
                     stat(snapshot.map { Format.meters($0.vertical) } ?? "0", "м")
                     stat(String(snapshot?.runs ?? 0), "спусков")
                     Spacer(minLength: 0)

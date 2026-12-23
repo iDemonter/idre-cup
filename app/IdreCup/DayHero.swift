@@ -42,8 +42,10 @@ struct DayHero: View {
                 .font(Typo.subheadline)
                 .foregroundStyle(Palette.textSecondary)
             HStack(alignment: .top, spacing: Spacing.m) {
-                figure(hasRuns ? Format.kmh(stats.topSpeed) : "—", "макс. км/ч", value: stats.topSpeed)
-                Spacer(minLength: 0)
+                if !KidMode.hidesSpeed {
+                    figure(hasRuns ? Format.kmh(stats.topSpeed) : "—", "макс. км/ч", value: stats.topSpeed)
+                    Spacer(minLength: 0)
+                }
                 figure(Format.meters(stats.vertical), "м перепада", value: stats.vertical)
                 Spacer(minLength: 0)
                 figure(String(stats.runs), Format.plural(stats.runs, "спуск", "спуска", "спусков"), value: Double(stats.runs))
@@ -58,27 +60,38 @@ struct DayHero: View {
             Text(status)
                 .font(Typo.subheadline)
                 .foregroundStyle(Palette.textSecondary)
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                Text(Format.kmh(hasRuns ? stats.topSpeed : 0))
-                    .font(.system(size: 96, weight: Typo.weightNumber, design: Typo.design).monospacedDigit())
-                    .foregroundStyle(Palette.accentText)
-                    .opacity(hasRuns ? 1 : 0.35)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
-                    .contentTransition(.numericText(value: stats.topSpeed))
-                Text("км/ч")
-                    .font(Typo.title3)
+            if KidMode.hidesSpeed {
+                lead(Format.meters(stats.vertical), "м перепада", value: stats.vertical)
+            } else {
+                lead(Format.kmh(hasRuns ? stats.topSpeed : 0), "км/ч", value: stats.topSpeed)
+                Text(hasRuns ? "максимум за день, держал 3 секунды" : "скорость появится после первого спуска")
+                    .font(Typo.footnote)
                     .foregroundStyle(Palette.textSecondary)
             }
-            Text(hasRuns ? "максимум за день, держал 3 секунды" : "скорость появится после первого спуска")
-                .font(Typo.footnote)
-                .foregroundStyle(Palette.textSecondary)
             HStack(alignment: .top, spacing: Spacing.xl) {
-                figure(Format.meters(stats.vertical), "м перепада", value: stats.vertical)
+                if !KidMode.hidesSpeed {
+                    figure(Format.meters(stats.vertical), "м перепада", value: stats.vertical)
+                }
                 figure(String(stats.runs), Format.plural(stats.runs, "спуск", "спуска", "спусков"), value: Double(stats.runs))
                 figure(Format.km(stats.runDistance), "км", value: stats.runDistance)
             }
             .padding(.top, Spacing.s)
+        }
+    }
+
+    /// Главная цифра дня: скорость, а на телефоне ребёнка — перепад. Figma 42:451 и 295:1385.
+    private func lead(_ text: String, _ unit: String, value: Double) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+            Text(text)
+                .font(.system(size: 96, weight: Typo.weightNumber, design: Typo.design).monospacedDigit())
+                .foregroundStyle(Palette.accentText)
+                .opacity(hasRuns ? 1 : 0.35)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+                .contentTransition(.numericText(value: value))
+            Text(unit)
+                .font(Typo.title3)
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 

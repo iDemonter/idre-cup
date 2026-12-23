@@ -104,9 +104,7 @@ struct SeasonBoard: View {
                     LeaderboardRow(
                         place: row.days > 0 ? row.place : nil,
                         person: session.person(row.id, row.name),
-                        detail: Text(row.days > 0
-                            ? "\(row.days) \(Format.plural(row.days, "день", "дня", "дней")) · \(Format.meters(row.vertical)) м · \(Format.kmh(row.topSpeed)) км/ч"
-                            : "ещё не катался в этом сезоне"),
+                        detail: Text(row.days > 0 ? figures(row) : "ещё не катался в этом сезоне"),
                         points: String(row.points),
                         footnote: footnote(row),
                         isMe: session.isMe(row.id)
@@ -123,7 +121,7 @@ struct SeasonBoard: View {
                                     .font(Typo.subheadline)
                                     .foregroundStyle(Palette.textPrimary)
                                     .lineLimit(1)
-                                Text("\(Format.meters(day.vertical)) м · \(day.runs) \(Format.plural(day.runs, "спуск", "спуска", "спусков")) · \(Format.kmh(day.topSpeed)) км/ч\(day.met ? " · вместе" : "")")
+                                Text(figures(day))
                                     .font(Typo.caption1)
                                     .foregroundStyle(Palette.textSecondary)
                             }
@@ -154,6 +152,20 @@ struct SeasonBoard: View {
         } else {
             SkeletonList()
         }
+    }
+
+    /// «6 дней · 8 420 м · 58,2 км/ч»; у ребёнка вместо скорости — спуски.
+    private func figures(_ row: SeasonReply.Row) -> String {
+        if row.kid == true { return GroupFormat.figures(days: row.days, vertical: row.vertical, runs: row.runs) }
+        return "\(row.days) \(Format.plural(row.days, "день", "дня", "дней")) · \(Format.meters(row.vertical)) м · \(Format.kmh(row.topSpeed)) км/ч"
+    }
+
+    /// Мой день: «1 420 м · 17 спусков · 58,2 км/ч · вместе».
+    private func figures(_ day: SeasonReply.Day) -> String {
+        var parts = ["\(Format.meters(day.vertical)) м", "\(day.runs) \(Format.plural(day.runs, "спуск", "спуска", "спусков"))"]
+        if !KidMode.hidesSpeed { parts.append("\(Format.kmh(day.topSpeed)) км/ч") }
+        if day.met { parts.append("вместе") }
+        return parts.joined(separator: " · ")
     }
 
     private func footnote(_ row: SeasonReply.Row) -> Text? {

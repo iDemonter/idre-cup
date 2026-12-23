@@ -70,7 +70,7 @@ enum Palette {
     // MARK: Участники
     /// символ на значке
     static let personInk = Color(light: 0xFFFFFF, dark: 0xFFFFFF)
-    /// символ на светлых значках 06 и 12
+    /// символ на светлых значках 06, 12, 13, 14 и 16
     static let personInkDark = Color(light: 0x1A1A1A, dark: 0x1A1A1A)
 
     // MARK: Стекло
@@ -82,7 +82,7 @@ enum Palette {
     static let materialTint = Color(light: 0xFFFFFF, dark: 0x161D3F, lightAlpha: 0.72, darkAlpha: 0.75)
 
     // MARK: Значки участников
-    /// 12 цветов значков участников по порядку в кубке (PersonIcon). Одинаковы в обеих темах.
+    /// 16 цветов значков участников по порядку в кубке (PersonIcon). Одинаковы в обеих темах.
     static let person: [Color] = [
         Color(light: 0xF03E64, dark: 0xF03E64), // person01 · hare.fill
         Color(light: 0x4F8BFF, dark: 0x4F8BFF), // person02 · tortoise.fill
@@ -96,10 +96,14 @@ enum Palette {
         Color(light: 0x6B7AA1, dark: 0x6B7AA1), // person10 · flame.fill
         Color(light: 0xE04BE0, dark: 0xE04BE0), // person11 · bolt.fill
         Color(light: 0x7BD3FF, dark: 0x7BD3FF), // person12 · star.fill · тёмный символ
+        Color(light: 0xB4DC4A, dark: 0xB4DC4A), // person13 · moon.fill · тёмный символ
+        Color(light: 0xC9B8FF, dark: 0xC9B8FF), // person14 · drop.fill · тёмный символ
+        Color(light: 0x7F8F2A, dark: 0x7F8F2A), // person15 · cloud.fill
+        Color(light: 0xFFC2B3, dark: 0xFFC2B3), // person16 · heart.fill · тёмный символ
     ]
 
     /// SF Symbol значка участника, по тому же индексу, что и `person`.
-    static let personSymbols = ["hare.fill", "tortoise.fill", "bird.fill", "fish.fill", "pawprint.fill", "ladybug.fill", "ant.fill", "leaf.fill", "snowflake", "flame.fill", "bolt.fill", "star.fill"]
+    static let personSymbols = ["hare.fill", "tortoise.fill", "bird.fill", "fish.fill", "pawprint.fill", "ladybug.fill", "ant.fill", "leaf.fill", "snowflake", "flame.fill", "bolt.fill", "star.fill", "moon.fill", "drop.fill", "cloud.fill", "heart.fill"]
 }
 
 /// Стиль оформления из design/tokens.json ("style": "strict"): режим «Строгий» коллекции «Размеры» в Figma.

@@ -21,6 +21,8 @@ struct RideAttributes: ActivityAttributes {
         var eventEnds: Date?
         /// Запись на паузе.
         var paused = false
+        /// Телефон ребёнка: вместо скорости крупно перепад.
+        var hidesSpeed: Bool?
     }
 
     var cupName: String
