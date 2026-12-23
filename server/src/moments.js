@@ -98,7 +98,8 @@ export function slowestPass(mine, everyone, { slowRatio, slowExtraSeconds }) {
  * Вопросы о дне одного человека, самые странные первыми.
  * @param {object} day
  *   points: точки человека по времени; trailRuns: его пройденные трассы; from, to: первый и последний спуск;
- *   others: точки остальных; everyone: пройденные трассы всех, вместе с его собственными.
+ *   others: точки остальных; everyone: пройденные трассы всех, вместе с его собственными;
+ *   kid: детский профиль — про медленную езду не спрашиваем.
  * @param {(place: {lat:number, lon:number}) => string|null} placeOf название трассы рядом
  * @param {(number: number) => string|null} trailName
  * @returns {{ kind: string, own: string, shown: string }[]}
@@ -120,7 +121,7 @@ export function dayMoments(day, { rules, timezone, placeOf, trailName }) {
     });
   }
 
-  const slow = slowestPass(day.trailRuns, day.everyone, rules.slow);
+  const slow = day.kid ? null : slowestPass(day.trailRuns, day.everyone, rules.slow);
   const slowName = slow && trailName(slow.number);
   if (slowName) {
     const time = clock(slow.start, timezone);

@@ -231,12 +231,12 @@ test("возврат: по коду участник входит с новог�
   assert.equal(own.status, 200, "свой код может получить и сам участник");
 });
 
-test("кубок: не больше восьми участников", options, async () => {
+test("кубок: не больше шестнадцати участников", options, async () => {
   const admin = (await call("POST", "/v1/cups", { body: { cupName: "Полный", name: "Первый" } })).body;
-  for (let index = 2; index <= 8; index += 1) {
+  for (let index = 2; index <= 16; index += 1) {
     assert.equal((await call("POST", "/v1/join", { body: { code: admin.cup.code, name: `Участник ${index}` } })).status, 201);
   }
-  assert.equal((await call("POST", "/v1/join", { body: { code: admin.cup.code, name: "Девятый" } })).body.error, "cup_full");
+  assert.equal((await call("POST", "/v1/join", { body: { code: admin.cup.code, name: "Семнадцатый" } })).body.error, "cup_full");
 });
 
 test("треки и рейтинг: быстрее всех получает 10 очков за скорость", options, async () => {

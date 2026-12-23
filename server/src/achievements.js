@@ -60,6 +60,9 @@ const counted = (dates, levels) =>
     levels,
   );
 
+// Медали за короны: у детского профиля их нет (docs/spec-additions-kids-2026-12.md).
+const CROWN_MEDALS = ["regicide", "throne"];
+
 /** Короны на вечер каждого закрытого дня кубка: трасса → { id, seconds, end } и кто вообще показал на ней время. */
 function crownEvenings(cup, passes) {
   const holders = new Map();
@@ -102,7 +105,7 @@ function soleEdge(points, sign) {
  * @param {object} data
  *   days: { date, place, vertical, runs }[]; trails: { date, trail }[] — пройденные трассы;
  *   cups: { me, startsOn, days, geofence, closedDates, results: { rows, dayTables } | null,
- *           passes: { id, number, date, start, end, seconds }[] }[] — кубки с датами, где профиль в составе,
+ *           passes: { id, kid, number, date, start, end, seconds }[] }[] — кубки с датами, где профиль в составе,
  *           passes — проходы трасс Idre всем составом;
  *   duelWins: дата[]; quizzes: { date, right, total }[]
  * @param {object} config config/achievements.json
@@ -175,7 +178,8 @@ export function evaluate(data, config, catalog, trainRules) {
       if (!complete) everydayShare = Math.max(everydayShare, value / cup.days);
     }
 
-    const evenings = crownEvenings(cup, cup.passes);
+    // Детские проходы корон не занимают; в паровозах ниже они на равных.
+    const evenings = crownEvenings(cup, cup.passes.filter((pass) => !pass.kid));
     const streaks = new Map();
     for (const evening of evenings) {
       for (const number of new Set([...streaks.keys(), ...evening.holders.keys()])) {
@@ -280,7 +284,7 @@ export function mountAchievements(app, { db, rules, resorts, riderAuth, archive,
     ]);
     // Проходы трасс кубка всем составом: по ним видны короны и паровозы, как в /v1/day.
     const passes = await db.query(
-      `select m.cup_id, p.id, substr(t.trail_id, $3)::int as number, to_char(d.local_date, 'YYYY-MM-DD') as date,
+      `select m.cup_id, p.id, (select r.guardian_id is not null from riders r where r.id = p.rider_id) as kid, substr(t.trail_id, $3)::int as number, to_char(d.local_date, 'YYYY-MM-DD') as date,
               extract(epoch from t.started_at)::float8 as start, extract(epoch from t.ended_at)::float8 as "end", t.seconds
        from cup_members m
        join cups c on c.id = m.cup_id
@@ -392,7 +396,7 @@ export function mountAchievements(app, { db, rules, resorts, riderAuth, archive,
     await archive.flush(req.rider.id);
     const { state, stored } = await award(req.rider.id);
     const groups = config.groups.map((group) => {
-      const items = group.items.map((item) => itemJson(item, state.get(item.id), stored));
+      const items = group.items.filter((item) => !req.rider.kid || !CROWN_MEDALS.includes(item.id)).map((item) => itemJson(item, state.get(item.id), stored));
       return { id: group.id, name: group.name, earned: items.filter((item) => item.level > 0).length, items };
     });
     const all = groups.flatMap((group) => group.items);

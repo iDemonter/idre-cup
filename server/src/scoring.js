@@ -45,19 +45,30 @@ export function volumeScores(rows, weights) {
 }
 
 /**
- * @param {{id:string, name:string, topSpeed:number, vertical:number, runs:number, distance:number}[]} rows
+ * Порядок строк рейтинга дня: очки, при равенстве скорость. Если среди равных есть ребёнок, решает перепад:
+ * скорость ребёнка ничего не даёт и ничего не отбирает (docs/spec-additions-kids-2026-12.md).
+ */
+export function sortDay(rows) {
+  const withKid = new Set(rows.filter((row) => row.kid).map((row) => row.points));
+  const tie = (a, b) => (withKid.has(a.points) ? b.vertical - a.vertical : b.topSpeed - a.topSpeed);
+  return rows.sort((a, b) => b.points - a.points || tie(a, b) || a.name.localeCompare(b.name, "ru"));
+}
+
+/**
+ * @param {{id:string, name:string, kid?:boolean, topSpeed:number, vertical:number, runs:number, distance:number}[]} rows
+ *   kid: детский профиль — места и очков за скорость у него нет, места считаются среди остальных
  * @param {object} rules config/rules.json
  * @param {number} multiplier множитель дня (последний день удваивается)
  */
 export function scoreDay(rows, rules, multiplier = 1) {
   const active = rows.filter((row) => row.runs > 0);
-  const speedPlaces = places(active.map((row) => ({ id: row.id, value: Math.round(row.topSpeed * 36) / 36 })));
+  const speedPlaces = places(active.filter((row) => !row.kid).map((row) => ({ id: row.id, value: Math.round(row.topSpeed * 36) / 36 })));
   const volume = volumeScores(active, rules.day.volumeWeights);
   const volumePlaces = places(active.map((row) => ({ id: row.id, value: Math.round(volume.get(row.id) * 10) / 10 })));
   const pointsFor = (table, place) => (place ? (table[place - 1] ?? 0) : 0);
 
-  return rows
-    .map((row) => {
+  return sortDay(
+    rows.map((row) => {
       const speedPlace = speedPlaces.get(row.id) ?? null;
       const volumePlace = volumePlaces.get(row.id) ?? null;
       const speedPoints = pointsFor(rules.day.speedPoints, speedPlace) * multiplier;
@@ -71,6 +82,6 @@ export function scoreDay(rows, rules, multiplier = 1) {
         volumePoints,
         points: speedPoints + volumePoints,
       };
-    })
-    .sort((a, b) => b.points - a.points || b.topSpeed - a.topSpeed || a.name.localeCompare(b.name, "ru"));
+    }),
+  );
 }

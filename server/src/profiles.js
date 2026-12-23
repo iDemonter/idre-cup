@@ -16,6 +16,8 @@ export function mountProfiles(app, deps) {
     ApiError,
     limit,
     riderAuth,
+    grownOnly,
+    kidDenied,
     identify,
     bearer,
     inTransaction,
@@ -45,7 +47,14 @@ export function mountProfiles(app, deps) {
   const verifyApple = appleVerifier({ fetcher, audience: appleAudience });
 
   // avatar: номер версии картинки или null. Сама картинка: GET /v1/profile/avatar.
-  const profileJson = (rider) => ({ id: rider.id, name: rider.name, avatar: rider.avatar ?? null, createdAt: rider.created_at });
+  // kid: детский профиль, им распоряжается взрослый (kids.js).
+  const profileJson = (rider) => ({
+    id: rider.id,
+    name: rider.name,
+    avatar: rider.avatar ?? null,
+    createdAt: rider.created_at,
+    kid: rider.kid ?? false,
+  });
 
   /** Как телефон назвал себя («iPhone Ивана»): необязательная подпись в списке устройств. */
   function cleanLabel(value) {
@@ -94,18 +103,22 @@ export function mountProfiles(app, deps) {
     res.json(await overview(req.rider, req.me));
   });
 
-  // --- Имя профиля. В кубках, где человек назван так же, имя меняется следом, если оно там свободно.
-  app.patch("/v1/profile", riderAuth, async (req, res) => {
-    const name = cleanName(req.body?.name);
-    const old = req.rider.name;
-    await db.query("update riders set name = $1 where id = $2", [name, req.rider.id]);
-    const mine = await db.query("select id, group_id, name from participants where rider_id = $1 and removed_at is null", [req.rider.id]);
+  /** Имя профиля. В кубках, где человек назван так же, имя меняется следом, если оно там свободно. */
+  async function renameRider(rider, name) {
+    await db.query("update riders set name = $1 where id = $2", [name, rider.id]);
+    const mine = await db.query("select id, group_id, name from participants where rider_id = $1 and removed_at is null", [rider.id]);
     for (const row of mine.rows) {
-      if (row.name !== old) continue; // в этой группе имя уточняли отдельно
+      if (row.name !== rider.name) continue; // в этой группе имя уточняли отдельно
       const people = await loadMembers(row.group_id);
       if (people.some((other) => other.id !== row.id && other.name.toLowerCase() === name.toLowerCase())) continue;
       await db.query("update participants set name = $1 where id = $2", [name, row.id]);
     }
+  }
+
+  // --- Имя профиля.
+  app.patch("/v1/profile", riderAuth, grownOnly, async (req, res) => {
+    const name = cleanName(req.body?.name);
+    await renameRider(req.rider, name);
     const me = await activeParticipant(db, req.rider.id, req.me?.id ?? null);
     res.json(await overview({ ...req.rider, name }, me));
   });
@@ -116,7 +129,7 @@ export function mountProfiles(app, deps) {
   });
 
   // --- Создать кубок с уже имеющимся ключом: тот же профиль становится его админом.
-  app.post("/v1/profile/cups", riderAuth, async (req, res) => {
+  app.post("/v1/profile/cups", riderAuth, grownOnly, async (req, res) => {
     limit(req);
     const name = req.body?.name === undefined ? req.rider.name : cleanName(req.body.name);
     const fields = await cupFields(req.body);
@@ -131,7 +144,7 @@ export function mountProfiles(app, deps) {
 
   // --- Войти в кубок по коду с уже имеющимся ключом: добавляется участие того же профиля, а не новая личность.
   // Имя по умолчанию — имя профиля; если оно в кубке занято (name_taken), телефон просит уточнить и шлёт name.
-  app.post("/v1/profile/cups/join", riderAuth, async (req, res) => {
+  app.post("/v1/profile/cups/join", riderAuth, grownOnly, async (req, res) => {
     limit(req);
     const cup = await findCupByCode(req.body?.code);
     const already = await db.query(
@@ -177,14 +190,33 @@ export function mountProfiles(app, deps) {
     res.json({ cups: await riderCups(req.rider.id, found.rows[0]), activeCup: found.rows[0].cup_id });
   });
 
+  /** Телефоны профиля, на которых вход действует. */
+  async function devicesOf(riderId) {
+    const keys = await db.query(
+      `select id, label, extract(epoch from created_at)::float8 as created_at, extract(epoch from last_used_at)::float8 as last_used_at
+       from rider_keys where rider_id = $1 and revoked_at is null order by created_at, id`,
+      [riderId],
+    );
+    return keys.rows.map((key) => ({ id: key.id, name: key.label, createdAt: key.created_at, lastUsedAt: key.last_used_at }));
+  }
+
+  /** Отключает телефон профиля. Чужой, неизвестный или уже отключённый — отказ. */
+  async function revokeDevice(riderId, deviceId) {
+    const revoked = UUID.test(deviceId)
+      ? await db.query(
+          "update rider_keys set revoked_at = now() where id = $1 and rider_id = $2 and revoked_at is null returning key_hash",
+          [deviceId, riderId],
+        )
+      : { rows: [] };
+    if (revoked.rows.length === 0) throw new ApiError(404, "no_device", "Такого устройства у профиля нет");
+    // Отключённый ключ не остаётся и в старой колонке участника (см. mirrorKey в api.js).
+    await db.query("update participants set device_token_hash = null where device_token_hash = $1", [revoked.rows[0].key_hash]);
+  }
+
   // --- Мои устройства и способы входа.
   app.get("/v1/profile/devices", riderAuth, async (req, res) => {
-    const [keys, logins] = await Promise.all([
-      db.query(
-        `select id, label, extract(epoch from created_at)::float8 as created_at, extract(epoch from last_used_at)::float8 as last_used_at
-         from rider_keys where rider_id = $1 and revoked_at is null order by created_at, id`,
-        [req.rider.id],
-      ),
+    const [devices, logins] = await Promise.all([
+      devicesOf(req.rider.id),
       db.query(
         `select provider, extract(epoch from created_at)::float8 as created_at, extract(epoch from last_used_at)::float8 as last_used_at
          from rider_logins where rider_id = $1 order by created_at`,
@@ -192,40 +224,25 @@ export function mountProfiles(app, deps) {
       ),
     ]);
     res.json({
-      devices: keys.rows.map((key) => ({
-        id: key.id,
-        name: key.label,
-        createdAt: key.created_at,
-        lastUsedAt: key.last_used_at,
-        current: key.id === req.key.id,
-      })),
+      devices: devices.map((device) => ({ ...device, current: device.id === req.key.id })),
       logins: logins.rows.map((login) => ({ provider: login.provider, createdAt: login.created_at, lastUsedAt: login.last_used_at })),
     });
   });
 
   // --- Отключить другое устройство (потерянный телефон). Своё устройство так не отключается: иначе можно остаться без входа.
-  app.delete("/v1/profile/devices/:device", riderAuth, async (req, res) => {
-    const id = UUID.test(req.params.device) ? req.params.device : null;
-    if (id === req.key.id) throw new ApiError(409, "current_device", "Это устройство, с которого вы вошли: его отключить нельзя");
-    const revoked = id
-      ? await db.query(
-          "update rider_keys set revoked_at = now() where id = $1 and rider_id = $2 and revoked_at is null returning key_hash",
-          [id, req.rider.id],
-        )
-      : { rows: [] };
-    if (revoked.rows.length === 0) throw new ApiError(404, "no_device", "Такого устройства у профиля нет");
-    // Отключённый ключ не остаётся и в старой колонке участника (см. mirrorKey в api.js).
-    await db.query("update participants set device_token_hash = null where device_token_hash = $1", [revoked.rows[0].key_hash]);
+  app.delete("/v1/profile/devices/:device", riderAuth, grownOnly, async (req, res) => {
+    if (req.params.device === req.key.id) throw new ApiError(409, "current_device", "Это устройство, с которого вы вошли: его отключить нельзя");
+    await revokeDevice(req.rider.id, req.params.device);
     res.json({ ok: true });
   });
 
   // --- Код возврата: владелец выдаёт сам себе. Одноразовый, на сутки.
-  app.post("/v1/profile/restore-code", riderAuth, async (req, res) => {
+  app.post("/v1/profile/restore-code", riderAuth, grownOnly, async (req, res) => {
     res.json({ code: await issueRestoreCode(req.rider.id, true), hours: 24 });
   });
 
   // --- Вход по коду возврата на новом телефоне: добавляется ещё одно устройство профиля, прежние продолжают работать.
-  // Подходит только код, который владелец выдал себе сам: код от админа кубка сюда не годится.
+  // Подходит код, который владелец выдал себе сам, и код ребёнка от его взрослого (kids.js): код от админа кубка не годится.
   app.post("/v1/profile/restore", async (req, res) => {
     limit(req);
     const { rider, me, token } = await enterByRestoreCode(req.body?.code, {
@@ -302,12 +319,16 @@ export function mountProfiles(app, deps) {
     }
   }
 
-  // --- Удалить профиль вместе с треками. Делает только владелец; вернуть нельзя.
-  app.delete("/v1/profile", riderAuth, async (req, res) => {
-    const riderId = req.rider.id;
+  /** Удаляет профиль вместе с треками: свой или детский (kids.js). Вернуть нельзя. */
+  async function eraseProfile(riderId) {
     await inTransaction(async (client) => {
       // Строка профиля запирается: приём точек с другого телефона дождётся конца удаления и ничего не запишет.
       await client.query("select 1 from riders where id = $1 for update", [riderId]);
+      // Данные ребёнка не остаются без взрослого, который ими распоряжается.
+      const kids = await client.query("select name from riders where guardian_id = $1 and deleted_at is null order by created_at limit 1", [riderId]);
+      if (kids.rows.length > 0) {
+        throw new ApiError(409, "kids_first", `Сначала удалите детские профили: ${kids.rows[0].name}`);
+      }
       // Как и при удалении участника: группа с другими людьми не остаётся без админа.
       const led = await client.query(
         `select g.name from participants p join groups g on g.id = p.group_id
@@ -344,12 +365,17 @@ export function mountProfiles(app, deps) {
       );
       await client.query(
         `update riders set name = '${GONE}', avatar = null, avatar_version = avatar_version + 1,
-                restore_code_hash = null, restore_expires = null, deleted_at = now()
+                restore_code_hash = null, restore_expires = null, guardian_id = null, guardian_consent_at = null, deleted_at = now()
          where id = $1`,
         [riderId],
       );
     });
     clearStats();
+  }
+
+  // --- Удалить свой профиль. Делает только владелец; детский удаляет взрослый (kids.js).
+  app.delete("/v1/profile", riderAuth, grownOnly, async (req, res) => {
+    await eraseProfile(req.rider.id);
     res.json({ ok: true });
   });
 
@@ -375,6 +401,8 @@ export function mountProfiles(app, deps) {
     limit(req, "apple|");
     if (bearer(req)) await identify(req);
     const current = req.rider ?? null;
+    // Детям младше 13 «Вход через Apple» закрыт: детский профиль к Apple ID не привязывается.
+    if (current?.kid) throw kidDenied();
 
     let claims;
     try {
@@ -420,7 +448,7 @@ export function mountProfiles(app, deps) {
           const rider = (
             await client.query(
               `select id, name, case when avatar is null then null else avatar_version end as avatar,
-                      extract(epoch from created_at)::float8 as created_at
+                      extract(epoch from created_at)::float8 as created_at, guardian_id is not null as kid
                from riders where id = $1 and deleted_at is null`,
               [login.rider_id],
             )
@@ -455,4 +483,6 @@ export function mountProfiles(app, deps) {
       token: outcome.token,
     });
   });
+
+  return { profileJson, renameRider, devicesOf, revokeDevice, eraseProfile };
 }

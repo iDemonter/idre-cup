@@ -1,6 +1,9 @@
 {
-  "version": 9,
-  "maxParticipants": 8,
+  "version": 10,
+  "maxParticipants": 16,
+  "kids": {
+    "maxPerAdult": 6
+  },
   "days": 6,
   "cup": {
     "saveResultsHour": 12

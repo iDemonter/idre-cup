@@ -157,7 +157,7 @@ export function apartness(rider, others, sampleSeconds, minSamples) {
 /**
  * Антипризы вечера: шуточные награды по трекам дня, очков не дают. Нужны, чтобы назвали каждого:
  * один человек получает не больше одного антиприза, пока есть катавшиеся без него.
- * @param {{id:string, name:string, firstLift:number|null, firstRun:number|null, lastRun:number|null,
+ * @param {{id:string, name:string, kid?:boolean, firstLift:number|null, firstRun:number|null, lastRun:number|null,
  *          topSpeed:number, trails:number, points:{t:number, lat:number, lon:number, speed:number}[]}[]} riders
  *        только те, у кого сегодня были спуски
  * @param {{kinds:string[], touristMinMinutes:number, lostMinRiders:number, sampleSeconds:number, lostMinSamples:number,
@@ -167,6 +167,7 @@ export function apartness(rider, others, sampleSeconds, minSamples) {
  */
 export function antiprizes(riders, rules, movingSpeed) {
   const byName = (a, b) => a.name.localeCompare(b.name, "ru");
+  const grown = riders.filter((rider) => !rider.kid);
   const ranked = (values, direction) =>
     values
       .filter((entry) => entry.value !== null && Number.isFinite(entry.value))
@@ -206,7 +207,8 @@ export function antiprizes(riders, rules, movingSpeed) {
     // Коллекционер: больше всех разных зачётных трасс за день.
     collector: () => ranked(riders.map((rider) => ({ ...rider, value: rider.trails >= rules.collectorMinTrails ? rider.trails : null })), -1),
     // Тихоход: самая скромная максимальная скорость дня, м/с. Нужны хотя бы двое, иначе сравнивать не с кем.
-    slow: () => (riders.length < 2 ? [] : ranked(riders.map((rider) => ({ ...rider, value: rider.topSpeed > 0 ? rider.topSpeed : null })), 1)),
+    // Детям не даётся: насмешка за медленную езду — тоже подталкивание.
+    slow: () => (grown.length < 2 ? [] : ranked(grown.map((rider) => ({ ...rider, value: rider.topSpeed > 0 ? rider.topSpeed : null })), 1)),
   };
 
   const count = new Map();

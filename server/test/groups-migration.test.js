@@ -161,7 +161,7 @@ test("миграция 014: кубок стал группой с тем же к
 test("старый клиент на базе после 014: прежние ключи, кубок, день, таблица, дуэль, сезон, вход по коду", options, async () => {
   const me = await call("GET", "/v1/me", { token: keys.ivan });
   assert.equal(me.status, 200);
-  assert.deepEqual(me.body.me, { id: ids.ivan, name: "Иван", isAdmin: true, avatar: null });
+  assert.deepEqual(me.body.me, { id: ids.ivan, name: "Иван", isAdmin: true, avatar: null, kid: false });
   assert.deepEqual(
     { ...me.body.cup, timezone: null },
     { id: ids.cup, name: "Старый кубок", code: "OLDCUP", startsOn: start, days: 6, prize: "Ужин", timezone: null, geofence: true, home: null, seasonFrom: "2026-11-15", seasonTo: "2027-04-15" },
@@ -300,12 +300,12 @@ test("откат 014: участники снова в своём кубке, к
   assert.deepEqual(groups.map((group) => [group.name, group.members, group.cup.id]), [["Старый кубок", 3, ids.cup]]);
 });
 
-test("откат всей цепочки 016 → 015 → 014 → 013 → 012 → 011: прежняя схема и прежний вход; затем всё применяется снова", options, async () => {
+test("откат всей цепочки 017 → 016 → 015 → 014 → 013 → 012 → 011: прежняя схема и прежний вход; затем всё применяется снова", options, async () => {
   assert.deepEqual((await call("GET", "/v1/me", { token: keys.ivan })).body.plan, plan, "план на месте после повторного применения 014");
   const points = await count("track_points");
   // Пересчёт архива, который ещё идёт после приёма точек, должен закончиться до удаления его таблиц.
   await server.app.locals.archive.idle();
-  for (const file of ["016-bluff.sql", "015-achievements.sql", "014-groups.sql", "013-plans.sql", "012-ride-archive.sql", "011-profiles.sql"]) await db.query(rollbackOf(file));
+  for (const file of ["017-kids.sql", "016-bluff.sql", "015-achievements.sql", "014-groups.sql", "013-plans.sql", "012-ride-archive.sql", "011-profiles.sql"]) await db.query(rollbackOf(file));
 
   for (const table of ["groups", "cup_members", "cup_results", "rider_plans", "rider_achievements", "ride_days", "riders", "rider_keys"]) {
     assert.equal(await exists(table), false, table);
