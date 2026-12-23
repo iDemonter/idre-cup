@@ -101,6 +101,37 @@ docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rol
 
 Лог пишется только когда что-то происходит: `tail -20 ~/idre-cup-backups/auto-update.log`. Пересобрать вручную без новых коммитов: `./auto-update.sh --force`. Какая версия сейчас работает: `curl -s http://127.0.0.1:8080/health`.
 
+## Установка по ссылке
+
+Детям младше 13 лет TestFlight недоступен, поэтому приложение ставится на их iPhone по закрытой ссылке (Ad Hoc). Файл принимает и отдаёт отдельный контейнер `install` (`server/install`): без доступа к базе, хранит только последнюю сборку. Что делать с телефонами и как запустить сборку — [docs/install-iphone.md](../docs/install-iphone.md).
+
+Внутри `.ipa` лежат номера устройств, поэтому файл не кладём ни в репозиторий, ни в артефакты GitHub. Ключей два: `INSTALL_UPLOAD_KEY` — им сборка отправляет файл, `INSTALL_LINK_KEY` — часть ссылки на установку.
+
+Настроить один раз, когда код уже на сервере:
+
+1. Создать ключи и включить контейнер. Ключи не печатаются:
+
+   ```bash
+   cd ~/idre-cup/server
+   printf 'INSTALL_UPLOAD_KEY=%s\nINSTALL_LINK_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" >> .env
+   sed -i 's/^COMPOSE_PROFILES=tunnel$/COMPOSE_PROFILES=tunnel,install/' .env
+   grep '^COMPOSE_PROFILES=' .env        # должно быть tunnel,install
+   docker compose up -d --build install
+   docker compose logs install           # «раздача сборок слушает порт 8081»
+   ```
+
+2. Cloudflare Zero Trust → Networks → Tunnels → `idre-cup` → маршруты (Public hostnames) → добавить: тот же поддомен и домен, Path `^/install`, Service `HTTP`, URL `install:8081`. Новое правило должно стоять **выше** общего правила на `api:8080`: срабатывает первое подходящее.
+3. Положить ключ отправки в GitHub: Settings → Secrets and variables → Actions → New repository secret, имя `INSTALL_UPLOAD_KEY`. Значение показать у себя на экране: `sed -n 's/^INSTALL_UPLOAD_KEY=//p' .env`.
+4. Показать ссылку для телефонов (в чаты с посторонними не отправлять — по ней скачивается файл с номерами устройств):
+
+   ```bash
+   echo "https://idre.adamchyk.se/install/$(sed -n 's/^INSTALL_LINK_KEY=//p' .env)/"
+   ```
+
+Проверка снаружи: `curl -s -o /dev/null -w '%{http_code}\n' https://<ваш поддомен>/install/x/` отвечает 404, а ссылка из шага 4 открывает страницу.
+
+Ссылка попала не туда — заменить `INSTALL_LINK_KEY` в `.env` на новый `openssl rand -hex 32` и выполнить `docker compose up -d install`: старая сразу перестаёт работать, установленные приложения остаются. Убрать раздачу совсем, вместе с файлом: `docker compose rm -sf install && docker volume rm idre-cup_install-data`, затем вернуть `COMPOSE_PROFILES=tunnel`.
+
 ## Копия базы
 
 Ночную копию делает `backup.sh`: дамп в `~/idre-cup-backups` (14 дней) и, если в `.env` задан `BACKUP_NAS=user@host`, rsync по SSH-ключу в `idre-cup-backups` на NAS (90 дней). Строка для `crontab -e`:

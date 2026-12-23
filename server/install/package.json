@@ -1,0 +1,6 @@
+{
+  "name": "idre-cup-install",
+  "private": true,
+  "description": "Раздача сборок Idre Cup на зарегистрированные iPhone",
+  "type": "module"
+}

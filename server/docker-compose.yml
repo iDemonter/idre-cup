@@ -66,5 +66,30 @@ services:
       - no-new-privileges:true
     mem_limit: 128m
 
+  # Установка на зарегистрированные iPhone (Ad Hoc): принимает .ipa от сборки и отдаёт по закрытой ссылке, см. deploy.md.
+  # Профиль install: без него сервис не стартует. К базе не подключён. Наружу — через туннель, путь /install.
+  install:
+    build: ./install
+    restart: unless-stopped
+    profiles: ["install"]
+    environment:
+      PORT: 8081
+      INSTALL_ORIGIN: ${INSTALL_ORIGIN:-https://idre.adamchyk.se}
+      INSTALL_UPLOAD_KEY: ${INSTALL_UPLOAD_KEY:-}
+      INSTALL_LINK_KEY: ${INSTALL_LINK_KEY:-}
+    volumes:
+      - install-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
 volumes:
   db-data:
+  install-data:
