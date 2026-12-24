@@ -19,6 +19,7 @@ import { mountAchievements } from "./achievements.js";
 import { CUP_COLUMNS, PERSON_COLUMNS, createGroupStore, currentCupSql } from "./group-store.js";
 import { mountGroups } from "./groups.js";
 import { mountBluff } from "./bluff-api.js";
+import { mountMissions } from "./missions-api.js";
 import { loadPlan } from "./plan.js";
 import { closingTime, dayState, htmlLines, mergeSkistar, parseEdsasdalen, parseFlottsbro, parseIdre, parseSkiStockholm, parseSkistar, summarizeForecast } from "./conditions.js";
 
@@ -1574,7 +1575,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
 
   async function refreshGames(cup, people) {
     await bluff.refresh(cup.id); // «Блеф» живёт отдельно: bluff-api.js
-    const open = await db.query(`select ${GAME_COLUMNS} from games where cup_id = $1 and status = 'open' and kind <> 'bluff'`, [cup.id]);
+    await missions.refresh(cup.id); // «Тайные задания» — тоже: missions-api.js
+    const open = await db.query(`select ${GAME_COLUMNS} from games where cup_id = $1 and status = 'open' and kind not in ('bluff', 'missions')`, [cup.id]);
     const names = new Map(people.map((person) => [person.id, person.name]));
     for (const game of open.rows) {
       const played = Object.keys(game.entries ?? {}).filter((id) => names.has(id)).length;
@@ -1619,15 +1621,15 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     };
   }
 
-  // --- Игры: идущая (если есть) и последние законченные. «Блеф» отдельным полем: прежние сборки приняли бы его за «Реакцию».
+  // --- Игры: идущая (если есть) и последние законченные. «Блеф» и «Тайные задания» отдельными полями: прежние сборки приняли бы их за «Реакцию».
   app.get("/v1/games", auth, async (req, res) => {
     const cup = await loadCup(req.me.cup_id);
     const people = await loadPeople(cup.id);
     await refreshGames(cup, people);
     const names = new Map(people.map((person) => [person.id, person.name]));
-    const found = await db.query(`select ${GAME_COLUMNS} from games where cup_id = $1 and kind <> 'bluff' order by created_at desc limit 10`, [cup.id]);
+    const found = await db.query(`select ${GAME_COLUMNS} from games where cup_id = $1 and kind not in ('bluff', 'missions') order by created_at desc limit 10`, [cup.id]);
     const now = await serverNow();
-    res.json({ now, tv: `/tv/${cup.invite_code}`, games: found.rows.map((game) => gameJson(game, names, req.me.id, now)), bluff: await bluff.summary(cup, req.me.id) });
+    res.json({ now, tv: `/tv/${cup.invite_code}`, games: found.rows.map((game) => gameJson(game, names, req.me.id, now)), bluff: await bluff.summary(cup, req.me.id), missions: await missions.summary(cup, req.me.id) });
   });
 
   // --- Начать игру (админ): «Реакцию» или викторину ({kind: "quiz"}). Очки идут в сегодняшний день.
@@ -1712,7 +1714,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     res.json({ ok: true });
   });
 
-  // --- Экран для телевизора: страница по коду кубка, без входа. Показывает «Блеф» и викторину: что началось позже.
+  // --- Экран для телевизора: страница по коду кубка, без входа. Показывает ту игру, которую собрали последней.
   app.get("/tv/:code", (req, res) => {
     res.type("html").send(TV_PAGE);
   });
@@ -1726,13 +1728,36 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const games = await db.query(`select ${GAME_COLUMNS} from games where cup_id = $1 and kind = 'quiz' order by created_at desc limit 1`, [cup.id]);
     const now = await serverNow();
     const game = games.rows[0];
+    const secret = await missions.forTv(cup, game?.created_at ?? 0);
+    const lies = await bluff.forTv(cup, Math.max(game?.created_at ?? 0, secret?.at ?? 0));
     res.json({
       cup: cup.name,
       people: people.map((person) => person.name),
       quiz: game ? { status: game.status, ...quizState(game, names, now, null), results: game.status === "finished" ? game.results : null } : null,
-      bluff: await bluff.forTv(cup, game?.created_at ?? 0),
+      bluff: lies,
+      missions: lies ? null : secret?.game ?? null,
     });
   });
+
+  // --- «Тайные задания»: /v1/missions… Подключаются раньше «Блефа»: адреса гостей /play/<код игры>… у них общие.
+  const missions = mountMissions(app, {
+    db,
+    rules,
+    ApiError,
+    auth,
+    inCupOnly,
+    inTransaction,
+    loadCup,
+    loadPeople,
+    today,
+    isCupDay,
+    refreshGames,
+    limit,
+    cleanName,
+    isUuid,
+    bearer,
+  });
+  app.locals.missions = missions;
 
   // --- «Блеф»: /v1/bluff… для приложения, /play/<код игры>… для гостей.
   const bluff = mountBluff(app, {
@@ -2427,7 +2452,10 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     grownOnly,
     kidDenied,
     clearStats: () => statsCache.clear(),
-    forgetGames: (client, participantIds, goneName) => bluff.forget(client, participantIds, goneName),
+    forgetGames: async (client, participantIds, goneName) => {
+      await bluff.forget(client, participantIds, goneName);
+      await missions.forget(client, participantIds, goneName);
+    },
   });
 
   // --- Детские профили: /v1/profile/kids….

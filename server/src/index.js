@@ -50,6 +50,13 @@ if (app.locals.bluff) {
   setInterval(sweep, 600_000).unref();
 }
 
+// «Тайные задания»: утром раздаются, брошенные партии доигрываются, вчерашнее стирается в полдень.
+if (app.locals.missions) {
+  const sweep = () => app.locals.missions.sweep().catch((error) => console.error("Тайные задания не розданы или не прибраны", error));
+  sweep();
+  setInterval(sweep, 600_000).unref();
+}
+
 // Ачивки: полученное записывается раз в час у всех, даже если человек профиль не открывал.
 if (app.locals.achievements) {
   const sweep = () => app.locals.achievements.sweep().catch((error) => console.error("Ачивки не посчитаны", error));

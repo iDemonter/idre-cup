@@ -87,7 +87,7 @@ Settings → Secrets and variables → Actions → New repository secret.
 - `Session.swift` — связь с сервером: вход, участники, отправка треков раз в полминуты, аватары. Токен устройства лежит в связке ключей.
 - `RatingScreen.swift` — вход по коду или создание кубка, рейтинг дня и общий зачёт.
 - `ProfileScreen.swift` — профиль, аватар (фото или Image Playground), код приглашения, участники, настройки админа.
-- `EveningScreen.swift` — «Вечер»: итоги дня и игры на компанию. «Блеф» — `BluffScreen.swift` и `Bluff.swift`, гости без приложения играют в браузере. Правила — [docs/spec-additions-party-2026-12.md](docs/spec-additions-party-2026-12.md).
+- `EveningScreen.swift` — «Вечер»: итоги дня и игры на компанию. «Блеф» — `BluffScreen.swift` и `Bluff.swift`, «Тайные задания» — `MissionsScreen.swift` и `Missions.swift`, задание дня на «Главной» — `MissionCard.swift`. Гости без приложения играют в браузере. Правила — [docs/spec-additions-party-2026-12.md](docs/spec-additions-party-2026-12.md).
 - `config/app.json` — адрес сервера. Приложение читает его при запуске, поэтому сервер можно перенести без новой сборки.
 
 ## Снимки экрана

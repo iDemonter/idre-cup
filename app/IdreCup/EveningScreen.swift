@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// «Вечер»: итоги дня (церемония) и игры на компанию — «Блеф» и викторина. Очки игр идут в сегодняшний день.
+/// «Вечер»: итоги дня (церемония) и игры на компанию — «Блеф», «Тайные задания» и викторина. Очки игр идут в сегодняшний день.
 /// Макет карточек игр: Figma, 284:9946.
 struct EveningScreen: View {
     let data: PisteData
@@ -15,6 +15,8 @@ struct EveningScreen: View {
     @State private var didLoad = false
     /// Открытая партия «Блефа».
     @State private var bluff: BluffState? = BluffDemo.mode?.game
+    /// Открытая игра в «Тайные задания».
+    @State private var missions: MissionsState? = MissionsDemo.mode?.game
     /// Собираем игроков или входим: второе нажатие не нужно.
     @State private var isOpening = false
     /// Сразу войти в собранную партию. Для снимков экрана с живым сервером: -bluffJoin YES.
@@ -28,7 +30,7 @@ struct EveningScreen: View {
                 if session.phase != .signedIn {
                     note("Вечер идёт внутри группы. Создайте группу или войдите по коду в разделе «Рейтинг».")
                 } else if case .none(let next) = session.cupMoment {
-                    NoCupCard(text: "Итоги дня, «Блеф» и викторина идут только во время кубка. Между кубками копится зачёт сезона: он на вкладке «Рейтинг».", next: next)
+                    NoCupCard(text: "Итоги дня и игры на вечер идут только во время кубка. Между кубками копится зачёт сезона: он на вкладке «Рейтинг».", next: next)
                 } else {
                     if session.cupMoment == .watching {
                         HintBanner(symbol: "eye.fill", text: "Вы не в составе этого кубка: итоги дня видны, очки игр идут только тем, кто едет.")
@@ -45,6 +47,7 @@ struct EveningScreen: View {
                             .foregroundStyle(Palette.error)
                     }
                     bluffCard
+                    missionsCard
                     quizCard
                     if let ceremony {
                         ceremonyCards(ceremony)
@@ -66,7 +69,7 @@ struct EveningScreen: View {
                 await load()
                 // Карточка игры ждёт недолго: партию собирают, когда все уже сидят рядом.
                 try? await Task.sleep(for: .seconds(5))
-                if bluff == nil, session.cupIsOn, let value = await session.games() { games = value }
+                if bluff == nil, missions == nil, session.cupIsOn, let value = await session.games() { games = value }
                 try? await Task.sleep(for: .seconds(5))
             }
         }
@@ -86,6 +89,13 @@ struct EveningScreen: View {
         .fullScreenCover(item: $bluff) { game in
             BluffScreen(game: game) {
                 bluff = nil
+                Task { await load() }
+            }
+            .environmentObject(session)
+        }
+        .fullScreenCover(item: $missions) { game in
+            MissionsScreen(game: game) {
+                missions = nil
                 Task { await load() }
             }
             .environmentObject(session)
@@ -168,6 +178,11 @@ struct EveningScreen: View {
         games?.games.contains { $0.status == "open" } == true
     }
 
+    /// Одновременно идёт одна игра: пока она не кончилась, другую не собрать.
+    private var someGameIsOn: Bool {
+        quizIsOn || games?.bluff?.isOpen == true || games?.missions?.open != nil
+    }
+
     private var bluffCard: some View {
         let game = games?.bluff
         let isOpen = game?.isOpen == true
@@ -177,7 +192,7 @@ struct EveningScreen: View {
             rule: "Придумайте ложь, в которую поверят, и найдите правду среди чужих выдумок.",
             details: isOpen ? "Идёт · в игре: \(game?.players ?? 0)" : "3–16 человек · 15 минут",
             button: !isOpen ? "Собрать игроков" : game?.joined == true ? "Вернуться в игру" : "Войти в игру",
-            isEnabled: !isWatching && !isOpening && (isOpen || !quizIsOn),
+            isEnabled: !isWatching && !isOpening && (isOpen || !someGameIsOn),
             action: { openBluff() }
         ) {
             if let game, isOpen, !game.joined, let host = game.host {
@@ -221,6 +236,80 @@ struct EveningScreen: View {
         }
     }
 
+    // MARK: - «Тайные задания»
+
+    private var missionsCard: some View {
+        let today = games?.missions
+        let open = today?.open
+        return PartyGameCard(
+            symbol: "envelope.fill",
+            title: "Тайные задания",
+            rule: "Задания раздали утром. Угадайте, кто что выполнял весь день.",
+            details: missionsDetails,
+            button: missionsButton,
+            kind: .secondary,
+            isEnabled: !isWatching && !isOpening && (open != nil || !someGameIsOn),
+            action: { openMissions() }
+        ) {
+            if didLoad, today == nil {
+                Text("Задания приходят на «Главную» в 8:00 в день кубка, если в нём хотя бы четверо.")
+                    .font(Typo.caption1)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            if let open, !open.joined, let host = open.host {
+                Text("Собирает \(host).")
+                    .font(Typo.caption1)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            if today?.played == true, let rows = today?.game?.results, !rows.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(rows.prefix(5)) { row in
+                        PartyResultRow(
+                            place: row.place, name: row.name, score: row.score,
+                            points: row.cupPoints, isMe: row.id == session.me?.id
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /// nil — кнопки нет: заданий сегодня не было или в них уже сыграли.
+    private var missionsButton: String? {
+        guard let today = games?.missions else { return nil }
+        if let open = today.open { return open.joined ? "Вернуться в игру" : "Войти в игру" }
+        return today.played ? nil : "Собрать игроков"
+    }
+
+    private var missionsDetails: String {
+        guard let today = games?.missions else { return "3–16 человек · 10 минут" }
+        if let open = today.open { return "Идёт · в игре: \(open.players)" }
+        return today.played ? "Сегодня уже сыграли" : "Выполнено \(today.done) из \(today.total) · 10 минут"
+    }
+
+    /// Собрать игроков, войти в собранную игру или вернуться в свою.
+    private func openMissions() {
+        guard !isOpening else { return }
+        isOpening = true
+        failure = nil
+        let open = games?.missions?.open
+        Task {
+            defer { isOpening = false }
+            do {
+                if let open, open.joined {
+                    missions = try await session.missions("GET", "/\(open.id)")
+                } else if let open {
+                    missions = try await session.missions("POST", "/\(open.id)/join", body: [:])
+                } else {
+                    missions = try await session.missions("POST", "", body: [:])
+                }
+            } catch {
+                failure = error.localizedDescription
+                await load()
+            }
+        }
+    }
+
     // MARK: - Викторина
 
     private static let optionColors: [Color] = [Palette.pisteRed, Palette.pisteBlue, Palette.warning, Palette.pisteGreen]
@@ -254,7 +343,7 @@ struct EveningScreen: View {
                 details: session.isAdmin ? "2–16 человек · 6 минут" : "2–16 человек · 6 минут · начинает админ",
                 button: session.isAdmin ? "Начать викторину" : nil,
                 kind: .secondary,
-                isEnabled: !quizIsOn && games?.bluff?.isOpen != true && !session.isBusy,
+                isEnabled: !someGameIsOn && !session.isBusy,
                 action: { startQuiz() }
             ) {
                 if let last, !last.results.isEmpty {
@@ -283,7 +372,7 @@ struct EveningScreen: View {
         }
     }
 
-    /// Адрес страницы для телевизора: одна на викторину и «Блеф».
+    /// Адрес страницы для телевизора: одна на все игры.
     @ViewBuilder
     private var tvRow: some View {
         if let path = games?.tv, let link = session.tvLink(path) {

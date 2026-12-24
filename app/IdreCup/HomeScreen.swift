@@ -23,6 +23,8 @@ struct HomeScreen: View {
         let path: [ProfileScreen.Route]
     }
 
+    /// Тайное задание на сегодня.
+    @StateObject private var mission = MissionDay()
     @State private var profile: ProfileStart?
     /// Лист «Новая группа»: войти по коду или создать.
     @State private var newGroupWay: NewGroupScreen.Way?
@@ -80,6 +82,13 @@ struct HomeScreen: View {
                 try? await Task.sleep(for: .seconds(60))
             }
         }
+        .task(id: missionKey) {
+            // Задания приходят в 8:00. В фоне карточка всё равно запечатана.
+            while !Task.isCancelled && scenePhase == .active {
+                await mission.load(session)
+                try? await Task.sleep(for: .seconds(120))
+            }
+        }
         .onChange(of: tracker.isRecording) { _, _ in
             feed.updateClosing(tracker)
         }
@@ -100,6 +109,18 @@ struct HomeScreen: View {
     /// Вместе с группой меняется и таблица кубка.
     private var groupKey: String {
         "\(session.hasProfile)|\(scenePhase == .active)|\(session.group?.id ?? "—")"
+    }
+
+    private var missionKey: String {
+        "\(session.phase == .signedIn && session.cupIsOn)|\(scenePhase == .active)|\(session.me?.id ?? "—")"
+    }
+
+    /// Тайное задание — сразу под записью. Вечером, когда игра началась, карточки уже нет.
+    @ViewBuilder
+    private var missionCard: some View {
+        if let today = mission.mission, !today.closed {
+            MissionCard(day: mission, mission: today)
+        }
     }
 
     // MARK: - Где человек
@@ -131,6 +152,7 @@ struct HomeScreen: View {
         } else if isActive {
             // На склоне: запись, что сейчас и последний спуск, потом итоги. Погода — полосой ниже.
             RecordBar(tracker: tracker)
+            missionCard
             alwaysNote
             // Лыжная школа детей: когда забрать — важнее последнего спуска.
             schoolCard
@@ -146,12 +168,14 @@ struct HomeScreen: View {
             // День накатан: весь итог на одном экране.
             DayHero(state: .off, stats: tracker.stats)
             IdreButton(title: "Продолжить запись", symbol: "record.circle", kind: .secondary) { tracker.start() }
+            missionCard
             alwaysNote
             schoolCard
             groupLine
         } else {
             // Кнопка записи всегда первая: утром её не надо искать под погодой.
             bigButton("Начать запись", symbol: "record.circle", filled: true) { tracker.start() }
+            missionCard
             if isNewcomer {
                 hint(session.isKid
                     ? "Спуски и перепад посчитаются сами. Телефон можно убрать в карман."
@@ -190,6 +214,7 @@ struct HomeScreen: View {
 
     @ViewBuilder
     private var home: some View {
+        missionCard
         schoolCard
         if isNewcomer {
             if session.isKid {

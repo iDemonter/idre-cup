@@ -76,8 +76,11 @@ struct BluffScreen: View {
 
     private func truthPage(_ mine: BluffState.Mine) -> some View {
         let fromDay = mine.source == "day"
-        return page {
-            title("Блеф · только для вас", fromDay ? "Как было?" : "Как на самом деле?", closeLabel: "Без вопроса про меня") {
+        return PartyPage {
+            PartyTitle(
+                overline: "Блеф · только для вас", name: fromDay ? "Как было?" : "Как на самом деле?",
+                closeLabel: "Без вопроса про меня", isBusy: play.isBusy
+            ) {
                 // Крестик — отказ от вопроса. Если ответ уже есть, просто возвращаемся к сбору.
                 if isEditing {
                     isEditing = false
@@ -112,8 +115,8 @@ struct BluffScreen: View {
     }
 
     private var lobbyPage: some View {
-        page {
-            title("Блеф", "Кто играет", closeLabel: "Свернуть игру", close: onClose)
+        PartyPage {
+            PartyTitle(overline: "Блеф", name: "Кто играет", closeLabel: "Свернуть игру", isBusy: play.isBusy, close: onClose)
             Text("Гости наводят камеру на код на телевизоре и играют в браузере. Приложение им не нужно.")
                 .font(Typo.footnote)
                 .foregroundStyle(Palette.textSecondary)
@@ -125,10 +128,10 @@ struct BluffScreen: View {
                 }
             }
             if let page = address(game.tv) {
-                shareRow("tv", "Открыть на телевизоре", "\(page.host ?? "")\(page.path)", page)
+                PartyShareRow(symbol: "tv", title: "Открыть на телевизоре", detail: "\(page.host ?? "")\(page.path)", link: page)
             }
             if let page = address(game.play) {
-                shareRow("link", "Ссылка для гостей", "Нет телевизора — всё будет на телефонах", page)
+                PartyShareRow(symbol: "link", title: "Ссылка для гостей", detail: "Нет телевизора — всё будет на телефонах", link: page)
             }
             failureText
         } actions: {
@@ -165,7 +168,7 @@ struct BluffScreen: View {
     // MARK: - Вопрос
 
     private var liePage: some View {
-        page {
+        PartyPage {
             roundHeader
             questionBlock("Вопрос: \(game.question?.heroName ?? "")")
             if let lie = game.lie, !isEditing {
@@ -188,7 +191,7 @@ struct BluffScreen: View {
     }
 
     private var pickPage: some View {
-        page {
+        PartyPage {
             roundHeader
             questionBlock("Где правда?")
             VStack(spacing: 10) {
@@ -218,7 +221,7 @@ struct BluffScreen: View {
 
     /// Вопрос про меня: правду знаю только я, остаётся держать лицо.
     private func heroPage(_ headline: String) -> some View {
-        page {
+        PartyPage {
             roundHeader
             VStack(spacing: Spacing.m) {
                 avatar(game.me?.id, game.me?.name, size: 112)
@@ -251,7 +254,7 @@ struct BluffScreen: View {
     }
 
     private var revealPage: some View {
-        page {
+        PartyPage {
             roundHeader
             questionBlock(revealTitle)
             VStack(spacing: 10) {
@@ -287,8 +290,11 @@ struct BluffScreen: View {
     // MARK: - Итоги
 
     private var resultsPage: some View {
-        page {
-            title(game.rounds > 0 ? "Блеф · вопросов: \(game.rounds)" : "Блеф", "Итоги", closeLabel: "Закрыть", close: onClose)
+        PartyPage {
+            PartyTitle(
+                overline: game.rounds > 0 ? "Блеф · вопросов: \(game.rounds)" : "Блеф", name: "Итоги",
+                closeLabel: "Закрыть", isBusy: play.isBusy, close: onClose
+            )
             if let rows = game.results, !rows.isEmpty {
                 resultsCard(rows)
             } else {
@@ -346,56 +352,6 @@ struct BluffScreen: View {
 
     // MARK: - Общие части
 
-    /// Экран игры: содержимое прокручивается, кнопки всегда под рукой.
-    private func page<Content: View, Actions: View>(
-        @ViewBuilder _ content: () -> Content,
-        @ViewBuilder actions: () -> Actions
-    ) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.l) {
-                content()
-            }
-            .padding(.horizontal, Spacing.screen)
-            .padding(.vertical, Spacing.m)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: Spacing.m) {
-                actions()
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, Spacing.screen)
-            .padding(.vertical, Spacing.s)
-            .background(Palette.base)
-        }
-    }
-
-    private func title(_ overline: String, _ name: String, closeLabel: String, close: @escaping () -> Void) -> some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(overline)
-                    .overlineStyle()
-                    .foregroundStyle(Palette.textSecondary)
-                Text(name)
-                    .font(Typo.largeTitle)
-                    .foregroundStyle(Palette.textPrimary)
-            }
-            Spacer(minLength: Spacing.s)
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Palette.textSecondary)
-                    .frame(width: 32, height: 32)
-                    .background(Palette.raised, in: Circle())
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(play.isBusy)
-            .accessibilityLabel(closeLabel)
-        }
-    }
-
     private var roundHeader: some View {
         RoundHeader(step: "Блеф · вопрос \(game.round + 1) из \(game.rounds)", left: game.left, total: game.total, gain: game.gain?.points) {
             Menu {
@@ -407,11 +363,7 @@ struct BluffScreen: View {
                     Button("Закончить игру", systemImage: "xmark", role: .destructive) { asksToFinish = true }
                 }
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Palette.textSecondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                PartyMenuLabel()
             }
             .accessibilityLabel("Меню игры")
         }
@@ -477,40 +429,13 @@ struct BluffScreen: View {
             Text(overline)
                 .overlineStyle()
                 .foregroundStyle(Palette.textSecondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: Spacing.s)], spacing: Spacing.m) {
+            PartyPeopleGrid {
                 ForEach(players) { player in
-                    PlayerChip(person: person(player.id, player.name), isReady: player.ready)
+                    PlayerChip(person: session.player(player.id, player.name), status: player.ready ? .ready : .thinking)
                 }
             }
         }
         .partyCard()
-    }
-
-    private func shareRow(_ symbol: String, _ title: String, _ detail: String, _ link: URL) -> some View {
-        ShareLink(item: link) {
-            HStack(spacing: Spacing.m) {
-                Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Palette.accentText)
-                    .frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(Typo.subheadline)
-                        .foregroundStyle(Palette.textPrimary)
-                    Text(detail)
-                        .font(Typo.caption1)
-                        .foregroundStyle(Palette.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.textSecondary)
-            }
-            .partyCard()
-        }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -533,13 +458,8 @@ struct BluffScreen: View {
     @ViewBuilder
     private func avatar(_ id: String?, _ name: String?, size: CGFloat) -> some View {
         if let id, let name {
-            AvatarView(person: person(id, name), size: size)
+            AvatarView(person: session.player(id, name), size: size)
         }
-    }
-
-    /// Участник кубка — со своей картинкой и цветом; гость — только имя.
-    private func person(_ id: String, _ name: String) -> Person {
-        session.people.first { $0.id == id } ?? Person(id: id, name: name, isAdmin: false, avatar: nil)
     }
 
     private func address(_ path: String?) -> URL? {

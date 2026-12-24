@@ -285,6 +285,13 @@ jobs:
           for STEP in truth lobby lie hero pick reveal results; do
             shoot "bluff-$STEP" 8 -section evening -groupsDemo admin -bluffDemo "$STEP"
           done
+          # «Тайные задания», без сервера (MissionDemo, MissionsDemo): карточка на «Главной» и вечерняя игра по шагам.
+          for STEP in sealed open done; do
+            shoot "mission-$STEP" 8 -section day -nearDemo YES -groupsDemo admin -seasonsDemo full -missionDemo "$STEP"
+          done
+          for STEP in lobby guess reveal results; do
+            shoot "missions-$STEP" 8 -section evening -groupsDemo admin -missionsDemo "$STEP"
+          done
           # Вкладки кубка, когда кубка нет (зачёт сезона вместо пустого экрана) и когда человек не в составе.
           shoot rating-nocup 8 -section rating -groupsDemo idle
           shoot rating-nocup-next 8 -section rating -groupsDemo between
