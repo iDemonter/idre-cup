@@ -18,6 +18,9 @@ struct RecordBar: View {
         if tracker.isDozing {
             return Look(title: "Запись дремлет", note: "до движения", dot: Palette.warning)
         }
+        if tracker.lacksPrecision {
+            return Look(title: "Место неточное", note: "трека не будет", dot: Palette.warning)
+        }
         // Точки прошлого куска записи не в счёт: ждём новых с момента включения.
         let since = tracker.recordingSince ?? now
         let last = max(tracker.lastPoint ?? since, since)

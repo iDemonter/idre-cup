@@ -20,3 +20,4 @@ npm-debug.log*
 app/IdreCupLive/Info.plist
 app/IdreCupWatch/Info.plist
 __pycache__/
+app/.build/

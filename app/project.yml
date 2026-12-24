@@ -34,6 +34,9 @@ targets:
           - UIInterfaceOrientationPortrait
         NSLocationWhenInUseUsageDescription: "Idre Cup записывает ваш трек на склоне: по нему считаются скорость, спуски и рейтинг."
         NSLocationAlwaysAndWhenInUseUsageDescription: "Idre Cup записывает ваш трек на склоне, даже когда телефон в кармане: по нему считаются скорость, спуски и рейтинг."
+        # Доступ без «точного места»: запись просит точное на это включение приложения (Tracker.askPrecision).
+        NSLocationTemporaryUsageDescriptionDictionary:
+          Track: "Без точного места спуски не посчитать: приложение увидит только район в несколько километров."
         UIBackgroundModes:
           - location
         # Live Activity «запись идёт»; обновляется чаще обычного, пока пишется трек.
@@ -120,7 +123,30 @@ targets:
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: false
         SKIP_INSTALL: true
+  # Тесты записи и разбора трека. Приложение для них не запускается: в тесты входят только файлы без экранов и GPS.
+  # Те же тесты идут и без Mac: app/Package.swift.
+  IdreCupTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: IdreCupTests
+      - path: IdreCup/TrackAnalyzer.swift
+      - path: IdreCup/TrackPoint.swift
+      - path: IdreCup/TrackStore.swift
+      - path: IdreCup/TrackRecorder.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.idemonter.idrecup.tests
+        GENERATE_INFOPLIST_FILE: true
 schemes:
+  IdreCupTests:
+    build:
+      targets:
+        IdreCupTests: [test]
+    test:
+      config: Debug
+      targets:
+        - IdreCupTests
   IdreCup:
     build:
       targets:

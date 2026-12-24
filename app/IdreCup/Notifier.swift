@@ -1,3 +1,4 @@
+import CoreLocation
 import UserNotifications
 
 /// Уведомления на самом телефоне (без сервера Apple): приложение узнаёт новости при обмене с сервером
@@ -56,6 +57,55 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.sound = .default
         content.categoryIdentifier = category
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+    }
+
+    // MARK: - Запись прервалась, забытая пауза
+
+    private static let interruptionID = "record-interrupted"
+    private static let pauseIDs = ["pause-left", "pause-hour"]
+
+    private static func recordPrompt(title: String, body: String) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.categoryIdentifier = category
+        return content
+    }
+
+    /// Уведомление на случай, если приложения через столько секунд уже не будет (Tracker.feedWatchdog).
+    static func scheduleInterruption(after seconds: TimeInterval) {
+        let content = recordPrompt(title: "Запись трека прервалась", body: "Приложение закрылось или телефон выключался. Нажмите, чтобы продолжить.")
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+        // Тот же номер: новое уведомление заменяет прежнее.
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: interruptionID, content: content, trigger: trigger))
+    }
+
+    static func cancelInterruption() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [interruptionID])
+        center.removeDeliveredNotifications(withIdentifiers: [interruptionID])
+    }
+
+    /// Забытая пауза: напоминание, когда человек отошёл от места паузы, и ещё одно через час.
+    /// Оба показывает система: приложение на паузе спит.
+    static func schedulePauseReminder(at place: CLLocationCoordinate2D?) {
+        let center = UNUserNotificationCenter.current()
+        if let place {
+            let region = CLCircularRegion(center: place, radius: 300, identifier: pauseIDs[0])
+            region.notifyOnEntry = false
+            region.notifyOnExit = true
+            let content = recordPrompt(title: "Запись на паузе", body: "Вы снова в пути, а спуски не считаются. Нажмите, чтобы продолжить запись.")
+            center.add(UNNotificationRequest(identifier: pauseIDs[0], content: content, trigger: UNLocationNotificationTrigger(region: region, repeats: false)))
+        }
+        let content = recordPrompt(title: "Запись на паузе уже час", body: "Спуски не считаются. Нажмите, чтобы продолжить запись.")
+        center.add(UNNotificationRequest(identifier: pauseIDs[1], content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3_600, repeats: false)))
+    }
+
+    static func cancelPauseReminder() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: pauseIDs)
+        center.removeDeliveredNotifications(withIdentifiers: pauseIDs)
     }
 
     func userNotificationCenter(

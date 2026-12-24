@@ -1131,7 +1131,7 @@ final class Session: ObservableObject {
 
     // MARK: - Отправка трека
 
-    /// Отправляет на сервер точки, которых там ещё нет. Вызывается раз в полминуты и при открытии приложения.
+    /// Отправляет на сервер точки, которых там ещё нет. Вызывается раз в полминуты, в кармане — раз в минуту.
     /// Трек принадлежит профилю: уходит и без группы, один раз для всех групп.
     func sync(_ tracker: Tracker) async {
         guard let api, hasProfile, !isSyncing, let owner = profile?.id ?? me?.id else { return }
@@ -1139,11 +1139,14 @@ final class Session: ObservableObject {
         defer { isSyncing = false }
 
         let key = "uploadedUntil-\(owner)"
+        let mark = UploadMark(defaults: defaults)
+        // До сети: если весь первый день не будет связи, утром он всё равно уйдёт на сервер.
+        if let rider = profile?.id, mark.claim(rider) { uploadedUntil = nil }
         if uploadedUntil == nil {
             if defaults.object(forKey: key) != nil {
-                uploadedUntil = defaults.double(forKey: key)
+                uploadedUntil = mark.start(for: owner, known: defaults.double(forKey: key))
             } else if let reply: TracksReply = try? await api.send("GET", "/v1/tracks/last") {
-                uploadedUntil = reply.last ?? 0
+                uploadedUntil = mark.start(for: owner, known: reply.last)
             } else {
                 return
             }

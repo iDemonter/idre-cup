@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import UIKit
 
 /// Запись трека: получает точки GPS, в том числе в фоне, хранит трек дня на телефоне
 /// и считает по нему итоги. Очки и рейтинг считает сервер, здесь только свой день.
@@ -27,22 +28,30 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private let manager = CLLocationManager()
     private let store = TrackStore()
-    private var points: [TrackPoint] = []
-    private var savedPoints: [TrackPoint] = []
-    private var day = TrackStore.dayName(Date())
-    private var sinceStats = 0
-    private let recordingKey = "recording"
-    private let pausedKey = "paused"
-    /// Последнее место, где телефон двигался. Час на месте — запись дремлет: GPS почти не работает,
+    private let state = RecordingState()
+    /// Что делать с каждой точкой, решает он. Час на месте — запись дремлет: GPS почти не работает,
     /// точки не пишутся. Сдвинулся — просыпается сама. Продремала четыре часа — день кончился, выключаем.
-    private var anchor: TrackPoint?
+    private var recorder = TrackRecorder(day: TrackStore.dayName(Date()))
+    private var points: [TrackPoint] { recorder.points }
+    private var savedPoints: [TrackPoint] = []
+    private var sinceStats = 0
+    /// Разбор дня дешёвый, но за каждым следуют Live Activity, часы и экраны. В кармане хватает раза в полминуты.
+    private var statsEvery: Int { isOnScreen ? 5 : 30 }
+    /// Приложение на экране. В кармане карту и «Главную» не трогаем: их всё равно никто не видит.
+    private var isOnScreen = false
+    /// Линия трека целиком. В path она уходит, когда приложение на экране.
+    private var line: [CLLocationCoordinate2D] = []
+    private var latestHere: CLLocationCoordinate2D?
+    private var hereAt = Date.distantPast
+    /// Запуск до первой разблокировки: трек дня ещё закрыт, дочитаем его потом.
+    private var isStoreLocked = false
+    private var watchdog: Timer?
+    private var watchdogAt = Date.distantPast
     @Published private(set) var isDozing = false
+    /// Геопозиция разрешена без точного места: точки приходят с погрешностью в километры, трека из них не выйдет.
+    @Published private(set) var lacksPrecision = false
     /// Когда запись включили или разбудили: по нему видно, пришла ли хоть одна новая точка.
     private(set) var recordingSince: Date?
-    static let idleLimit: TimeInterval = 60 * 60
-    static let dozeLimit: TimeInterval = 4 * 60 * 60
-    /// Прошлые дни, которые не успели уйти на сервер: читаются с диска один раз.
-    private var backlog: [TrackPoint]?
     /// Почему запись остановилась сама (показывается на «Главной»), или nil.
     @Published private(set) var autoStopNote: String?
 
@@ -52,15 +61,48 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         super.init()
         manager.delegate = self
         status = manager.authorizationStatus
-        points = store.load(day: Date())
-        isPaused = UserDefaults.standard.bool(forKey: pausedKey)
+        lacksPrecision = manager.accuracyAuthorization == .reducedAccuracy
+        recorder.show(store.load(day: Date()), day: TrackStore.dayName(Date()))
+        isStoreLocked = store.isLocked(day: Date())
+        isPaused = state.isPaused
         // Пауза осталась со вчера: сегодня ещё не катались, день начинается с чистого листа.
-        if isPaused, points.isEmpty { setPaused(false) }
+        if isPaused, points.isEmpty, !isStoreLocked { setPaused(false) }
         rebuild()
+        watchApp()
         // Запись шла, когда приложение закрыли: продолжаем.
-        if UserDefaults.standard.bool(forKey: recordingKey), isAllowed {
+        if state.isRecording, isAllowed {
             begin()
         }
+    }
+
+    /// Экран, карман и первая разблокировка после перезагрузки.
+    private func watchApp() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.cameOnScreen()
+        }
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.isOnScreen = false
+        }
+        center.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.unlocked()
+        }
+    }
+
+    private func cameOnScreen() {
+        isOnScreen = true
+        if let latestHere { here = latestHere }
+        publishLine()
+        if sinceStats > 0 { refreshStats() }
+    }
+
+    /// Телефон разблокировали: дописываем то, что ждало, и показываем день целиком.
+    private func unlocked() {
+        store.flush()
+        guard isStoreLocked, !isDemo, !store.isLocked(day: Date()) else { return }
+        isStoreLocked = false
+        recorder.show(store.load(day: Date()), day: TrackStore.dayName(Date()))
+        rebuild()
     }
 
     private var isAllowed: Bool { status == .authorizedWhenInUse || status == .authorizedAlways }
@@ -95,20 +137,19 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         guard !isDemo else { return }
         if manager.authorizationStatus == .notDetermined {
             // Запись начнётся сама, как только человек разрешит геопозицию.
-            UserDefaults.standard.set(true, forKey: recordingKey)
+            state.isRecording = true
             manager.requestWhenInUseAuthorization()
             return
         }
         guard isAllowed else { return }
-        UserDefaults.standard.set(true, forKey: recordingKey)
+        state.isRecording = true
         setPaused(false)
         autoStopNote = nil
-        anchor = nil
         begin()
     }
 
     func stop() {
-        UserDefaults.standard.set(false, forKey: recordingKey)
+        state.isRecording = false
         halt()
         setPaused(false)
         refreshStats()
@@ -118,25 +159,34 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         manager.stopUpdatingLocation()
         manager.stopMonitoringSignificantLocationChanges()
         isRecording = false
+        recorder.end()
         isDozing = false
+        store.close()
+        watchdog?.invalidate()
+        watchdog = nil
+        Notifier.cancelInterruption()
     }
 
     /// Пауза: точки не пишутся (обед, перерыв), продолжить можно кнопкой «Старт».
     func pause() {
         guard isRecording, !isDemo else { return }
-        UserDefaults.standard.set(false, forKey: recordingKey)
+        state.isRecording = false
         halt()
         setPaused(true)
+        // Забытая пауза — потерянные спуски: напомним, когда человек уйдёт с этого места или через час.
+        Notifier.schedulePauseReminder(at: latestHere)
         refreshStats()
     }
 
     private func setPaused(_ value: Bool) {
         isPaused = value
-        UserDefaults.standard.set(value, forKey: pausedKey)
+        state.isPaused = value
+        if !value { Notifier.cancelPauseReminder() }
     }
 
     private func begin() {
         manager.desiredAccuracy = kCLLocationAccuracyBest
+        recorder.begin(at: Date())
         isDozing = false
         manager.distanceFilter = kCLDistanceFilterNone
         manager.activityType = .fitness
@@ -149,9 +199,45 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         if isAlways {
             manager.startMonitoringSignificantLocationChanges()
         }
-        recordingSince = Date()
+        recordingSince = recorder.since
         isRecording = true
+        // О прерванной записи и забытой паузе говорят уведомления: без группы разрешения на них ещё не спрашивали.
+        Notifier.askPermission()
+        askPrecision()
+        startWatchdog()
         notify()
+    }
+
+    /// Телефон отдаёт только примерное место: просим точное, на это включение приложения.
+    private func askPrecision() {
+        lacksPrecision = manager.accuracyAuthorization == .reducedAccuracy
+        guard lacksPrecision else { return }
+        manager.requestTemporaryFullAccuracyAuthorization(withPurposeKey: "Track") { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.lacksPrecision = self.manager.accuracyAuthorization == .reducedAccuracy
+            }
+        }
+    }
+
+    /// Пока запись идёт, вперёд отложено уведомление «Запись трека прервалась», и приложение его всё время отодвигает.
+    /// Приложение закрыли, система его выгрузила, телефон погас — отодвигать некому, и человек узнаёт об этом сразу,
+    /// а не вечером. Таймер, а не точки: в гондоле и в домике точек может не быть, а запись жива.
+    private func startWatchdog() {
+        watchdog?.invalidate()
+        watchdogAt = .distantPast
+        Notifier.cancelInterruption()
+        feedWatchdog()
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.feedWatchdog() }
+        timer.tolerance = 15
+        RunLoop.main.add(timer, forMode: .common)
+        watchdog = timer
+    }
+
+    private func feedWatchdog() {
+        guard isRecording, !isDemo, Date().timeIntervalSince(watchdogAt) >= 240 else { return }
+        watchdogAt = Date()
+        Notifier.scheduleInterruption(after: 600)
     }
 
     private func doze() {
@@ -163,18 +249,16 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Человек сдвинулся или открыл приложение: пишем снова в полную силу.
     func wake() {
         guard isRecording, isDozing else { return }
-        anchor = nil
         begin()
     }
 
     /// Приложение открыли утром, а в памяти остался вчерашний день: переходим на сегодня.
-    /// Неотправленный вчерашний хвост уйдёт на сервер через backlog.
+    /// Неотправленный вчерашний хвост уйдёт на сервер с диска (TrackStore.unsent).
     func refreshDay() {
         let today = TrackStore.dayName(Date())
-        guard !isRecording, !isDemo, today != day else { return }
-        day = today
-        backlog = nil
-        points = store.load(day: Date())
+        // Запись могла продремать полночь: новый день начинается и с ней, точки уже в файле.
+        guard !isDemo, today != recorder.day else { return }
+        recorder.show(store.load(day: Date()), day: today)
         autoStopNote = nil
         setPaused(false)
         rebuild()
@@ -191,20 +275,13 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Настоящие точки позже заданного времени (секунды с 1970): их Session отправляет на сервер.
     func points(after time: Double, limit: Int) -> [TrackPoint] {
         // Вечером не было связи: сначала уходит хвост прошлых дней, иначе он потерялся бы.
-        // time = 0 — сервер меня ещё не знает: прошлые дни к новому кубку не относятся.
-        if time > 0, TrackStore.dayName(Date(timeIntervalSince1970: time)) < day {
-            if backlog == nil {
-                backlog = store.loadRecent(before: Date(), days: 3)
-            }
-            let unsent = (backlog ?? []).filter { $0.time.timeIntervalSince1970 > time }
-            if !unsent.isEmpty { return Array(unsent.prefix(limit)) }
+        let today = isDemo ? TrackStore.dayName(Date()) : recorder.day
+        if time > 0, TrackStore.dayName(Date(timeIntervalSince1970: time)) < today {
+            let unsent = store.unsent(after: time, before: today, limit: limit)
+            if !unsent.isEmpty { return unsent }
         }
         let source = isDemo ? savedPoints : points
-        // Точки идут по возрастанию времени: ищем с конца, где кончается уже отправленное.
-        var first = source.count
-        while first > 0 && source[first - 1].time.timeIntervalSince1970 > time {
-            first -= 1
-        }
+        let first = TrackStore.index(in: source, after: time)
         return Array(source[first..<min(first + limit, source.count)])
     }
 
@@ -248,7 +325,7 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         if isRecording { stop() }
         if !isDemo { savedPoints = points }
         isDemo = true
-        points = demo
+        recorder.show(demo, day: TrackStore.dayName(Date()))
         rebuild()
     }
 
@@ -275,7 +352,8 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         guard isDemo else { return }
         isRecording = false
         isDemo = false
-        points = savedPoints
+        // Пока смотрели демо, мог наступить новый день: его точки лежат в файле.
+        recorder.show(store.load(day: Date()), day: TrackStore.dayName(Date()))
         savedPoints = []
         rebuild()
     }
@@ -284,8 +362,9 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         status = manager.authorizationStatus
+        lacksPrecision = manager.accuracyAuthorization == .reducedAccuracy
         PhoneLink.shared.trackerChanged(force: true)
-        if isAllowed, UserDefaults.standard.bool(forKey: recordingKey), !isRecording, !isDemo {
+        if isAllowed, state.isRecording, !isRecording, !isDemo {
             begin()
         } else if isAlways, isRecording, !isDemo {
             // «Всегда» дали уже во время записи: с этой минуты система сможет поднять приложение сама.
@@ -295,7 +374,12 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         if let latest = locations.last, latest.horizontalAccuracy >= 0, latest.horizontalAccuracy <= 100 {
-            here = latest.coordinate
+            latestHere = latest.coordinate
+            // В кармане экранам хватает места раз в минуту: по нему узнают курорт и время закрытия.
+            if isOnScreen || !isRecording || Date().timeIntervalSince(hereAt) >= 60 {
+                hereAt = Date()
+                here = latestHere
+            }
         }
         guard isRecording, !isDemo else { return }
         if isDozing {
@@ -303,65 +387,46 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
             return
         }
         for location in locations {
-            // Грубые и старые точки отбрасываем.
-            guard location.horizontalAccuracy >= 0, location.horizontalAccuracy <= 50 else { continue }
-            guard abs(location.timestamp.timeIntervalSinceNow) < 30 else { continue }
             let point = TrackPoint(location)
-            if let last = points.last, point.time <= last.time { continue }
-
-            // Наступил новый день: начинаем трек заново.
-            let today = TrackStore.dayName(point.time)
-            if today != day {
-                day = today
-                points = []
-                path = []
-                backlog = nil
-            }
-
-            points.append(point)
+            let step = recorder.take(point, now: Date())
+            if step == .skipped { continue }
             store.append(point)
-            extendPath(with: point)
+            if step == .newDay {
+                line = []
+                sinceStats = statsEvery
+            }
+            extendLine(with: point)
             sinceStats += 1
-
-            // Час без движения (обед, вечер в домике): запись дремлет, чтобы не сажать батарею.
-            if let still = anchor, still.meters(to: point) < 60 {
-                if point.time.timeIntervalSince(still.time) > Self.idleLimit {
-                    doze()
-                    return
-                }
-            } else {
-                anchor = point
+            if recorder.isDozing {
+                doze()
+                return
             }
         }
-        if sinceStats >= 5 {
+        if sinceStats >= statsEvery {
             refreshStats()
         }
     }
 
-    /// Дремлем: место известно грубо, поэтому «сдвинулся» — это дальше своей же погрешности.
     private func checkDoze(_ locations: [CLLocation]) {
-        guard let still = anchor else {
-            wake()
-            return
-        }
-        for location in locations where location.horizontalAccuracy >= 0 && location.horizontalAccuracy <= 1_000 {
-            guard abs(location.timestamp.timeIntervalSinceNow) < 60 else { continue }
-            if still.meters(to: TrackPoint(location)) > max(80, location.horizontalAccuracy) {
+        for location in locations {
+            switch recorder.doze(TrackPoint(location), now: Date()) {
+            case .still:
+                continue
+            case .moved:
                 wake()
                 return
+            case .expired(let since):
+                stopIdle(since: since)
+                return
             }
-        }
-        if Date().timeIntervalSince(still.time) > Self.idleLimit + Self.dozeLimit {
-            stopIdle(since: still.time)
         }
     }
 
     private func stopIdle(since: Date) {
         stop()
-        anchor = nil
         let note = "Запись выключилась сама в \(Format.clock(Date())): без движения с \(Format.clock(since))."
         autoStopNote = note
-        Notifier.postRecordPrompt(id: "idle-\(Int(Date().timeIntervalSince1970))", title: "Запись трека выключена", body: "Пять часов без движения. Снова на склоне? Нажми, чтобы включить.")
+        Notifier.postRecordPrompt(id: "idle-\(Int(Date().timeIntervalSince1970))", title: "Запись трека выключена", body: "Пять часов без движения. Снова на склоне? Нажмите, чтобы включить.")
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
@@ -371,24 +436,28 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     // MARK: - Итоги и линия
 
     private func rebuild() {
-        var line: [CLLocationCoordinate2D] = []
+        line = []
         var last: TrackPoint?
         for point in points {
             if let previous = last, previous.meters(to: point) < 8 { continue }
             line.append(point.coordinate)
             last = point
         }
-        path = line
-        pathVersion += 1
+        publishLine()
         refreshStats()
     }
 
-    private func extendPath(with point: TrackPoint) {
-        if let last = path.last {
+    private func extendLine(with point: TrackPoint) {
+        if let last = line.last {
             let previous = TrackPoint(time: point.time, latitude: last.latitude, longitude: last.longitude, altitude: 0, speed: 0, accuracy: 0)
             if previous.meters(to: point) < 8 { return }
         }
-        path.append(point.coordinate)
+        line.append(point.coordinate)
+        if isOnScreen { publishLine() }
+    }
+
+    private func publishLine() {
+        path = line
         pathVersion += 1
     }
 
