@@ -588,6 +588,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
         [req.rider.id, columns.t, columns.lat, columns.lon, columns.alt, columns.speed, columns.acc, req.me?.id ?? null],
       );
       saved = inserted.rowCount;
+      if (saved > 0) noteEdit(req.rider.id, columns.t);
+      // И при повторе пачки: в прошлый раз сервер мог упасть, когда точки уже записались, а пометка ещё нет.
+      await reopenSettled(req.rider.id, columns.t);
       // Новые точки: архив катания пересчитает задетые дни после ответа телефону (archive-store.js).
       if (saved > 0) rideArchive.note(req.rider.id, columns.t);
     }
@@ -607,6 +610,83 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     if (!counting.has(key)) counting.set(key, work().finally(() => counting.delete(key)));
     return counting.get(key);
   }
+
+  // Когда к какому часу трека профиля пришли новые точки: порядковый номер последней пачки. Пока у отрезка номер
+  // прежний, посчитанное верно, и базу можно не спрашивать: иначе зачёт на 16 человек — это сотни запросов на экран.
+  const edits = new Map(); // профиль → (час с 1970 → номер)
+  let editNumber = 0;
+  function noteEdit(riderId, times) {
+    editNumber += 1;
+    if (!edits.has(riderId)) edits.set(riderId, new Map());
+    const hours = edits.get(riderId);
+    for (const t of times) hours.set(Math.floor(t / 3600), editNumber);
+  }
+  function lastEdit(riderId, from, to) {
+    const hours = edits.get(riderId);
+    let last = 0;
+    if (hours) for (let hour = Math.floor(from / 3600); hour <= Math.floor(to / 3600); hour += 1) last = Math.max(last, hours.get(hour) ?? 0);
+    return last;
+  }
+  // Точки могли поменять и мимо сервера (руками в базе): раз в минуту посчитанное всё же сверяется с базой.
+  const TRUST_MS = 60_000;
+
+  const riderIds = new Map(); // участник → профиль: не меняется
+  async function riderOf(participantId) {
+    if (!riderIds.has(participantId)) {
+      const found = await db.query("select rider_id from participants where id = $1", [participantId]);
+      riderIds.set(participantId, found.rows[0].rider_id);
+    }
+    return riderIds.get(participantId);
+  }
+
+  /**
+   * Посчитанное по точкам участника за отрезок [from, to] (секунды с 1970). Пересчитывается, только когда изменились
+   * сами точки отрезка. kind различает расчёты, count получает точки и возвращает итог.
+   */
+  async function trackStats(kind, participantId, from, to, cup, count) {
+    const riderId = await riderOf(participantId);
+    const key = `${kind}|${participantId}|${from}|${to}|${cup.geofence}`;
+    // Номер берётся до чтения точек: пачка, пришедшая во время расчёта, сделает его устаревшим.
+    const edit = lastEdit(riderId, from, to);
+    const cached = statsCache.get(key);
+    if (cached && cached.edit === edit && performance.now() - cached.checkedAt < TRUST_MS) return cached.stats;
+    return shared(`${key}|${edit}`, async () => {
+      const range = "rider_id = $1 and ts >= to_timestamp($2) and ts <= to_timestamp($3)";
+      const checkedAt = performance.now();
+      const mark = (
+        await db.query(`select count(*)::int as count, extract(epoch from max(ts))::float8 as last from track_points where ${range}`, [riderId, from, to])
+      ).rows[0];
+      if (cached && cached.count === mark.count && cached.last === mark.last) {
+        Object.assign(cached, { edit, checkedAt });
+        return cached.stats;
+      }
+      const loaded = mark.count > 0 ? (await db.query(`select ${POINT_COLUMNS} from track_points where ${range} order by ts`, [riderId, from, to])).rows : [];
+      const stats = count(loaded);
+      statsCache.set(key, { count: mark.count, last: mark.last, edit, checkedAt, stats });
+      if (statsCache.size > 2000) statsCache.delete(statsCache.keys().next().value);
+      return stats;
+    });
+  }
+
+  const daySpans = new Map(); // «пояс|дата» → [начало, конец) дня в секундах
+  async function daySpan(date, timezone) {
+    const key = `${timezone}|${date}`;
+    if (!daySpans.has(key)) {
+      const found = await db.query(
+        `select extract(epoch from ($1::date::timestamp at time zone $2))::float8 as start,
+                extract(epoch from (($1::date + 1)::timestamp at time zone $2))::float8 as finish`,
+        [date, timezone],
+      );
+      if (daySpans.size > 1000) daySpans.clear();
+      daySpans.set(key, found.rows[0]);
+    }
+    return daySpans.get(key);
+  }
+  // Последняя миллисекунда дня: точки пишутся с точностью до долей секунды, следующий день начинается с новой.
+  const oneDay = async (kind, participantId, date, cup, count) => {
+    const { start, finish } = await daySpan(date, cup.timezone);
+    return trackStats(kind, participantId, start, finish - 0.001, cup, count);
+  };
 
   // --- Итоги по набору точек: скорость, перепад, спуски и пройденные трассы.
   function summarize(rows, cup) {
@@ -645,27 +725,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     "extract(epoch from ts)::float8 as t, lat, lon, coalesce(altitude_m, 0)::float8 as alt, coalesce(speed_mps, -1)::float8 as speed";
 
   // --- Итоги участника за отрезок времени (секунды с 1970): по ним считаются дуэли.
-  const rangeStats = (participantId, from, to, cup) =>
-    shared(`${participantId}|${from}|${to}|${cup.geofence}`, () => countRange(participantId, from, to, cup));
-
-  async function countRange(participantId, from, to, cup) {
-    const range = "ts >= to_timestamp($2) and ts <= to_timestamp($3)";
-    const mark = await db.query(
-      `select count(*)::int as count, extract(epoch from max(ts))::float8 as last from track_points where ${TRACK_OF} and ${range}`,
-      [participantId, from, to],
-    );
-    const key = `${participantId}|${from}|${to}|${cup.geofence}`;
-    const cached = statsCache.get(key);
-    if (cached && cached.count === mark.rows[0].count && cached.last === mark.rows[0].last) return cached.stats;
-    const loaded = await db.query(
-      `select ${POINT_COLUMNS} from track_points where ${TRACK_OF} and ${range} order by ts`,
-      [participantId, from, to],
-    );
-    const stats = summarize(loaded.rows, cup);
-    statsCache.set(key, { count: mark.rows[0].count, last: mark.rows[0].last, stats });
-    if (statsCache.size > 2000) statsCache.delete(statsCache.keys().next().value);
-    return stats;
-  }
+  const rangeStats = (participantId, from, to, cup) => trackStats("range", participantId, from, to, cup, (rows) => summarize(rows, cup));
 
   /** Точки участника за день, одна на окно sampleSeconds, по времени. Вне территории кубка — только если она не включена. */
   async function dayPoints(participantId, date, cup, sampleSeconds) {
@@ -680,28 +740,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   }
 
   // --- Итоги дня участника по его треку. Пересчитываются, только когда пришли новые точки.
-  const dayStats = (participantId, date, cup) =>
-    shared(`${participantId}|${date}|${cup.geofence}|${cup.timezone}`, () => countDay(participantId, date, cup));
-
-  async function countDay(participantId, date, cup) {
-    const range = `ts >= ($2::date::timestamp at time zone $3) and ts < (($2::date + 1)::timestamp at time zone $3)`;
-    const mark = await db.query(
-      `select count(*)::int as count, extract(epoch from max(ts))::float8 as last from track_points where ${TRACK_OF} and ${range}`,
-      [participantId, date, cup.timezone],
-    );
-    const key = `${participantId}|${date}|${cup.geofence}`;
-    const cached = statsCache.get(key);
-    if (cached && cached.count === mark.rows[0].count && cached.last === mark.rows[0].last) return cached.stats;
-
-    const loaded = await db.query(
-      `select ${POINT_COLUMNS} from track_points where ${TRACK_OF} and ${range} order by ts`,
-      [participantId, date, cup.timezone],
-    );
-    const stats = summarize(loaded.rows, cup);
-    statsCache.set(key, { count: mark.rows[0].count, last: mark.rows[0].last, stats });
-    if (statsCache.size > 2000) statsCache.delete(statsCache.keys().next().value);
-    return stats;
-  }
+  const dayStats = (participantId, date, cup) => oneDay("day", participantId, date, cup, (rows) => summarize(rows, cup));
 
   async function today(cup) {
     const now = await db.query("select to_char((now() at time zone $1)::date, 'YYYY-MM-DD') as date", [cup.timezone]);
@@ -719,20 +758,34 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     return { dayNumber: number, multiplier: number === cup.days ? rules.lastDayMultiplier : 1 };
   }
 
+  /** Дни, когда у участников есть точки: строки { participant_id, date } по датам. Прыжками по индексу, а не перебором всех точек. */
+  async function trackDates(participantIds, timezone, from, until) {
+    const found = await db.query(
+      `with recursive steps as (
+         select p.id, p.rider_id,
+                (select min(t.ts) from track_points t where t.rider_id = p.rider_id and t.ts >= ($3::date::timestamp at time zone $2)) as ts
+         from participants p where p.id = any($1::uuid[])
+         union all
+         select s.id, s.rider_id,
+                (select min(t.ts) from track_points t
+                 where t.rider_id = s.rider_id and t.ts >= (((s.ts at time zone $2)::date + 1)::timestamp at time zone $2))
+         from steps s where s.ts is not null and (s.ts at time zone $2)::date < $4::date
+       )
+       select id as participant_id, to_char((ts at time zone $2)::date, 'YYYY-MM-DD') as date
+       from steps where ts is not null and (ts at time zone $2)::date <= $4::date order by 2`,
+      [participantIds, timezone, from, until],
+    );
+    return found.rows;
+  }
+
   /** Дни, которые идут в зачёт на дату until включительно. */
   async function countedDates(cup, people, until) {
     if (cup.starts_on) {
       const count = Math.min(cup.days, daysBetween(cup.starts_on, until) + 1);
       return Array.from({ length: Math.max(count, 0) }, (_, index) => addDays(cup.starts_on, index));
     }
-    const found = await db.query(
-      `select distinct to_char((ts at time zone $2)::date, 'YYYY-MM-DD') as date
-       from track_points
-       where rider_id in (select rider_id from participants where id = any($1::uuid[])) and (ts at time zone $2)::date <= $3::date
-       order by date desc limit 14`,
-      [people.map((person) => person.id), cup.timezone, until],
-    );
-    return found.rows.map((row) => row.date).reverse();
+    const found = await trackDates(people.map((person) => person.id), cup.timezone, "1970-01-02", until);
+    return [...new Set(found.map((row) => row.date))].slice(-14);
   }
 
   /**
@@ -800,6 +853,37 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     return challengerWins ? duel.challenger_id : duel.opponent_id;
   }
 
+  /**
+   * Точки пришли после того, как итог дуэли или события уже подведён: телефон был без связи дольше, чем сервер ждёт.
+   * Итог помечается устаревшим (settled_at пусто) и пересчитывается при ближайшем обращении, поэтому день, отправленный
+   * вечером, даёт те же очки, что отправленный сразу. Сохранённый итог прошедшего кубка не меняется.
+   * Не меняется и итог с тем, кто вышел из группы: при удалении профиля его трек стёрт, считать заново не по чему.
+   * Событиям нужны и точки до начала: от них зависят «своя лучшая скорость» и «новая трасса».
+   */
+  async function reopenSettled(riderId, times) {
+    let first = Infinity;
+    let last = -Infinity;
+    for (const t of times) {
+      if (t < first) first = t;
+      if (t > last) last = t;
+    }
+    const unsaved = (cupId) => `not exists (select 1 from cup_results r where r.cup_id = ${cupId})`;
+    await db.query(
+      `update duels d set settled_at = null from participants p
+       where p.rider_id = $1 and p.id in (d.challenger_id, d.opponent_id) and d.status = 'finished'
+         and d.starts_at <= to_timestamp($3) and d.ends_at >= to_timestamp($2) and ${unsaved("d.cup_id")}
+         and not exists (select 1 from participants o where o.id in (d.challenger_id, d.opponent_id) and o.removed_at is not null)`,
+      [riderId, first, last],
+    );
+    await db.query(
+      `update events e set settled_at = null from participants p join cups c on c.group_id = p.group_id
+       where p.rider_id = $1 and p.removed_at is null and e.cup_id = c.id and e.status = 'finished'
+         and e.ends_at >= to_timestamp($2) and ${unsaved("c.id")}
+         and not exists (select 1 from participants o where o.id = e.leader_id and o.removed_at is not null)`,
+      [riderId, first],
+    );
+  }
+
   /** Двигает дуэли кубка: вызовы без ответа гаснут, закончившиеся получают итог. */
   async function refreshDuels(cup) {
     await db.query(
@@ -807,7 +891,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       [cup.id, duelRules.answerMinutes],
     );
     const due = await db.query(
-      `select ${DUEL_COLUMNS} from duels where cup_id = $1 and status = 'active' and ends_at < now() - make_interval(secs => $2)`,
+      `select ${DUEL_COLUMNS}, xmin::text as version from duels
+       where cup_id = $1 and ((status = 'active' and ends_at < now() - make_interval(secs => $2)) or (status = 'finished' and settled_at is null))`,
       [cup.id, duelRules.settleDelaySeconds],
     );
     if (due.rows.length === 0) return;
@@ -817,17 +902,18 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       const lasts = await db.query(
         `select p.id as participant_id, extract(epoch from max(t.ts))::float8 as last
          from participants p join track_points t on t.rider_id = p.rider_id
-         where p.id = any($1::uuid[]) group by p.id`,
-        [[duel.challenger_id, duel.opponent_id]],
+         where p.id = any($1::uuid[]) and t.ts >= to_timestamp($2) group by p.id`,
+        [[duel.challenger_id, duel.opponent_id], duel.ends_at],
       );
       const seen = new Map(lasts.rows.map((row) => [row.participant_id, row.last]));
       const complete = [duel.challenger_id, duel.opponent_id].every((id) => (seen.get(id) ?? 0) >= duel.ends_at);
-      if (!complete && now < duel.ends_at + duelRules.waitForTracksMinutes * 60) continue;
+      if (duel.status === "active" && !complete && now < duel.ends_at + duelRules.waitForTracksMinutes * 60) continue;
       const [challenger, opponent] = await duelValues(duel, cup);
+      // version: пока считали, могли прийти ещё точки — тогда строка изменилась, и итог подведёт следующий запрос.
       await db.query(
         `update duels set status = 'finished', winner_id = $2, challenger_value = $3, opponent_value = $4, settled_at = now()
-         where id = $1 and status = 'active'`,
-        [duel.id, duelWinner(duel, challenger, opponent), challenger, opponent],
+         where id = $1 and xmin::text = $5`,
+        [duel.id, duelWinner(duel, challenger, opponent), challenger, opponent, duel.version],
       );
     }
   }
@@ -1316,7 +1402,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const ids = people.map((person) => person.id);
 
     const due = await db.query(
-      `select ${EVENT_COLUMNS} from events where cup_id = $1 and status = 'active' and ends_at < now() - make_interval(secs => $2)`,
+      `select ${EVENT_COLUMNS}, xmin::text as version from events
+       where cup_id = $1 and ((status = 'active' and ends_at < now() - make_interval(secs => $2)) or (status = 'finished' and settled_at is null))`,
       [cup.id, eventRules.settleDelaySeconds],
     );
     const ready = await db.query(
@@ -1335,11 +1422,12 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
         [ids, event.starts_at, event.ends_at],
       );
       const complete = lasts.rows.every((row) => !row.inside || row.last >= event.ends_at);
-      if (!complete && now < event.ends_at + eventRules.waitForTracksMinutes * 60) continue;
+      if (event.status === "active" && !complete && now < event.ends_at + eventRules.waitForTracksMinutes * 60) continue;
       const entries = await eventEntries(cup, people, event);
-      await db.query("update events set status = 'finished', results = $2, settled_at = now() where id = $1 and status = 'active'", [
+      await db.query("update events set status = 'finished', results = $2, settled_at = now() where id = $1 and xmin::text = $3", [
         event.id,
         JSON.stringify({ awards: eventAwards(event, entries), entries }),
+        event.version,
       ]);
     }
 
@@ -1766,11 +1854,16 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     return points;
   }
 
-  // --- Повтор дня: треки всех участников, по точке раз в 5 секунд (для анимации на 3D-модели).
-  app.get("/v1/replay", auth, async (req, res) => {
+  // Вечером повтор и итоги дня открывают все разом, а ответ у всех один: одновременные запросы ждут один расчёт.
+  const forEveryone = (name, build) => async (req, res) => {
     const cup = await loadCup(req.me.cup_id);
-    const people = await loadPeople(cup.id);
     const date = cleanDate(req.query.date) ?? (await today(cup));
+    res.json(await shared(`${name}|${cup.id}|${date}`, () => build(cup, date)));
+  };
+
+  // --- Повтор дня: треки всех участников, по точке раз в 5 секунд (для анимации на 3D-модели).
+  app.get("/v1/replay", auth, forEveryone("replay", async (cup, date) => {
+    const people = await loadPeople(cup.id);
     const range = `ts >= ($2::date::timestamp at time zone $3) and ts < (($2::date + 1)::timestamp at time zone $3)`;
     const tracks = [];
     for (const person of people) {
@@ -1786,14 +1879,12 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       );
       if (points.length > 0) tracks.push({ id: person.id, name: person.name, points });
     }
-    res.json({ date, tracks });
-  });
+    return { date, tracks };
+  }));
 
   // --- Итоги дня для вечерней церемонии.
-  app.get("/v1/ceremony", auth, async (req, res) => {
-    const cup = await loadCup(req.me.cup_id);
+  app.get("/v1/ceremony", auth, forEveryone("ceremony", async (cup, date) => {
     const people = await loadPeople(cup.id);
-    const date = cleanDate(req.query.date) ?? (await today(cup));
     await refreshDuels(cup);
     await refreshEvents(cup, people);
     await refreshGames(cup, people);
@@ -1853,7 +1944,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       });
     }
 
-    res.json({
+    return {
       date,
       dayNumber: day.dayNumber,
       antiprizes: antiprizes(antiRiders, rules.evening.antiprizes, trackRules.movingSpeed),
@@ -1876,8 +1967,8 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       pairs: day.pairs,
       standings: standing.rows.slice(0, 3).map((row) => ({ name: row.name, points: row.points, place: row.place })),
       jerseys: Object.fromEntries(Object.entries(standing.jerseys).map(([key, id]) => [key, id ? names.get(id) ?? "?" : null])),
-    });
-  });
+    };
+  }));
 
   /**
    * Пары парного дня: случайные, но одни и те же весь день (порядок задаёт хеш кубка и даты).
@@ -2106,26 +2197,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
   }
 
   const seasonDayStats = (participantId, date, cup) =>
-    shared(`season|${participantId}|${date}|${cup.geofence}|${cup.timezone}`, () => countSeasonDay(participantId, date, cup));
-
-  async function countSeasonDay(participantId, date, cup) {
-    const range = `ts >= ($2::date::timestamp at time zone $3) and ts < (($2::date + 1)::timestamp at time zone $3)`;
-    const mark = await db.query(
-      `select count(*)::int as count, extract(epoch from max(ts))::float8 as last from track_points where ${TRACK_OF} and ${range}`,
-      [participantId, date, cup.timezone],
-    );
-    const key = `season|${participantId}|${date}|${cup.geofence}`;
-    const cached = statsCache.get(key);
-    if (cached && cached.count === mark.rows[0].count && cached.last === mark.rows[0].last) return cached.stats;
-    const loaded = await db.query(
-      `select ${POINT_COLUMNS} from track_points where ${TRACK_OF} and ${range} order by ts`,
-      [participantId, date, cup.timezone],
-    );
-    const stats = seasonDay(loaded.rows, resorts, trackRules, !cup.geofence);
-    statsCache.set(key, { count: mark.rows[0].count, last: mark.rows[0].last, stats });
-    if (statsCache.size > 2000) statsCache.delete(statsCache.keys().next().value);
-    return stats;
-  }
+    oneDay("season", participantId, date, cup, (rows) => seasonDay(rows, resorts, trackRules, !cup.geofence));
 
   const resortInfo = new Map(resorts.map((resort) => [resort.id, resort]));
   const trailInfo = new Map(resorts.flatMap((resort) => resort.info.map((trail) => [trail.id, { ...trail, resort: resort.id }])));
@@ -2139,15 +2211,9 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const now = await today(cup);
     const { from, to } = seasonRange(cup, now);
     const until = to < now ? to : now;
-    const found = await db.query(
-      `select p.id as participant_id, to_char((t.ts at time zone $2)::date, 'YYYY-MM-DD') as date
-       from participants p join track_points t on t.rider_id = p.rider_id
-       where p.id = any($1::uuid[]) and (t.ts at time zone $2)::date between $3::date and $4::date
-       group by 1, 2 order by 2`,
-      [people.map((person) => person.id), cup.timezone, from, until],
-    );
+    const found = await trackDates(people.map((person) => person.id), cup.timezone, from, until);
     const days = new Map();
-    for (const row of found.rows) {
+    for (const row of found) {
       const day = await seasonDayStats(row.participant_id, row.date, cup);
       if (!days.has(row.participant_id)) days.set(row.participant_id, []);
       days.get(row.participant_id).push({ date: row.date, day });

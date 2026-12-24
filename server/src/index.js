@@ -7,8 +7,11 @@ const version = process.env.APP_VERSION ?? "dev";
 
 // Без DATABASE_URL сервер стартует, но /health покажет db: false.
 const db = process.env.DATABASE_URL
-  ? new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 3000 })
+  ? new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 10_000 })
   : null;
+// База перезапустилась или связь с ней оборвалась: пул заводит новые соединения сам. Без обработчика такое событие
+// останавливает весь сервер.
+db?.on("error", (error) => console.error(`Соединение с базой оборвалось: ${error.message}`));
 
 // База в соседнем контейнере может подняться позже сервера: ждём её до минуты.
 if (db) {
@@ -61,8 +64,11 @@ const server = app.listen(port, () => {
   console.log(`Idre Cup server ${version} слушает порт ${port}`);
 });
 
+// Обновление посреди дня: начатые запросы доводятся до ответа, но не дольше пяти секунд.
 async function shutdown() {
-  server.close();
+  const closed = new Promise((resolve) => server.close(resolve));
+  server.closeIdleConnections();
+  await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 5000))]);
   if (db) await db.end();
   process.exit(0);
 }
