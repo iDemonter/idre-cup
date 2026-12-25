@@ -1,4 +1,6 @@
+#if canImport(CoreLocation)
 import CoreLocation
+#endif
 import Foundation
 
 /// Одна точка трека: то, что приходит от GPS раз в секунду.
@@ -20,20 +22,6 @@ struct TrackPoint: Equatable {
         self.altitude = altitude
         self.speed = speed
         self.accuracy = accuracy
-    }
-
-    init(_ location: CLLocation) {
-        time = location.timestamp
-        latitude = location.coordinate.latitude
-        longitude = location.coordinate.longitude
-        // Без высоты (в помещении, по Wi-Fi) телефон отдаёт любое число: 0 значит «неизвестна», разбор возьмёт последнюю.
-        altitude = location.verticalAccuracy > 0 ? location.altitude : 0
-        speed = location.speed
-        accuracy = location.horizontalAccuracy
-    }
-
-    var coordinate: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 
     /// Расстояние по земле до другой точки, м.
@@ -63,66 +51,33 @@ struct TrackPoint: Equatable {
         else {
             return nil
         }
+        // Испорченная строка: такое число уронило бы отправку на сервер.
+        guard [seconds, latitude, longitude, altitude, speed, accuracy].allSatisfy(\.isFinite),
+              seconds > 0, abs(latitude) <= 90, abs(longitude) <= 180
+        else {
+            return nil
+        }
         self.init(time: Date(timeIntervalSince1970: seconds), latitude: latitude, longitude: longitude, altitude: altitude, speed: speed, accuracy: accuracy)
     }
 }
 
-/// Треки на телефоне: один файл на день, точки дописываются в конец.
-/// Так ничего не теряется, если приложение закрыли или связь пропала.
-final class TrackStore {
-    private let folder: URL
-    private var handle: FileHandle?
-    private var openDay: String?
-
-    init() {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        folder = base.appendingPathComponent("tracks", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+#if canImport(CoreLocation)
+extension TrackPoint {
+    init(_ location: CLLocation) {
+        self.init(
+            // До миллисекунд, как в файле: иначе после перезапуска последняя точка ушла бы на сервер ещё раз.
+            time: Date(timeIntervalSince1970: (location.timestamp.timeIntervalSince1970 * 1_000).rounded() / 1_000),
+            latitude: location.coordinate.latitude,
+            longitude: location.coordinate.longitude,
+            // Без высоты (в помещении, по Wi-Fi) телефон отдаёт любое число: 0 значит «неизвестна», разбор возьмёт последнюю.
+            altitude: location.verticalAccuracy > 0 ? location.altitude : 0,
+            speed: location.speed,
+            accuracy: location.horizontalAccuracy
+        )
     }
 
-    /// Имя дня по местному времени: 2027-01-03.
-    static func dayName(_ date: Date) -> String {
-        formatter.string(from: date)
-    }
-
-    /// Один на всех: имя дня спрашивают у каждой точки, дважды в секунду.
-    private static let formatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .autoupdatingCurrent
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
-
-    /// Точки нескольких дней перед указанным, по возрастанию времени.
-    func loadRecent(before date: Date, days: Int) -> [TrackPoint] {
-        (1...days).reversed().flatMap { back in
-            Calendar.current.date(byAdding: .day, value: -back, to: date).map { load(day: $0) } ?? []
-        }
-    }
-
-    func load(day: Date) -> [TrackPoint] {
-        let url = folder.appendingPathComponent(Self.dayName(day) + ".csv")
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
-        return text.split(separator: "\n").compactMap { TrackPoint(line: $0) }
-    }
-
-    func append(_ point: TrackPoint) {
-        let day = Self.dayName(point.time)
-        if day != openDay {
-            try? handle?.close()
-            handle = nil
-            let url = folder.appendingPathComponent(day + ".csv")
-            if !FileManager.default.fileExists(atPath: url.path) {
-                FileManager.default.createFile(atPath: url.path, contents: nil)
-            }
-            handle = try? FileHandle(forWritingTo: url)
-            _ = try? handle?.seekToEnd()
-            openDay = day
-        }
-        if let data = (point.line + "\n").data(using: .utf8) {
-            try? handle?.write(contentsOf: data)
-        }
+    var coordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 }
+#endif

@@ -130,6 +130,7 @@ struct RootView: View {
             }
             await session.start()
             // Пока приложение живо (в том числе в фоне во время записи), трек уходит на сервер раз в полминуты.
+            // В кармане — раз в минуту: каждый обмен будит модем, а он ест батарею заметнее любых расчётов.
             while !Task.isCancelled {
                 await session.sync(tracker)
                 // Заодно узнаём, не вызвал ли кто на дуэль: на вкладке загорится точка.
@@ -141,7 +142,8 @@ struct RootView: View {
                 live.sync(tracker: tracker, session: session)
                 // Место и очки на часах обновляются вместе с рейтингом.
                 PhoneLink.shared.trackerChanged()
-                try? await Task.sleep(for: .seconds(30))
+                let isInPocket = UIApplication.shared.applicationState == .background
+                try? await Task.sleep(for: .seconds(isInPocket ? 60 : 30))
             }
         }
         // Достали телефон после долгого обеда: запись просыпается сразу, не дожидаясь движения.

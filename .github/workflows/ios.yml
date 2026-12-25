@@ -82,6 +82,23 @@ jobs:
               exit 1
             }
 
+      - name: Тесты записи и разбора трека
+        run: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          print([d['udid'] for runtime, group in sorted(devices.items()) if 'iOS' in runtime for d in group if d['name'].startswith('iPhone')][-1])
+          ")
+          xcodebuild test \
+            -project app/IdreCup.xcodeproj \
+            -scheme IdreCupTests \
+            -destination "platform=iOS Simulator,id=$DEVICE" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|Разбор|Executed|error:|TEST" || {
+              grep -E 'error:' test.log | sort -u | head -20 | sed -E 's#^#::error::#'
+              exit 1
+            }
+
       # Телефон показывает спуски сам, очки считает сервер: разбор трека обязан совпадать.
       - name: Разбор трека одинаков на телефоне и на сервере
         run: |

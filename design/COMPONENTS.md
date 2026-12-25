@@ -459,7 +459,7 @@
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
-| RecordBar | Состояние: Идёт / Дремлет / Пауза (в коде ещё «Нет сигнала GPS») | `app/IdreCup/RecordBar.swift` | есть | [97:568](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-568) |
+| RecordBar | Состояние: Идёт / Дремлет / Пауза / Неточное место (в коде ещё «Нет сигнала GPS») | `app/IdreCup/RecordBar.swift` | есть | [97:568](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-568) |
 | RideCard | Сейчас: Подъём / Спуск | `app/IdreCup/RideCard.swift` | есть | [97:595](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-595) |
 | DayFacts | — | `app/IdreCup/RideCard.swift` · `DayFacts` (вместо RecordingCard); в `HomeScreen` по треку телефона, в `PastDayScreen` по записи дня с сервера | есть | [97:596](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-596) |
 | PisteStatus | Статус: Открыта / Закрыта / Нет данных | `app/IdreCup/SlopeStatus.swift` · `OpenStatusLabel` | есть | [97:618](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-618) |
