@@ -86,6 +86,8 @@ final class Session: ObservableObject {
     /// Токен задан параметром запуска (снимки экрана): в связку ключей его не кладём.
     private var isTokenTemporary = false
     private var uploadedUntil: Double?
+    /// Когда спросить сервер, на месте ли отправленное.
+    private var nextTrackCheck = Date.distantPast
     private var isSyncing = false
     private var avatars = NSCache<NSString, UIImage>()
     private let apple = AppleSignIn()
@@ -1152,13 +1154,14 @@ final class Session: ObservableObject {
         isSyncing = true
         defer { isSyncing = false }
 
-        let key = "uploadedUntil-\(owner)"
         let mark = UploadMark(defaults: defaults)
         // До сети: если весь первый день не будет связи, утром он всё равно уйдёт на сервер.
         if let rider = profile?.id, mark.claim(rider) { uploadedUntil = nil }
         if uploadedUntil == nil {
-            if defaults.object(forKey: key) != nil {
-                uploadedUntil = mark.start(for: owner, known: defaults.double(forKey: key))
+            // Запуск или вход: сверяемся сразу, дальше раз в час.
+            nextTrackCheck = .distantPast
+            if let sent = mark.sent(for: owner) {
+                uploadedUntil = mark.start(for: owner, known: sent)
             } else if let reply: TracksReply = try? await api.send("GET", "/v1/tracks/last") {
                 uploadedUntil = mark.start(for: owner, known: reply.last)
             } else {
@@ -1169,12 +1172,24 @@ final class Session: ObservableObject {
         // Не больше пяти пачек за раз, чтобы не держать связь слишком долго.
         for _ in 0..<5 {
             let batch = tracker.points(after: uploadedUntil ?? 0, limit: 2_000)
-            guard let lastPoint = batch.last else { return }
+            guard let until = batch.last?.time.timeIntervalSince1970 else { break }
             let rows = batch.map { [$0.time.timeIntervalSince1970, $0.latitude, $0.longitude, $0.altitude, $0.speed, $0.accuracy] }
-            guard let _: TracksReply = try? await api.send("POST", "/v1/tracks", body: ["points": rows]) else { return }
-            uploadedUntil = lastPoint.time.timeIntervalSince1970
-            defaults.set(uploadedUntil, forKey: key)
-            if batch.count < 2_000 { return }
+            guard let reply: TracksReply = try? await api.send("POST", "/v1/tracks", body: ["points": rows]) else { return }
+            uploadedUntil = until
+            mark.accept(until: until, count: batch.count, saved: reply.saved, last: reply.last, for: owner)
+            if batch.count < 2_000 { break }
+        }
+
+        // Базу сервера могли вернуть из копии: принятого после неё там уже нет, хотя телефон считает его отправленным.
+        let known = mark.known(for: owner)
+        guard !known.isEmpty, Date() >= nextTrackCheck else { return }
+        let times = known.map { String(format: "%.3f", $0) }.joined(separator: ",")
+        if let reply: TracksReply = try? await api.send("GET", "/v1/tracks/last?known=\(times)") {
+            nextTrackCheck = Date().addingTimeInterval(3_600)
+            // Отметка отодвинута: следующий обмен начнёт с неё.
+            if mark.rewind(last: reply.last, for: owner) { uploadedUntil = nil }
+        } else {
+            nextTrackCheck = Date().addingTimeInterval(300)
         }
     }
 }

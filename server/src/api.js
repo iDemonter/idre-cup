@@ -598,9 +598,32 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     res.json({ received: points.length, saved, last: await lastPoint(req.rider.id) });
   });
 
+  // Последняя точка перед первой из known, которой в базе нет; все на месте — просто последняя.
+  // Миллисекунда запаса: прежние сборки приложения слали время до микросекунд, а помнят его до миллисекунд.
+  const lastBeforeGap = async (riderId, known) =>
+    (
+      await db.query(
+        `select extract(epoch from max(ts))::float8 as last from track_points
+         where rider_id = $1 and ts < coalesce(
+           (select to_timestamp(min(k.t)) from unnest($2::double precision[]) as k(t)
+            where not exists (
+              select 1 from track_points p
+              where p.rider_id = $1 and p.ts between to_timestamp(k.t - 0.001) and to_timestamp(k.t + 0.001))),
+           'infinity')`,
+        [riderId, known],
+      )
+    ).rows[0].last;
+
   // --- До какого времени сервер уже знает мой трек (после переустановки телефон шлёт только новое).
+  // known — времена точек, которые сервер этому телефону уже подтвердил: по ним видно, что базу вернули из копии.
+  // Одного last для этого мало: точки, пришедшие после возврата или с другого телефона, закрывают пропажу.
   app.get("/v1/tracks/last", riderAuth, async (req, res) => {
-    res.json({ last: await lastPoint(req.rider.id) });
+    const known = String(req.query.known ?? "")
+      .split(",")
+      .map(Number)
+      .filter((t) => t > 0 && t < 1e11)
+      .slice(0, 500);
+    res.json({ last: known.length > 0 ? await lastBeforeGap(req.rider.id, known) : await lastPoint(req.rider.id) });
   });
 
   const statsCache = new Map();
