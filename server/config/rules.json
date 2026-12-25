@@ -164,6 +164,21 @@
         "placeMeters": 250
       }
     },
+    "missions": {
+      "issueHour": 8,
+      "issueUntilHour": 12,
+      "minPeople": 4,
+      "minPlayers": 3,
+      "maxPlayers": 16,
+      "lobbyMinutes": 30,
+      "guessSeconds": 20,
+      "revealSeconds": 15,
+      "points": {
+        "done": 3,
+        "secret": 2,
+        "guessed": 1
+      }
+    },
     "antiprizes": {
       "kinds": [
         "lark",

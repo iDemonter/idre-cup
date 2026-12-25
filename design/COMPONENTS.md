@@ -336,19 +336,19 @@
 
 ## Предложение 19 (23.12.2026): игры на вечер
 
-Раздел Figma: [19 · Игры на вечер: «Блеф» и «Тайные задания»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=284-9944), компоненты — на [листе «игры на вечер»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=282-1183). Поведение — [docs/spec-additions-party-2026-12.md](../docs/spec-additions-party-2026-12.md). «Блеф» в коде, «Тайные задания» — пока только макеты. Экраны «Блефа» — `BluffScreen.swift`, снимки без сервера — `-section evening -groupsDemo admin -bluffDemo truth|lobby|lie|hero|pick|reveal|results`. Со снимками макеты ещё не сверены. Экраны телевизора в макете уменьшены до 45 %, настоящий размер — 1920×1080. QR-код — пример.
+Раздел Figma: [19 · Игры на вечер: «Блеф» и «Тайные задания»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=284-9944), компоненты — на [листе «игры на вечер»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=282-1183). Поведение — [docs/spec-additions-party-2026-12.md](../docs/spec-additions-party-2026-12.md). Обе игры в коде. Экраны «Блефа» — `BluffScreen.swift`, снимки без сервера — `-section evening -groupsDemo admin -bluffDemo truth|lobby|lie|hero|pick|reveal|results`. Экраны «Тайных заданий» — `MissionsScreen.swift`, снимки — `-section evening -groupsDemo admin -missionsDemo lobby|guess|reveal|results`; карточка на «Главной» — `-section day -nearDemo YES -groupsDemo admin -missionDemo sealed|open|done`. Со снимками макеты ещё не сверены. Экраны телевизора в макете уменьшены до 45 %, настоящий размер — 1920×1080. QR-код — пример.
 
 | Компонент Figma | Варианты | Где в коде | Статус | Узел |
 |---|---|---|---|---|
 | PartyGameCard | —, свойства «Символ», «Название», «Правило», «Подробности», «Кнопка видна» | `PartyParts.swift` · `PartyGameCard` (в `EveningScreen`) | есть | [282:1196](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=282-1196) |
 | RoundHeader | — | `PartyParts.swift` · `RoundHeader`; справа меню «…» | есть | [282:1203](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=282-1203) |
 | BluffOption | Состояние: Обычный / Выбран / Свой / Правда / Ложь | `PartyParts.swift` · `BluffOption`; в «Тайных заданиях» — выбор человека | есть | [282:1230](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=282-1230) |
-| PlayerChip | Состояние: Думает / Готов | `PartyParts.swift` · `PlayerChip` | есть | [282:1245](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=282-1245) |
-| MissionCard | Состояние: Запечатано / Открыто / Выполнено | `HomeScreen.swift`, под записью | новое | [282:1279](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=282-1279) |
+| PlayerChip | Состояние: Думает / Готов / В игре | `PartyParts.swift` · `PlayerChip` | есть | [282:1245](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=282-1245) |
+| MissionCard | Состояние: Запечатано / Открыто / Выполнено | `MissionCard.swift` · `MissionCard` (в `HomeScreen`, под записью) | есть | [282:1279](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=282-1279) |
 | TVPlayer | Состояние: Думает / Готов | `server/src/pages/tv.html` | есть | [282:1294](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=282-1294) |
 | TVAnswer | Состояние: Обычный / Ложь / Правда | `server/src/pages/tv.html` | есть | [282:1306](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=282-1306) |
 
-Строка итогов игры (GameRow) — `PartyParts.swift` · `PartyResultRow`. Страница гостя в браузере — `server/src/pages/play.html`.
+Общие части экранов обеих игр — `PartyParts.swift`: `PartyPage`, `PartyTitle`, `PartyShareRow`, `PartyPeopleGrid`. Строка итогов игры (GameRow) — `PartyResultRow` там же. Добавлены макеты «Тайных заданий»: [сбор](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=300-11602), [раскрытие у ведущего](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=300-11785), [сбор на телевизоре](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=300-11710). Страница гостя в браузере — `server/src/pages/play.html`.
 
 «Реакция» из приложения убрана; на сервере она остаётся для старых сборок. Её кадры на странице «Экраны — сейчас» устарели.
 

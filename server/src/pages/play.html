@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Блеф</title>
+<title>Игра на вечер</title>
 <style>
   /* Цвета и размеры — токены приложения (design/tokens.json), тема — по настройке телефона. */
   :root { color-scheme: light dark; --base:#f2f5fc; --surface:#fff; --raised:#e6ebf7; --border:#d3daee; --text:#0b1026; --muted:#4b5680; --faint:#7a84aa;
@@ -51,7 +51,7 @@
 </style>
 </head>
 <body>
-<header><p class="over" id="over">Блеф</p><div id="clock"></div></header>
+<header><p class="over" id="over">Игра</p><div id="clock"></div></header>
 <div id="bar" hidden><i></i></div>
 <main id="main"><p>Подключаемся…</p></main>
 <p class="error" id="error" role="alert" hidden></p>
@@ -67,7 +67,7 @@ const store = {
   get key() { try { return localStorage.getItem("bluff:" + code) || memory; } catch { return memory; } },
   set key(value) { memory = value; try { localStorage.setItem("bluff:" + code, value); } catch {} },
 };
-let game = null;
+let game = null; // партия «Блефа» или «Тайных заданий»: сервер присылает одну из них
 let drawn = "";
 let editing = false; // человек переписывает уже отправленный ответ
 let draft = ""; // набранное: отказ сервера («слишком близко к правде») не стирает текст
@@ -86,7 +86,7 @@ async function call(step, body) {
   const data = await reply.json().catch(() => ({}));
   if (!reply.ok) throw Object.assign(new Error(data.message || "Не получилось. Попробуйте ещё раз"), { code: data.error, shown: true });
   if (data.key) store.key = data.key;
-  if (mine === order || body) { game = data.bluff; order = Math.max(order, mine); render(); }
+  if (mine === order || body) { game = data.missions ? { ...data.missions, isMissions: true } : data.bluff; order = Math.max(order, mine); render(); }
 }
 const errorBox = byId("error");
 /** Ошибка стоит под полем, которого касается; без поля — под экраном. */
@@ -138,6 +138,7 @@ function screen() {
     return ["name", '<div class="push"></div><p class="over accent">Игра ' + esc(game.code) + "</p><h1>Как вас зовут?</h1><p>Это имя увидят все на телевизоре. Регистрация и приложение не нужны.</p>" +
       field("text", "", "Имя", 24) + '<button data-step="join">Войти в игру</button><div class="push"></div>'];
   }
+  if (game.isMissions) return missionScreen();
   if (game.phase === "lobby") {
     const mine = game.mine;
     if (!mine) return ["wait", "<h1>Вы в игре</h1><p>Ждём остальных.</p>"];
@@ -177,13 +178,37 @@ function screen() {
   return [key + game.reveal.current, gain + ask + options(items)];
 }
 
+/** «Тайные задания»: гость только угадывает, своего задания у него нет. */
+function missionScreen() {
+  if (game.phase === "lobby") {
+    return ["wait", "<h1>Вы в игре</h1><p>Утром каждый участник кубка получил секретное задание. Сейчас будем угадывать, кто что выполнял.</p>"];
+  }
+  if (game.phase === "finished") {
+    const rows = (game.results || []).map((row) => '<div class="row' + (row.id === game.me.id ? " me" : "") + '"><span>' + row.place + ". " + esc(row.name) + "</span><span>" + row.score + "</span></div>");
+    const missed = (game.failed || []).map((item) => "<div><h2>" + esc(item.text) + "</h2><p>Задание: " + esc(item.author.name) + "</p></div>");
+    return ["finished", "<h1>Итоги</h1>" + (rows.length ? '<div class="card">' + rows.join("") + "</div>" : "<p>Игра закрыта.</p>") +
+      (missed.length ? '<div class="card"><p class="over">Не выполнено</p>' + missed.join("") + "</div>" : "")];
+  }
+  const ask = "<h1>" + esc(game.text) + "</h1>";
+  const key = game.phase + game.round;
+  if (game.phase === "guess") {
+    const list = game.people.map((person) => '<button class="option' + (person.id === game.picked ? " on" : "") + '" data-pick="' + esc(person.id) + '"' + (game.canPick ? "" : " disabled") + ">" + esc(person.name) + "</button>");
+    return [key + game.picked, '<p class="over">Чьё это задание?</p>' + ask + options(list) + "<p>" + (game.canPick ? "Выбор можно поменять, пока идёт время. Того, кто назван в задании, в списке нет." : "В этот раз выбирать не из кого: ждём остальных.") + "</p>"];
+  }
+  const { author, guessed, voters } = game.reveal;
+  return [key, '<p class="over accent">+' + game.gain.points + "</p><h1>Это " + esc(author.name) + "</h1><p>" + esc(game.text) + "</p>" +
+    '<div class="card"><p class="over">Догадались ' + guessed.length + " из " + voters + "</p>" + (guessed.length ? "<h2>" + esc(names(guessed)) + "</h2>" : "") + "</div>"];
+}
+
 function render() {
   if (!game) return;
   // Новый шаг игры: недописанное и ошибка прошлого шага больше не нужны.
   const now = game.id + game.phase + game.round;
   if (now !== stage) { stage = now; editing = false; draft = ""; complain(); }
-  const playing = ["lie", "pick", "reveal"].includes(game.phase);
-  byId("over").textContent = playing ? "Блеф · вопрос " + (game.round + 1) + " из " + game.rounds : "Блеф";
+  const playing = ["lie", "pick", "guess", "reveal"].includes(game.phase);
+  const [title, item] = game.isMissions ? ["Тайные задания", " · "] : ["Блеф", " · вопрос "];
+  document.title = title;
+  byId("over").textContent = playing ? title + item + (game.round + 1) + " из " + game.rounds : title;
   byId("clock").textContent = game.total ? Math.floor(game.left / 60) + ":" + String(game.left % 60).padStart(2, "0") : "";
   byId("bar").hidden = !game.total;
   if (game.total) byId("bar").firstElementChild.style.width = (100 * game.left) / game.total + "%";
@@ -193,10 +218,11 @@ function render() {
     drawn = key;
   }
   const waited = game.players.filter((player) => player.waits || player.ready);
-  const showLive = game.phase === "lobby" || ((game.phase === "lie" || game.phase === "pick") && game.me);
-  const title = !game.me ? "Уже играют" : game.phase === "lobby" ? "Готовы " + game.players.filter((player) => player.ready).length + " из " + game.players.length : "Ответили " + waited.filter((player) => player.ready).length + " из " + waited.length;
+  const showLive = game.phase === "lobby" || (["lie", "pick", "guess"].includes(game.phase) && game.me);
+  const here = game.isMissions && game.phase === "lobby"; // готовиться не к чему: кто вошёл, тот и играет
+  const head = here && game.me ? "В игре " + game.players.length : !game.me ? "Уже играют" : game.phase === "lobby" ? "Готовы " + game.players.filter((player) => player.ready).length + " из " + game.players.length : "Ответили " + waited.filter((player) => player.ready).length + " из " + waited.length;
   const list = game.phase === "lobby" ? game.players : waited;
-  const live = !showLive ? "" : '<div class="card"><p class="over">' + title + '</p><div class="names">' + list.map((player) => '<span class="' + (player.ready || !game.me ? "" : "off") + '">' + (player.ready && game.me ? "✓ " : "") + esc(player.name) + "</span>").join("") + "</div></div>";
+  const live = !showLive ? "" : '<div class="card"><p class="over">' + head + '</p><div class="names">' + list.map((player) => '<span class="' + (player.ready || here || !game.me ? "" : "off") + '">' + (player.ready && game.me ? "✓ " : "") + esc(player.name) + "</span>").join("") + "</div></div>";
   if (byId("live").innerHTML !== live) byId("live").innerHTML = live;
 }
 
@@ -205,7 +231,7 @@ document.addEventListener("click", (event) => {
   if (!button || button.disabled) return;
   const text = byId("text")?.value.trim() || "";
   if (button.dataset.edit !== undefined) { editing = true; render(); byId("text")?.focus(); return; }
-  if (button.dataset.pick) return void act("pick", { round: game.round, option: Number(button.dataset.pick) });
+  if (button.dataset.pick) return void act("pick", game.isMissions ? { round: game.round, person: button.dataset.pick } : { round: game.round, option: Number(button.dataset.pick) });
   const step = button.dataset.step;
   if (step === "another" || step === "skip") return void act("truth", { [step]: true });
   if (!text) { byId("text").focus(); return; }

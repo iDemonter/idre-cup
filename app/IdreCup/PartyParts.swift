@@ -11,6 +11,146 @@ extension View {
     }
 }
 
+/// Экран игры: содержимое прокручивается, кнопки всегда под рукой.
+struct PartyPage<Content: View, Actions: View>: View {
+    /// Растянуть содержимое на весь экран: Spacer внутри ставит раскрытие по центру.
+    var fills = false
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        Group {
+            if fills {
+                GeometryReader { space in
+                    scroll(minHeight: space.size.height)
+                }
+            } else {
+                scroll(minHeight: nil)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: Spacing.m) {
+                actions()
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.s)
+            .background(Palette.base)
+        }
+    }
+
+    private func scroll(minHeight: CGFloat?) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.l) {
+                content()
+            }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.m)
+            .frame(minHeight: minHeight, alignment: .top)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+/// Заголовок экрана игры с крестиком справа.
+struct PartyTitle: View {
+    let overline: String
+    let name: String
+    let closeLabel: String
+    var isBusy = false
+    let close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(overline)
+                    .overlineStyle()
+                    .foregroundStyle(Palette.textSecondary)
+                Text(name)
+                    .font(Typo.largeTitle)
+                    .foregroundStyle(Palette.textPrimary)
+            }
+            Spacer(minLength: Spacing.s)
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Palette.textSecondary)
+                    .frame(width: 32, height: 32)
+                    .background(Palette.raised, in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isBusy)
+            .accessibilityLabel(closeLabel)
+        }
+    }
+}
+
+/// Три точки в шапке раунда.
+struct PartyMenuLabel: View {
+    var body: some View {
+        Image(systemName: "ellipsis")
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(Palette.textSecondary)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Ссылка на телевизор или для гостей: нажатие открывает «Поделиться».
+struct PartyShareRow: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    let link: URL
+
+    var body: some View {
+        ShareLink(item: link) {
+            HStack(spacing: Spacing.m) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.accentText)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(Typo.subheadline)
+                        .foregroundStyle(Palette.textPrimary)
+                    Text(detail)
+                        .font(Typo.caption1)
+                        .foregroundStyle(Palette.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            .partyCard()
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Сетка фишек игроков.
+struct PartyPeopleGrid<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: Spacing.s)], spacing: Spacing.m) {
+            content()
+        }
+    }
+}
+
+extension Session {
+    /// Участник кубка — со своей картинкой и цветом; гость — только имя.
+    func player(_ id: String, _ name: String) -> Person {
+        people.first { $0.id == id } ?? Person(id: id, name: name, isAdmin: false, avatar: nil)
+    }
+}
+
 /// Игра на вкладке «Вечер»: что это, на сколько человек и кнопка. Figma PartyGameCard 282:1196.
 /// Между текстом и кнопкой — итоги последней партии или пояснение.
 struct PartyGameCard<Extra: View>: View {
@@ -231,15 +371,22 @@ struct BluffOption: View {
 
 /// Игрок в сборе и во время вопроса: бледный, пока думает, с галочкой, когда ответил. Figma PlayerChip 282:1245.
 struct PlayerChip: View {
+    enum Status {
+        case thinking
+        case ready
+        /// Отвечать не на что: человек просто вошёл в игру.
+        case inGame
+    }
+
     let person: Person
-    let isReady: Bool
+    let status: Status
 
     var body: some View {
         VStack(spacing: 6) {
             AvatarView(person: person, size: 44)
-                .opacity(isReady ? 1 : 0.45)
+                .opacity(status == .thinking ? 0.45 : 1)
                 .overlay(alignment: .bottomTrailing) {
-                    if isReady {
+                    if status == .ready {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(Palette.success)
@@ -250,11 +397,19 @@ struct PlayerChip: View {
                 }
             Text(person.name)
                 .font(Typo.caption1)
-                .foregroundStyle(isReady ? Palette.textPrimary : Palette.textSecondary)
+                .foregroundStyle(status == .thinking ? Palette.textSecondary : Palette.textPrimary)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isReady ? "\(person.name), готово" : "\(person.name), ещё думает")
+        .accessibilityLabel(label)
+    }
+
+    private var label: String {
+        switch status {
+        case .thinking: return "\(person.name), ещё думает"
+        case .ready: return "\(person.name), готово"
+        case .inGame: return person.name
+        }
     }
 }

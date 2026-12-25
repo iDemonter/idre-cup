@@ -530,6 +530,8 @@ struct GamesReply: Decodable {
     let games: [ReactionGame]
     /// «Блеф»: идущая партия или последняя за сегодня. Прежний сервер поля не присылает.
     var bluff: BluffSummary?
+    /// «Тайные задания» на сегодня; nil — их не раздавали или сервер прежний.
+    var missions: MissionsSummary?
 }
 
 struct GameReply: Decodable {

@@ -866,6 +866,20 @@ final class Session: ObservableObject {
         return reply.bluff
     }
 
+    /// «Тайные задания»: моё задание на сегодня, замена или «Выполнено».
+    func mission(_ step: MissionDay.Step? = nil) async throws -> MissionReply {
+        guard let api else { throw ApiFailure.offline }
+        guard let step else { return try await api.send("GET", "/v1/missions") }
+        return try await api.send("POST", "/v1/missions/\(step.rawValue)", body: [:])
+    }
+
+    /// Вечерняя игра: собрать игроков (пустой путь), прочитать («/<id>») или сделать шаг («/<id>/pick»).
+    func missions(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> MissionsState {
+        guard let api else { throw ApiFailure.offline }
+        let reply: MissionsReply = try await api.send(method, "/v1/missions/games\(path)", body: body)
+        return reply.missions
+    }
+
     /// Ответ на вопрос викторины.
     func answerQuiz(_ game: ReactionGame, question: Int, choice: Int) async -> Bool {
         await attempt { api in

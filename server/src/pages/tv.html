@@ -67,6 +67,18 @@
   #bluff .line span:first-child { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #bluff .line .cup { color:var(--accent); min-width:4vw; text-align:right; }
   #bluff .many .line { font-size:2.7vh; padding:.7vh 0; }
+  /* «Тайные задания»: та же разметка, макеты «Телевизор · … задание». */
+  #bluff .ask { color:var(--muted); font-size:3.8vh; }
+  #bluff .center .ring.big { width:18vh; height:18vh; font-size:7.6vh; margin:0; border-width:.8vh; }
+  #bluff .who { font-size:10vh; line-height:1.1; font-weight:700; overflow-wrap:anywhere; }
+  #bluff .best { font-size:8.6vh; line-height:1.15; font-weight:700; margin:1vh 0 3vh; overflow-wrap:anywhere; }
+  #bluff .missed { margin-top:2vh; font-size:4vh; line-height:1.25; font-weight:600; overflow-wrap:anywhere; }
+  #bluff .missed small { display:block; margin-top:.8vh; font-size:3vh; font-weight:400; color:var(--muted); }
+  #bluff .many .missed { margin-top:1.4vh; font-size:2.7vh; }
+  #bluff .many .missed small { margin-top:.3vh; font-size:2.2vh; }
+  /* Больше 11 строк: 16 человек должны поместиться без прокрутки. */
+  #bluff .best.tight { font-size:6vh; margin:.5vh 0 1.5vh; }
+  #bluff .tight .line { padding:.3vh 0; }
 </style>
 </head>
 <body>
@@ -142,9 +154,46 @@ function renderBluff(game, cup) {
   }
   if (html !== bluffDrawn) box.innerHTML = bluffDrawn = html;
 }
+// --- «Тайные задания». Автора в данных нет до раскрытия.
+const MISSED_ON_SCREEN = 6;
+function renderMissions(game, cup) {
+  const box = document.getElementById("bluff");
+  const faces = (list, options) => '<div class="faces">' + list.map((player) => face(game, player.id, options || {})).join("") + "</div>";
+  const over = (text) => '<div class="over">' + esc(text) + "</div>";
+  const top = (timer) => '<div class="top">' + over("Тайные задания · " + (game.round + 1) + " из " + game.rounds) + (timer ? '<div class="clock">' + clockText(game.left) + "</div>" : "") + "</div>";
+  let html = "";
+  if (game.phase === "lobby") {
+    html = '<div class="lobby"><div>' + over("Тайные задания · " + cup) + "<h1>Кто что выполнял сегодня?</h1>" + faces(game.players) +
+      '<p class="foot">В игре ' + game.players.length + (game.players.length < game.minPlayers ? ". Нужно хотя бы " + game.minPlayers + " игрока" : "") + "</p></div>" +
+      '<div class="qr"><img alt="Код для входа в игру" src="' + esc(game.play) + '/qr.svg">Наведите камеру<br>и введите имя<b>Код ' + esc(game.code) + "</b></div></div>";
+  } else if (game.phase === "guess") {
+    const waited = game.players.filter((player) => player.waits || player.ready);
+    html = top(true) + '<div class="center"><div class="ask">Кому утром досталось это?</div><div class="quote">«' + esc(game.text) + "»</div>" + faces(game.people) + "</div>" +
+      '<div class="foot">Выбрали ' + waited.filter((player) => player.ready).length + " из " + waited.length + "</div>";
+  } else if (game.phase === "reveal") {
+    const { author, points, guessed, voters } = game.reveal;
+    html = top(false) + '<div class="center"><div class="ask">«' + esc(game.text) + "»</div>" + face(game, author.id, { bare: true }).replace('class="ring"', 'class="ring big"') +
+      '<div class="who">Это ' + esc(author.name) + ", +" + points + "</div>" +
+      '<div class="foot">' + (guessed.length ? "Догадались" : voters ? "Не догадался никто" : "") + "</div>" + (guessed.length ? faces(guessed) : "") + "</div>";
+  } else {
+    const rows = game.results || [];
+    const best = rows.filter((row) => row.place === 1).map((row) => row.name);
+    const missed = game.failed || [];
+    const shown = missed.slice(0, missed.length > MISSED_ON_SCREEN ? MISSED_ON_SCREEN - 1 : MISSED_ON_SCREEN);
+    html = '<div class="top">' + over("Тайные задания · итоги") + "</div>" + (rows.length === 0 ? '<div class="center"><div class="quote">Игра закрыта</div></div>' :
+      '<div class="best' + (rows.length > 11 ? " tight" : "") + '">' + (best.length > 1 ? "Лучшие агенты — " : "Лучший агент — ") + esc(best.join(", ")) + "</div>" +
+      '<div class="table' + (rows.length > 11 ? " tight" : "") + '" style="grid-template-columns:1fr 1fr"><div class="card' + (rows.length > 7 ? " many" : "") + '">' + rows.map((row) => '<div class="line"><span>' + row.place + ". " + esc(row.name) + (row.guest ? ", гость" : "") + "</span><span>" + row.score +
+      "</span>" + (game.counted ? '<span class="cup">' + (row.cupPoints ? "+" + row.cupPoints : "—") + "</span>" : "") + "</div>").join("") + "</div>" +
+      (shown.length ? '<div class="card' + (shown.length > 2 ? " many" : "") + '">' + over("Не выполнено") + shown.map((item) => '<div class="missed">«' + esc(item.text) + "»<small>Задание: " + esc(item.author.name) + "</small></div>").join("") +
+        (missed.length > shown.length ? '<div class="missed"><small>И ещё ' + (missed.length - shown.length) + ", список на телефонах</small></div>" : "") + "</div>" : "") + "</div>");
+  }
+  if (html !== bluffDrawn) box.innerHTML = bluffDrawn = html;
+}
 function render(data) {
-  document.getElementById("bluff").hidden = !data.bluff;
-  document.querySelector("header").hidden = document.querySelector("main").hidden = Boolean(data.bluff);
+  const party = data.bluff || data.missions;
+  document.getElementById("bluff").hidden = !party;
+  document.querySelector("header").hidden = document.querySelector("main").hidden = Boolean(party);
+  if (data.missions) return renderMissions(data.missions, data.cup);
   if (data.bluff) return renderBluff(data.bluff, data.cup);
   document.getElementById("cup").textContent = data.cup;
   const quiz = data.quiz;

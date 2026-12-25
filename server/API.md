@@ -832,6 +832,29 @@
 - `GET /v1/games` отдаёт «Блеф» отдельным полем `bluff` (идущая или последняя за сегодня): в `games` его нет, прежние сборки приняли бы его за «Реакцию». `/tv/:code/state` — поле `bluff`, если партия началась позже последней викторины.
 - Раз в 10 минут сервер доигрывает брошенные партии и стирает `state` и `code` вчерашних (следующий день, `cup.saveResultsHour`). `DELETE /v1/profile` стирает имя, правду и ложь человека сразу.
 
+## «Тайные задания»
+
+Правила: `docs/spec-additions-party-2026-12.md`. Раздача и ход игры — `src/missions.js` (без базы), запросы — `src/missions-api.js`, задания — `config/missions.json`, числа — `evening.missions` в `config/rules.json`. Миграция `018-missions.sql`: задания дня — таблица `missions`, вечерняя игра — строка `games` с `kind = 'missions'`.
+
+| Запрос | Кто | Что делает |
+|---|---|---|
+| `GET /v1/missions` | состав кубка | Моё задание на сегодня: `{mission: {day, text, done, canReplace, closed}}` или `{mission: null}`. Первый запрос с 8:00 до 12:00 по времени кубка раздаёт задания всем |
+| `POST /v1/missions/replace` | состав кубка | Другое задание, один раз за день. 409 `mission_replaced`, `mission_done`, `missions_closed`, `no_mission` |
+| `POST /v1/missions/done` | состав кубка | «Выполнено», вернуть нельзя. 409 `missions_closed`, `no_mission` |
+| `POST /v1/missions/games` | состав кубка | Собрать игроков; кто собрал, тот ведёт. 409 `no_missions`, `missions_played` (одна игра в день), `game_busy` |
+| `GET /v1/missions/games/:id` | участник | Состояние игры для него; приложение спрашивает раз в секунду |
+| `POST /v1/missions/games/:id/join` | состав кубка | Войти, можно и посреди игры |
+| `POST /v1/missions/games/:id/pick {round, person}` | игрок | Чьё задание; выбор можно поменять. 409 `own_answer`, `named_answer`, `hero_waits`, `round_closed` |
+| `POST /v1/missions/games/:id/start`, `/next {round, phase}`, `/finish` | ведущий или админ | Начать, дальше, закончить. 409 `few_players`, `no_done` |
+| `POST /v1/missions/games/:id/reject {round, phase}` | ведущий или админ | «Не засчитать»: только в раскрытии. Очки за задание снимаются, оно уходит к невыполненным |
+| `GET /play/:code`, `/play/:code/state`, `POST /play/:code/join`, `/pick` | гость | Та же страница, что у «Блефа»; состояние — в поле `missions` |
+
+- Ответы игры — `{missions: …}`: `id`, `code`, `play`, `status`, `day`, `phase` (`lobby`, `guess`, `reveal`, `finished`), `round` (с нуля), `rounds`, `left` и `total` (секунды), `players`, `me`, `hostId`, `canManage`, `minPlayers`, `tv`; в сборе — `done` (сколько выполненных у вошедших), `canStart`, `mine` (`{done}` или `null`); в задании — `text`, `people`, `picked`, `canPick`; в раскрытии — `text`, `reveal` (`author`, `points`, `guessed`, `voters`), `gain`; в итогах — `results`, `counted`, `failed` (`text`, `author`).
+- Автора задания до раскрытия нет ни в одном ответе. `people` стоят по алфавиту, порядок заданий случайный. Чужие задания днём не видит никто, и админ тоже.
+- Очки в игре: автору 3 за выполненное и 2, если не угадал никто; угадавшему 1. В кубок — 6/4/2/1 участникам по местам.
+- `GET /v1/games` отдаёт поле `missions`: `{total, done, played, game}` или `null`, если заданий сегодня не было. В `games` этой игры нет: прежние сборки её не ждут. `/tv/:code/state` — поле `missions`.
+- Раз в 10 минут сервер доигрывает брошенные игры и стирает задания и ход игры прошлых дней. `DELETE /v1/profile` убирает задания человека и его имя из игры сразу.
+
 ## Джокер и майки
 
 - Джокер (`jokersPerWeek` в `config/rules.json`): первый прошедший зачётный день, когда участник не катался, засчитывается как его худший день из тех, когда он катался. Ставится сам, выбирать не нужно. В `/v1/standings` у строки поле `joker` (номер дня в `days`) или `null`.
