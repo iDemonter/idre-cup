@@ -7,7 +7,7 @@
 #   BACKUP_DIR=~/idre-cup-backups     локальная папка
 #   BACKUP_SSH_KEY=~/.ssh/id_ed25519  ключ для NAS
 # Хранение: локально 14 дней, на NAS 90 дней.
-# Восстановление: gunzip -c ФАЙЛ | docker compose exec -T db psql -U idrecup -d idrecup
+# Восстановление: deploy.md, «Восстановление». В работающую базу копию не лить.
 set -euo pipefail
 
 cd "$(dirname "$0")"   # → server/, где docker-compose.yml и .env
