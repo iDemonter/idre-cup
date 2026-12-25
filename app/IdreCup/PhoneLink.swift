@@ -68,12 +68,12 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
         switch command {
         case "start":
             if tracker.isDenied {
-                note = "Геопозиция запрещена. Разреши её Idre Cup в настройках телефона."
+                note = "Геопозиция запрещена. Разрешите её Idre Cup в настройках телефона."
             } else {
                 tracker.start()
                 // Из кармана запись начнётся только с разрешением «Всегда».
                 if !tracker.isAlways && !Self.isForeground {
-                    note = "Открой Idre Cup на телефоне: на «Главной» разреши геопозицию «Всегда»."
+                    note = "Откройте Idre Cup на телефоне: на «Главной» разрешите геопозицию «Всегда»."
                 }
             }
         case "pause":

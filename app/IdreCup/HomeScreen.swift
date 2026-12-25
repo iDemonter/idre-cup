@@ -537,7 +537,7 @@ struct HomeScreen: View {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "applewatch")
-                    Text("Чтобы включать запись с часов, когда телефон в кармане, разреши геопозицию «Всегда». Нажми здесь.")
+                    Text("Чтобы включать запись с часов, когда телефон в кармане, разрешите геопозицию «Всегда». Нажмите здесь.")
                         .multilineTextAlignment(.leading)
                 }
                 .font(Typo.footnote)

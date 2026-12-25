@@ -939,7 +939,7 @@ final class Session: ObservableObject {
             let theirs = iChallenged ? duel.opponent.value : duel.challenger.value
             switch duel.status {
             case "pending" where !iChallenged:
-                Notifier.post(id: key, title: "\(other) вызывает тебя на дуэль", body: "\(duel.title). \(duel.rule). Ответить можно в разделе «Дуэли».")
+                Notifier.post(id: key, title: "\(other) вызывает вас на дуэль", body: "\(duel.title). \(duel.rule). Ответить можно в разделе «Дуэли».")
             case "active" where iChallenged && reply.now - (duel.startsAt ?? 0) < 600:
                 Notifier.post(id: key, title: "Вызов принят: \(other)", body: "\(duel.title). Время пошло: \(duel.rule.lowercased()).")
             case "declined" where iChallenged && reply.now - duel.createdAt < 2_400:
@@ -964,7 +964,7 @@ final class Session: ObservableObject {
             let openKey = "\(duel.id):bet"
             if bets.open, bets.mine == nil, !seen.contains(openKey), reply.now - duel.createdAt < 2_400 {
                 seen.insert(openKey)
-                Notifier.post(id: openKey, title: "\(pair): на кого ставишь?", body: "\(duel.title). Ставка \(bets.stake) очко: угадаешь победителя — плюс, не угадаешь — минус. Раздел «Дуэли».")
+                Notifier.post(id: openKey, title: "\(pair): на кого ставите?", body: "\(duel.title). Ставка \(bets.stake) очко: угадаете победителя — плюс, не угадаете — минус. Раздел «Дуэли».")
             }
             let doneKey = "\(duel.id):betResult"
             if duel.status == "finished", !seen.contains(doneKey), reply.now - (duel.endsAt ?? 0) < 2_400,
@@ -1010,7 +1010,7 @@ final class Session: ObservableObject {
             if event.status == "finished" {
                 guard reply.now - event.endsAt < 2_400 else { continue }
                 let mine = event.awards.first { $0.id == me?.id }
-                let body = mine.map { "Тебе +\($0.points). Итог: \(event.outcome)." } ?? "Итог: \(event.outcome)."
+                let body = mine.map { "Вам +\($0.points). Итог: \(event.outcome)." } ?? "Итог: \(event.outcome)."
                 Notifier.post(id: key, title: "Событие окончено: \(event.title)", body: body)
             } else if event.status == "active" {
                 let leaderName = event.entries.first { $0.leader == true }?.name

@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension EventsReply {
-    /// Для телефона ребёнка: события на скорость («Побей себя», «Охота на лидера») он не видит и уведомлений о них не получает.
+    /// Для телефона ребёнка: события на скорость («Быстрее себя», «Охота на лидера») он не видит и уведомлений о них не получает.
     var withoutSpeed: EventsReply {
         EventsReply(now: now, upcoming: upcoming, events: events.filter { $0.kind != "best" && $0.kind != "hunt" })
     }
@@ -13,7 +13,7 @@ extension GameEvent {
     var title: String {
         switch kind {
         case "double": return "Двойной счёт"
-        case "best": return "Побей себя"
+        case "best": return "Быстрее себя"
         case "explore": return "Новая трасса"
         default: return "Охота на лидера"
         }
@@ -24,14 +24,14 @@ extension GameEvent {
         let prize = points.map { "+\($0)" } ?? ""
         switch kind {
         case "double":
-            return "\(Duel.span(minutes).capitalizedFirst) всё, что проедешь, идёт в объём дня дважды."
+            return "\(Duel.span(minutes).capitalizedFirst) всё, что проедете, идёт в объём дня дважды."
         case "best":
-            return "Покажи скорость выше своей лучшей за сегодня: \(prize). Нужен хотя бы один спуск до события."
+            return "Покажите скорость выше своей лучшей за сегодня: \(prize). Нужен хотя бы один спуск до события."
         case "explore":
-            return "Проедь зачётную трассу, на которой ещё не был в этом кубке: \(prize)."
+            return "Пройдите зачётную трассу, на которой ещё не были в этом кубке: \(prize)."
         default:
             let leader = leaderName ?? "лидер"
-            return "Лидер зачёта: \(leader). Обгони его по скорости за время события: \(prize). Не обгонит никто, очки получит лидер."
+            return "Лидер зачёта: \(leader). Обгоните его по скорости за время события: \(prize). Не обгонит никто, очки получит лидер."
         }
     }
 

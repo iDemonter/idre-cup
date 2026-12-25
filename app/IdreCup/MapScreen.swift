@@ -950,7 +950,7 @@ struct MapScreen: View {
             waitsForMe = true
             tracker.requestAccess()
             tracker.locateOnce()
-            withAnimation { meNote = "Ищу тебя…" }
+            withAnimation { meNote = "Ищу вас…" }
             return
         }
         waitsForMe = false
@@ -958,7 +958,7 @@ struct MapScreen: View {
         if showsModel, !isOnModel(here) {
             // Я на другом курорте, и у него есть своя модель: открываем её.
             guard let id = ResortModel.nearest(to: here), let next = id == "idre" ? idreModel : ResortModel.load(id), next.id != model.id else {
-                withAnimation { meNote = "Ты далеко от \(model.name)" }
+                withAnimation { meNote = "Вы далеко от \(model.name)" }
                 return
             }
             otherResort = nil

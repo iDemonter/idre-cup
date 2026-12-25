@@ -453,13 +453,13 @@ struct RatingScreen: View {
         Text("\(Image(systemName: symbol)) \(text)")
     }
 
-    /// «Парный день: ты с Олегом. Пары: Иван + Олег 31 · Анна (одна, ×2) 24». Лучшие пары получают бонус каждому.
+    /// «Парный день: вы с Олегом. Пары: Иван + Олег 31 · Анна (одна, ×2) 24». Лучшие пары получают бонус каждому.
     private func pairNote(_ pairs: [DayPair]) -> String {
         let mine = pairs.first { $0.ids.contains(session.me?.id ?? "") }
         var text = "Парный день"
         if let mine {
             let partner = zip(mine.ids, mine.names).first { $0.0 != session.me?.id }?.1
-            text += partner.map { ". Твоя пара: \($0)." } ?? ". Ты без пары: твои очки считаются за двоих."
+            text += partner.map { ". Ваша пара: \($0)." } ?? ". Вы без пары: ваши очки считаются за двоих."
         } else {
             text += "."
         }

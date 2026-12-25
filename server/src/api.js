@@ -1110,7 +1110,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       [cup.id, [req.me.id, other.id]],
     );
     if (busy.rows.some((row) => row.challenger_id === req.me.id || row.opponent_id === req.me.id)) {
-      throw new ApiError(409, "duel_busy", "Сначала закончи свою дуэль или дождись ответа на вызов");
+      throw new ApiError(409, "duel_busy", "Сначала закончите свою дуэль или дождитесь ответа на вызов");
     }
     if (busy.rows.length > 0) throw new ApiError(409, "duel_busy", `${other.name} сейчас в другой дуэли`);
     await checkDuelLimits(cup, req.me.id, other.id, other.name);
@@ -1287,7 +1287,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
    * double: метры перепада, которые пошли в объём дважды. best и hunt: скорость, м/с. explore: номер новой трассы.
    */
   async function eventEntries(cup, everyone, event) {
-    // «Побей себя» и «Охота на лидера» — про скорость: детей в них нет.
+    // «Быстрее себя» и «Охота на лидера» — про скорость: детей в них нет.
     const people = SPEED_EVENTS.includes(event.kind) ? everyone.filter((person) => !person.kid) : everyone;
     const windows = await Promise.all(people.map((person) => rangeStats(person.id, event.starts_at, event.ends_at, cup)));
     const speedOf = (stats) => (stats.runs > 0 ? roundSpeed(stats.topSpeed) : null);
@@ -1400,7 +1400,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const leader = top && top.points > 0 ? top.id : null;
     const ridden = await Promise.all(people.filter((person) => !person.kid).map((person) => dayStats(person.id, event.day, cup)));
     const anyRuns = ridden.some((stats) => stats.runs > 0);
-    // Охоте нужен лидер, «побей себя» нужен хотя бы один спуск за сегодня.
+    // Охоте нужен лидер, «Быстрее себя» — хотя бы один спуск за сегодня.
     const possible = EVENT_KINDS.filter((kind) => (kind !== "hunt" || leader) && (kind !== "best" || anyRuns));
     let kind = wanted;
     if (wanted) {
@@ -1792,7 +1792,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
        returning id`,
       [id, cup.id, req.me.id, JSON.stringify({ times, score })],
     );
-    if (updated.rows.length === 0) throw new ApiError(409, "game_closed", "Игра закончилась или ты уже сыграл");
+    if (updated.rows.length === 0) throw new ApiError(409, "game_closed", "Игра закончилась или вы уже сыграли");
     const people = await loadPeople(cup.id);
     await refreshGames(cup, people);
     const names = new Map(people.map((person) => [person.id, person.name]));
