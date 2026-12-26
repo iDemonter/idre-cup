@@ -1,5 +1,5 @@
 // swift-tools-version:6.0
-// Запись и разбор трека и день курорта без iPhone и Mac: те же файлы, что в приложении, и те же тесты.
+// Запись и разбор трека, день курорта и правила жилья на карте без iPhone и Mac: те же файлы, что в приложении, и те же тесты.
 //   docker run --rm -v "<репозиторий>/app:/app" -w /app swift:6.1 swift test --scratch-path /tmp/build
 // Приложение собирается не отсюда, а из project.yml.
 import PackageDescription
@@ -10,7 +10,10 @@ let package = Package(
         .target(
             name: "IdreCupTrack",
             path: "IdreCup",
-            sources: ["TrackAnalyzer.swift", "TrackPoint.swift", "TrackStore.swift", "TrackRecorder.swift", "ResortDay.swift"]
+            sources: [
+                "TrackAnalyzer.swift", "TrackPoint.swift", "TrackStore.swift", "TrackRecorder.swift",
+                "ResortDay.swift", "HomeBook.swift",
+            ]
         ),
         .testTarget(name: "IdreCupTests", dependencies: ["IdreCupTrack"], path: "IdreCupTests"),
     ],

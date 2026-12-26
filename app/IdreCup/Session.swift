@@ -757,13 +757,22 @@ final class Session: ObservableObject {
         }
     }
 
-    /// Общее жильё кубка. Ошибку связи не показываем: звёздочка останется на телефоне и уйдёт позже.
-    func shareHome(_ home: HomePoint?) async {
-        guard let api, phase == .signedIn, cup?.home != home else { return }
+    /// Кубок с сервера прямо сейчас; nil — нет связи или кубок уже другой.
+    func freshCup() async -> CupInfo? {
+        guard let api, phase == .signedIn, let id = cup?.id,
+              let now: MeReply = try? await api.send("GET", "/v1/me"), now.cup.id == id, cup?.id == id
+        else { return nil }
+        remember(now)
+        return now.cup
+    }
+
+    /// Жильё группы: поставить или убрать (nil). Что и когда отправлять, решает HomeStore; true — сервер принял.
+    func shareHome(_ home: HomePoint?) async -> Bool {
+        guard let api, phase == .signedIn, let id = cup?.id else { return false }
         let value: Any = home.map { ["lat": $0.lat, "lon": $0.lon] } ?? NSNull()
-        if let reply: CupReply = try? await api.send("PATCH", "/v1/cup", body: ["home": value]) {
-            cup = reply.cup
-        }
+        guard let reply: CupReply = try? await api.send("PATCH", "/v1/cup", body: ["home": value]) else { return false }
+        if cup?.id == id { cup = reply.cup }
+        return true
     }
 
     // MARK: - Рейтинг

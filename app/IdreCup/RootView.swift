@@ -1,4 +1,3 @@
-import CoreLocation
 import SwiftUI
 
 /// Корень приложения: экран входа, пока на телефоне нет ключа профиля, иначе разделы и нижняя панель.
@@ -106,6 +105,7 @@ struct RootView: View {
             let tracker = self.tracker
             let session = self.session
             let live = self.live
+            let homeStore = self.homeStore
             if UserDefaults.standard.bool(forKey: "liveTest") {
                 live.startTest()
             }
@@ -144,6 +144,8 @@ struct RootView: View {
             // В кармане — раз в минуту: каждый обмен будит модем, а он ест батарею заметнее любых расчётов.
             while !Task.isCancelled {
                 await session.sync(tracker)
+                // Жильё, которое поставили без связи, уходит группе, когда связь появилась.
+                await homeStore.exchange(with: session, isOffline: NetworkMonitor.shared.isOffline)
                 // Заодно узнаём, не вызвал ли кто на дуэль: на вкладке загорится точка.
                 _ = await session.duels()
                 _ = await session.events()
@@ -172,17 +174,9 @@ struct RootView: View {
                 Notifier.scheduleMornings(startsOn: session.cup?.startsOn, days: session.cup?.days ?? 0)
             }
         }
-        // Жильё общее на кубок: что поставил один, видят все.
-        .onChange(of: session.cup?.home) { _, shared in
-            if let shared {
-                homeStore.set(CLLocationCoordinate2D(latitude: shared.lat, longitude: shared.lon))
-            } else if session.phase == .signedIn, let mine = homeStore.home {
-                Task { await session.shareHome(HomePoint(lat: mine.latitude, lon: mine.longitude)) }
-            }
-        }
-        .onChange(of: homeKey) { _, _ in
-            let mine = homeStore.home.map { HomePoint(lat: $0.latitude, lon: $0.longitude) }
-            Task { await session.shareHome(mine) }
+        // Жильё группы пришло с сервера или своё поставили, переставили, убрали.
+        .onChange(of: homeKey, initial: true) { _, _ in
+            Task { await homeStore.exchange(with: session, isOffline: network.isOffline) }
         }
         .onAppear {
             if UserDefaults.standard.bool(forKey: "demo") {
@@ -194,9 +188,10 @@ struct RootView: View {
         }
     }
 
-    /// Меняется, когда человек ставит, двигает или убирает жильё.
+    /// Меняется вместе с жильём кубка, самим кубком и жильём, поставленным на этом телефоне.
     private var homeKey: String {
-        homeStore.home.map { "\($0.latitude),\($0.longitude)" } ?? "нет"
+        let places = [session.cup?.home, homeStore.book.own].map { place in place.map { "\($0.lat),\($0.lon)" } ?? "нет" }
+        return ([session.cup?.id ?? "нет", "\(session.phase)"] + places).joined(separator: "|")
     }
 
     /// Программу и часы курорта спрашиваем после входа, с возвратом в приложение, с новым днём, с новыми датами кубка

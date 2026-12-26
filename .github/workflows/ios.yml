@@ -204,6 +204,21 @@ jobs:
               echo "$name: $(grep "^failed" "$check" | tr "\n" ";")" >> archive-failed.txt
             fi
           }
+          # Метка жилья ставит место под своим остриём. Карта начинает с заданного жилья, и приложение сверяет, оно ли
+          # под остриём (-homePinCheck YES → Documents/home-pin-check.txt). Промах роняет задание отдельным шагом, как архив.
+          shoot_pin() {
+            name="$1"
+            check="$(limit 60 xcrun simctl get_app_container "$DEVICE" com.idemonter.idrecup data || true)/Documents/home-pin-check.txt"
+            rm -f "$check"
+            shoot "$@" -homePinCheck YES
+            result="$(cat "$check" 2>/dev/null || echo "проверка не успела")"
+            case "$result" in
+              ok*) echo "::notice::Метка жилья: $result" ;;
+              *)
+                echo "::error::Снимок $name: метка жилья показывает не туда: $result"
+                echo "$name: $result" >> pin-failed.txt ;;
+            esac
+          }
           echo "::notice::Симулятор запущен, приложение установлено"
           shoot model-overview 25 -section map -look Модель
           # Друзей сервер показывает 15 минут после последней точки: снимаем, пока демо-кубок свежий.
@@ -227,7 +242,13 @@ jobs:
             shoot model-$HILL 20 -section map -look Модель -model $HILL
           done
           shoot map-legend 12 -section map -look Модель -mapLegend YES
-          shoot model-vast-home 12 -section map -look Модель -preset Väst -homeLat 61.88634 -homeLon 12.83393
+          # Жильё (HomePlacing.swift): «Где вы живёте?» на весь посёлок и у самого дома, карточка своего жилья на «Спутнике».
+          # Карточки домика из плана и жилья группы — ниже, с сервера: model-cabin и home-card-group.
+          # После снимков с демо-кубком приложение помнит жильё группы и открылось бы сразу на нём. -homeBook none заслоняет
+          # память на один запуск: жильё ещё не поставлено, на снимке весь посёлок.
+          shoot home-placing 25 -section map -placeHome YES -homeBook none
+          shoot_pin home-placing-house 25 -section map -placeHome YES -homeLat 61.88634 -homeLon 12.83393
+          shoot home-card 25 -section map -look Спутник -homeCard YES -homeLat 61.88634 -homeLon 12.83393
           # Камера нарочно поставлена вверх ногами: на снимке модель должна стоять как обычно.
           shoot model-flip 12 -section map -look Модель -preset Nord -flipTest YES
           # Первый запуск: экран входа и шаг «имя и аватар». Сам вход через Apple в симуляторе не пройти.
@@ -237,7 +258,6 @@ jobs:
           # Запись идёт, человек на подъёмнике: главный экран на склоне.
           shoot day-live 10 -section day -demoLive YES -nearDemo YES -resortDemo 16:15
           shoot map-live 14 -section map -look Модель -preset Nord -demoLive YES
-          shoot satellite-vast-home 25 -section map -look Спутник -preset Väst -homeLat 61.88634 -homeLon 12.83393
           # «Мои сезоны» на выдуманном архиве (ArchiveDemo.swift): два сезона, два курорта, день вне каталога.
           # Сервер для этих снимков не нужен: так видны и состояния «пусто», «нет связи», «загрузка».
           SEASONS="-section rating -showProfile YES -seasonsDemo full"
@@ -365,8 +385,8 @@ jobs:
             shoot rating-crowns 12 -section rating -ratingTab crowns -serverURL $SERVER -token "$TOKEN"
             shoot rating-season 12 -section rating -ratingTab season -serverURL $SERVER -token "$TOKEN"
             shoot day-conditions 15 -section day -nearDemo YES -serverURL $SERVER -token "$TOKEN"
-            # Личный план Ивана из seed-demo.js: карточка лыжной школы, свой домик и место сбора на картах.
-            shoot day-school 15 -section day -nearDemo YES -serverURL $SERVER -token "$TOKEN"
+            # Личный план Ивана из seed-demo.js: карточка лыжной школы (на том же снимке), свой домик и место сбора на картах.
+            cp shots/day-conditions.png shots/day-school.png || true
             shoot model-cabin 25 -section map -look Модель -focusPlace "Наш домик" -serverURL $SERVER -token "$TOKEN"
             shoot satellite-school 30 -section map -look Спутник -focusPlace "Väst mellan" -serverURL $SERVER -token "$TOKEN"
             shoot profile 12 -section rating -showProfile YES -serverURL $SERVER -token "$TOKEN"
@@ -406,6 +426,8 @@ jobs:
             # Глазами зрителя: Олег видит вызов Юли Ивану, приём ставок на него ещё открыт.
             VIEWER=$(python3 -c "import json; print(json.load(open('demo.json'))['tokens']['Олег'])")
             shoot duels-bets 12 -section duels -serverURL $SERVER -token "$VIEWER"
+            # Олег своё жильё не ставил: на карте — жильё группы из кубка.
+            shoot home-card-group 25 -section map -look Модель -homeCard YES -serverURL $SERVER -token "$VIEWER"
             shoot evening 12 -section evening -serverURL $SERVER -token "$TOKEN"
             shoot evening-stories 15 -section evening -stories YES -serverURL $SERVER -token "$TOKEN"
             shoot evening-trains 15 -section evening -stories YES -story "Паровозы дня" -serverURL $SERVER -token "$TOKEN"
@@ -501,7 +523,7 @@ jobs:
         run: |
           mkdir -p shots
           cp demo-log.txt shots/ 2>/dev/null || true
-          cp archive-failed.txt shots/ 2>/dev/null || true
+          cp archive-failed.txt pin-failed.txt shots/ 2>/dev/null || true
           cd shots
           ls -la
           git init -q -b screenshots
@@ -522,6 +544,15 @@ jobs:
             exit 1
           fi
           [ -f demo.json ] || echo "::warning::Демо-сервер не поднялся: снимки архива с сервера не сняты и не проверены"
+
+      # Жильё обязано встать туда, куда показывает метка (см. shoot_pin).
+      - name: "Проверка: метка жилья показывает точно"
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -s pin-failed.txt ]; then
+            cat pin-failed.txt
+            exit 1
+          fi
 
   testflight:
     name: TestFlight
