@@ -86,6 +86,8 @@ final class Session: ObservableObject {
     /// Токен задан параметром запуска (снимки экрана): в связку ключей его не кладём.
     private var isTokenTemporary = false
     private var uploadedUntil: Double?
+    /// Когда спросить сервер, на месте ли отправленное.
+    private var nextTrackCheck = Date.distantPast
     private var isSyncing = false
     private var avatars = NSCache<NSString, UIImage>()
     private let apple = AppleSignIn()
@@ -937,7 +939,7 @@ final class Session: ObservableObject {
             let theirs = iChallenged ? duel.opponent.value : duel.challenger.value
             switch duel.status {
             case "pending" where !iChallenged:
-                Notifier.post(id: key, title: "\(other) вызывает тебя на дуэль", body: "\(duel.title). \(duel.rule). Ответить можно в разделе «Дуэли».")
+                Notifier.post(id: key, title: "\(other) вызывает вас на дуэль", body: "\(duel.title). \(duel.rule). Ответить можно в разделе «Дуэли».")
             case "active" where iChallenged && reply.now - (duel.startsAt ?? 0) < 600:
                 Notifier.post(id: key, title: "Вызов принят: \(other)", body: "\(duel.title). Время пошло: \(duel.rule.lowercased()).")
             case "declined" where iChallenged && reply.now - duel.createdAt < 2_400:
@@ -962,7 +964,7 @@ final class Session: ObservableObject {
             let openKey = "\(duel.id):bet"
             if bets.open, bets.mine == nil, !seen.contains(openKey), reply.now - duel.createdAt < 2_400 {
                 seen.insert(openKey)
-                Notifier.post(id: openKey, title: "\(pair): на кого ставишь?", body: "\(duel.title). Ставка \(bets.stake) очко: угадаешь победителя — плюс, не угадаешь — минус. Раздел «Дуэли».")
+                Notifier.post(id: openKey, title: "\(pair): на кого ставите?", body: "\(duel.title). Ставка \(bets.stake) очко: угадаете победителя — плюс, не угадаете — минус. Раздел «Дуэли».")
             }
             let doneKey = "\(duel.id):betResult"
             if duel.status == "finished", !seen.contains(doneKey), reply.now - (duel.endsAt ?? 0) < 2_400,
@@ -1008,7 +1010,7 @@ final class Session: ObservableObject {
             if event.status == "finished" {
                 guard reply.now - event.endsAt < 2_400 else { continue }
                 let mine = event.awards.first { $0.id == me?.id }
-                let body = mine.map { "Тебе +\($0.points). Итог: \(event.outcome)." } ?? "Итог: \(event.outcome)."
+                let body = mine.map { "Вам +\($0.points). Итог: \(event.outcome)." } ?? "Итог: \(event.outcome)."
                 Notifier.post(id: key, title: "Событие окончено: \(event.title)", body: body)
             } else if event.status == "active" {
                 let leaderName = event.entries.first { $0.leader == true }?.name
@@ -1152,13 +1154,14 @@ final class Session: ObservableObject {
         isSyncing = true
         defer { isSyncing = false }
 
-        let key = "uploadedUntil-\(owner)"
         let mark = UploadMark(defaults: defaults)
         // До сети: если весь первый день не будет связи, утром он всё равно уйдёт на сервер.
         if let rider = profile?.id, mark.claim(rider) { uploadedUntil = nil }
         if uploadedUntil == nil {
-            if defaults.object(forKey: key) != nil {
-                uploadedUntil = mark.start(for: owner, known: defaults.double(forKey: key))
+            // Запуск или вход: сверяемся сразу, дальше раз в час.
+            nextTrackCheck = .distantPast
+            if let sent = mark.sent(for: owner) {
+                uploadedUntil = mark.start(for: owner, known: sent)
             } else if let reply: TracksReply = try? await api.send("GET", "/v1/tracks/last") {
                 uploadedUntil = mark.start(for: owner, known: reply.last)
             } else {
@@ -1169,12 +1172,24 @@ final class Session: ObservableObject {
         // Не больше пяти пачек за раз, чтобы не держать связь слишком долго.
         for _ in 0..<5 {
             let batch = tracker.points(after: uploadedUntil ?? 0, limit: 2_000)
-            guard let lastPoint = batch.last else { return }
+            guard let until = batch.last?.time.timeIntervalSince1970 else { break }
             let rows = batch.map { [$0.time.timeIntervalSince1970, $0.latitude, $0.longitude, $0.altitude, $0.speed, $0.accuracy] }
-            guard let _: TracksReply = try? await api.send("POST", "/v1/tracks", body: ["points": rows]) else { return }
-            uploadedUntil = lastPoint.time.timeIntervalSince1970
-            defaults.set(uploadedUntil, forKey: key)
-            if batch.count < 2_000 { return }
+            guard let reply: TracksReply = try? await api.send("POST", "/v1/tracks", body: ["points": rows]) else { return }
+            uploadedUntil = until
+            mark.accept(until: until, count: batch.count, saved: reply.saved, last: reply.last, for: owner)
+            if batch.count < 2_000 { break }
+        }
+
+        // Базу сервера могли вернуть из копии: принятого после неё там уже нет, хотя телефон считает его отправленным.
+        let known = mark.known(for: owner)
+        guard !known.isEmpty, Date() >= nextTrackCheck else { return }
+        let times = known.map { String(format: "%.3f", $0) }.joined(separator: ",")
+        if let reply: TracksReply = try? await api.send("GET", "/v1/tracks/last?known=\(times)") {
+            nextTrackCheck = Date().addingTimeInterval(3_600)
+            // Отметка отодвинута: следующий обмен начнёт с неё.
+            if mark.rewind(last: reply.last, for: owner) { uploadedUntil = nil }
+        } else {
+            nextTrackCheck = Date().addingTimeInterval(300)
         }
     }
 }

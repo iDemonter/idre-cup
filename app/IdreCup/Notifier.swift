@@ -36,7 +36,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                       moment > Date() else { continue }
                 let content = UNMutableNotificationContent()
                 content.title = index == days - 1 ? "Последний день кубка: очки ×2" : "День \(index + 1) кубка"
-                content.body = "Включи запись трека, чтобы спуски пошли в зачёт."
+                content.body = "Включите запись трека, чтобы спуски пошли в зачёт."
                 content.sound = .default
                 content.categoryIdentifier = category
                 let parts = calendar.dateComponents(in: calendar.timeZone, from: moment)

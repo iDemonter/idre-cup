@@ -73,3 +73,8 @@ struct FakeDay {
 func freshFolder() -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent("idrecup-\(UUID().uuidString)", isDirectory: true)
 }
+
+/// Свои настройки на каждый тест.
+func emptyDefaults() -> UserDefaults {
+    UserDefaults(suiteName: "idrecup-\(UUID().uuidString)")!
+}

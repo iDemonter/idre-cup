@@ -57,7 +57,7 @@ struct GroupCard: View {
                         .textSelection(.enabled)
                 }
                 Spacer(minLength: 0)
-                ShareLink(item: "Заходи в группу «\(name)» в приложении Idre Cup. Код приглашения: \(code)") {
+                ShareLink(item: "Заходите в группу «\(name)» в приложении Idre Cup. Код приглашения: \(code)") {
                     HStack(spacing: 6) {
                         Image(systemName: "square.and.arrow.up")
                             .font(.system(size: 12, weight: .bold))

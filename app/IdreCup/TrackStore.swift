@@ -214,7 +214,7 @@ final class RecordingState {
     }
 }
 
-/// С какого времени точки на этом телефоне принадлежат профилю: по нему Session решает, что отправлять.
+/// С какого времени точки на этом телефоне принадлежат профилю и что из них уже на сервере: по этому Session решает, что отправлять.
 /// Файлы треков хозяина не знают, а телефон могут отдать ребёнку или войти в другой профиль.
 struct UploadMark {
     let defaults: UserDefaults
@@ -222,6 +222,8 @@ struct UploadMark {
     private static let riderKey = "trackRider"
     private func sinceKey(_ rider: String) -> String { "tracksSince-\(rider)" }
     private func floorKey(_ rider: String) -> String { "tracksFloor-\(rider)" }
+    private func sentKey(_ rider: String) -> String { "uploadedUntil-\(rider)" }
+    private func knownKey(_ rider: String) -> String { "tracksKnown-\(rider)" }
 
     /// Запомнить хозяина. Вызывается до обращения к сети: первый день может пройти совсем без связи.
     /// true — на телефоне сменился профиль, прежняя отметка об отправке больше не годится.
@@ -238,5 +240,62 @@ struct UploadMark {
     /// Откуда продолжать отправку. known — последняя точка, которую знает сервер или помнит телефон.
     func start(for rider: String, known: Double?) -> Double {
         max(known ?? defaults.double(forKey: sinceKey(rider)), defaults.double(forKey: floorKey(rider)))
+    }
+
+    /// Докуда точки уже ушли на сервер. nil — с этого телефона ещё ничего не уходило.
+    func sent(for rider: String) -> Double? {
+        defaults.object(forKey: sentKey(rider)) == nil ? nil : defaults.double(forKey: sentKey(rider))
+    }
+
+    // MARK: - Сверка: базу сервера могли вернуть из копии
+
+    /// Точки до миллисекунд: ближе друг к другу разных не бывает.
+    private static let accuracy = 0.001
+    /// Больше не храним: это часы частых отправок или несколько дней катания.
+    private static let limit = 200
+
+    /// Свои точки, которые сервер подтвердил: последняя в каждой принятой пачке. О них телефон и спрашивает при сверке.
+    func known(for rider: String) -> [Double] {
+        if let times = defaults.array(forKey: knownKey(rider)) as? [Double] { return times }
+        // Прежние сборки помнили только, докуда отправили.
+        return sent(for: rider).map { [$0] } ?? []
+    }
+
+    private func remember(_ times: [Double], for rider: String) {
+        defaults.set(Array(times.suffix(Self.limit)), forKey: knownKey(rider))
+    }
+
+    /// Сервер ответил на пачку из `count` точек, последняя — `time`. `saved` — сколько из них новые, `last` — последняя точка на сервере.
+    func accept(until time: Double, count: Int, saved: Int?, last: Double?, for rider: String) {
+        let before = known(for: rider)
+        // Часть точек сервер не берёт: часы сбиты, точка слишком старая. Такую подтверждённой не считаем,
+        // иначе каждая сверка находила бы её пропавшей и всё уходило бы по кругу.
+        let isThere = saved == count || abs((last ?? 0) - time) < Self.accuracy
+        remember(isThere ? before + [time] : before, for: rider)
+        defaults.set(time, forKey: sentKey(rider))
+    }
+
+    /// Ответ на сверку: `last` — последняя точка на сервере перед первой пропавшей, а если всё на месте — самая последняя.
+    /// true — сервер потерял подтверждённое: отметка отодвинута к последней своей точке, которая уцелела.
+    func rewind(last: Double?, for rider: String) -> Bool {
+        let times = known(for: rider)
+        let safe = times.filter { $0 <= (last ?? 0) + Self.accuracy }
+        remember(Self.thinned(safe), for: rider)
+        guard safe.count < times.count, let sent = sent(for: rider) else { return false }
+        // Своей уцелевшей нет — после последней на сервере. Но та могла прийти со второго телефона,
+        // поэтому не позже дня, когда профиль появился на этом. Чужое и здесь не уходит: start держит границу профиля.
+        let from = safe.last ?? min((last ?? .infinity) + Self.accuracy, defaults.double(forKey: sinceKey(rider)))
+        defaults.set(min(start(for: rider, known: from), sent), forKey: sentKey(rider))
+        return true
+    }
+
+    /// Проверенное прореживаем: последняя точка за каждые десять минут.
+    private static func thinned(_ times: [Double]) -> [Double] {
+        var kept: [Double] = []
+        for time in times {
+            if let last = kept.last, Int(last / 600) == Int(time / 600) { kept.removeLast() }
+            kept.append(time)
+        }
+        return kept
     }
 }
