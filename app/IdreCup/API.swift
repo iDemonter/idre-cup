@@ -3,11 +3,6 @@ import Security
 
 // Ответы сервера. Описание запросов: server/API.md.
 
-struct HomePoint: Codable, Equatable {
-    let lat: Double
-    let lon: Double
-}
-
 struct CupInfo: Codable, Equatable {
     let id: String
     var name: String

@@ -73,6 +73,12 @@ Settings → Secrets and variables → Actions → New repository secret.
 
 Высоты: Copernicus DEM GLO-30. © DLR e.V. 2010-2014 и © Airbus Defence and Space GmbH 2014-2018, предоставлены по программе COPERNICUS Европейским союзом и ESA; все права защищены.
 
+## Жильё на карте
+
+- `HomePlacing.swift` — режим «Где вы живёте?» (метка по центру, карта двигается под ней) и карточка жилья. Правила — [docs/spec-additions-stay-2026-12.md](docs/spec-additions-stay-2026-12.md).
+- `HomeBook.swift` — чьё жильё показать и что отправить в кубок: своё, домик из личного плана или жильё группы. Без экранов и сети, проверяется тестами (`HomeBookTests`).
+- `HomeStore.swift` — хранение на телефоне и обмен с кубком.
+
 ## Трекинг
 
 - `Tracker.swift` — запись GPS раз в секунду, в том числе в фоне. Трек дня дописывается в файл на телефоне (`TrackStore`), поэтому не теряется без связи и при закрытии приложения.

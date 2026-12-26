@@ -89,14 +89,10 @@ struct FamilyPlan: Codable, Equatable {
         return "\(Format.date(stay.from)) – \(Format.date(stay.to))"
     }
 
-    /// Свои места для карты: домик и места сбора школы. Одно место — один значок, даже если там две группы.
+    /// Места сбора школы для карты. Одно место — один значок, даже если там две группы.
+    /// Домика здесь нет: чьё жильё показать, решает HomeBook.
     func places(frame: LocalFrame) -> [SceneryData.Place] {
         var result: [SceneryData.Place] = []
-        if let stay {
-            let spot = frame.local(stay.coordinate)
-            let detail = stayDates.map { "Жильё · \($0)" } ?? "Жильё"
-            result.append(SceneryData.Place(kind: "cabin", name: stay.title, east: spot.east, north: spot.north, detail: detail))
-        }
         var seen: [String] = []
         for lesson in lessons where !seen.contains(lesson.place.name) {
             seen.append(lesson.place.name)
@@ -114,7 +110,7 @@ struct FamilyPlan: Codable, Equatable {
 
 // MARK: - Значок своего места
 
-/// Значок своего места на карте: «Наш домик» или место сбора лыжной школы. Макет: Figma, FamilyPlaceBadge.
+/// Значок своего места на карте: жильё или место сбора лыжной школы. Макет: Figma, FamilyPlaceBadge.
 struct FamilyPlaceBadge: View {
     let kind: String
     var size: CGFloat = 28

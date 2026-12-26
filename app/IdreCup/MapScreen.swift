@@ -49,8 +49,10 @@ struct MapScreen: View {
     @State private var selectedID: Int?
     /// Выбранное на модели место: ресторан, прокат, ски-центр.
     @State private var selectedPlace: SceneryData.Place?
-    /// Режим «поставить жильё»: следующее нажатие на карту ставит звёздочку.
-    @State private var isPlacingHome = false
+    /// Режим «Где вы живёте?» поверх карты (HomePlacing.swift). Для снимков экрана: -placeHome YES.
+    @State private var isPlacingHome = UserDefaults.standard.bool(forKey: "placeHome")
+    /// Для снимков экрана: -homeCard YES открывает карточку жилья, как только оно известно.
+    @State private var opensHome = UserDefaults.standard.bool(forKey: "homeCard")
 
     /// Запрос с «Главной» показать своё место (сбор лыжной школы): меняется на каждое нажатие.
     private let focus: MapFocus?
@@ -145,75 +147,70 @@ struct MapScreen: View {
         }
     }
 
-    /// Звёздочка жилья для карты Apple: одна или ни одной.
-    private var homeMarks: [HomeMark] {
-        shownHome.map { [HomeMark(coordinate: $0)] } ?? []
+    // MARK: - Свои места
+
+    private var idreFrame: LocalFrame { LocalFrame(origin: idreModel.data.summitCoordinate) }
+
+    /// Жильё на карте одно; чьё именно — решает HomeBook.
+    private var home: ShownHome? {
+        homeStore.book.shown(stay: session.plan?.stay.map { HomePoint($0.coordinate) })
     }
 
-    /// Звёздочка жилья, если рядом (150 м) не стоит свой домик из личного плана: два значка в одном месте не нужны.
-    private var shownHome: CLLocationCoordinate2D? {
-        guard let home = homeStore.home else { return nil }
-        guard let cabin = session.plan?.stay?.coordinate else { return home }
-        let meters = CLLocation(latitude: home.latitude, longitude: home.longitude)
-            .distance(from: CLLocation(latitude: cabin.latitude, longitude: cabin.longitude))
-        return meters < 150 ? nil : home
+    private func homeTitle(_ home: ShownHome) -> String {
+        home.owner == .group ? "Жильё группы" : session.plan?.stay?.title ?? "Моё жильё"
     }
 
-    /// Свои места из личного плана (домик, сбор школы) — только на карте Idre.
-    private var familyPlaces: [SceneryData.Place] {
-        guard model.isIdre, let plan = session.plan else { return [] }
-        return plan.places(frame: LocalFrame(origin: data.summitCoordinate))
+    /// Жильё как место на карте: домик и на модели, и на картах Apple.
+    private var homePlace: SceneryData.Place? {
+        guard let home else { return nil }
+        let spot = idreFrame.local(home.point.coordinate)
+        return SceneryData.Place(kind: "cabin", name: homeTitle(home), east: spot.east, north: spot.north, detail: nil)
     }
+
+    /// Свои места: жильё и сбор лыжной школы из личного плана.
+    private var ownPlaces: [SceneryData.Place] {
+        (homePlace.map { [$0] } ?? []) + (session.plan?.places(frame: idreFrame) ?? [])
+    }
+
+    /// Свои места — только на карте Idre.
+    private var familyPlaces: [SceneryData.Place] { model.isIdre ? ownPlaces : [] }
 
     private func coordinate(of place: SceneryData.Place) -> CLLocationCoordinate2D {
-        LocalFrame(origin: data.summitCoordinate).coordinate(east: place.east, north: place.north)
+        idreFrame.coordinate(east: place.east, north: place.north)
     }
 
-    /// Показать своё место: на карту Idre, камера от места к вершине, карточка места открыта.
     private func showFamilyPlace(named name: String) {
+        if let place = ownPlaces.first(where: { $0.name == name }) { show(place) }
+    }
+
+    private func showHome() {
+        if let homePlace { show(homePlace) }
+    }
+
+    /// Показать своё место: на карту Idre, камера на нём, карточка открыта.
+    private func show(_ place: SceneryData.Place) {
         if !model.isIdre || otherResort != nil {
             if idreModel.terrain != nil { look = .model }
             otherResort = nil
             otherConditions = nil
             model = idreModel
         }
-        let frame = LocalFrame(origin: idreModel.data.summitCoordinate)
-        guard let place = session.plan?.places(frame: frame).first(where: { $0.name == name }) else { return }
-        let spot = frame.coordinate(east: place.east, north: place.north)
-        let heading = (atan2(-place.east, -place.north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+        isPlacingHome = false
         selectedID = nil
         selectedPlace = place
         activePreset = nil
-        modelCamera = ModelCamera(id: modelCamera.id + 1, east: place.east, north: place.north, distance: 1_600, heading: heading, pitch: 56)
-        withAnimation(.easeInOut(duration: 1.2)) {
-            position = .camera(MapCamera(centerCoordinate: spot, distance: 1_400, heading: heading, pitch: 55))
+        if idreModel.terrain?.contains(east: place.east, north: place.north) == true {
+            // На модели камера смотрит от места к вершине.
+            let heading = (atan2(-place.east, -place.north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+            modelCamera = ModelCamera(id: modelCamera.id + 1, east: place.east, north: place.north, distance: 1_600, heading: heading, pitch: 56)
+        } else if look == .model {
+            // Место не на модели (жильё в деревне Idre): показываем его на «Спутнике».
+            look = .satellite
         }
-    }
-
-    private func placeHome(_ place: CLLocationCoordinate2D) {
-        homeStore.set(place)
-        isPlacingHome = false
-    }
-
-    /// Камера на жильё: смотрим от него в сторону вершины.
-    private func showHome() {
-        guard let home = homeStore.home else { return }
-        let place = LocalFrame(origin: data.summitCoordinate).local(home)
-        let heading = (atan2(-place.east, -place.north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
-        activePreset = nil
-        modelCamera = ModelCamera(id: modelCamera.id + 1, east: place.east, north: place.north, distance: 2_600, heading: heading, pitch: 58)
+        // На картах Apple — отвесно вниз: под наклоном место могло уйти из кадра.
         withAnimation(.easeInOut(duration: 1.2)) {
-            position = .camera(MapCamera(centerCoordinate: home, distance: 2_200, heading: heading, pitch: 55))
+            position = .camera(MapCamera(centerCoordinate: coordinate(of: place), distance: 2_200, heading: 0, pitch: 0))
         }
-    }
-
-    /// «1,4 км» до жилья по прямой, если известно, где телефон.
-    private var homeDistance: String? {
-        guard let home = homeStore.home, let here = tracker.here else { return nil }
-        let meters = CLLocation(latitude: here.latitude, longitude: here.longitude)
-            .distance(from: CLLocation(latitude: home.latitude, longitude: home.longitude))
-        guard meters < 50_000 else { return nil }
-        return meters < 1_000 ? "\(Format.meters(meters)) м" : "\(Format.km(meters)) км"
     }
 
     /// Линия своего трека для карты Apple: одна или ни одной.
@@ -257,10 +254,6 @@ struct MapScreen: View {
                     path: tracker.path,
                     pathVersion: tracker.pathVersion,
                     here: tracker.here,
-                    // Жильё у кубка одно, в Idre: на модели другого курорта звёздочки нет.
-                    home: model.isIdre ? shownHome : nil,
-                    isPlacingHome: isPlacingHome && model.isIdre,
-                    onPlaceHome: placeHome,
                     friends: friendMarks,
                     scenery: scenery,
                     selectedPlace: $selectedPlace,
@@ -271,7 +264,7 @@ struct MapScreen: View {
                     freeCrowns: freeCrowns ?? [],
                     headerBottom: headerBottom
                 )
-                    // Другой курорт — другая сцена: строим её заново. Значки личного плана добавляются в готовую сцену.
+                    // Другой курорт — другая сцена: строим её заново. Значки своих мест добавляются в готовую сцену.
                     .id(model.id)
                     .ignoresSafeArea()
             } else {
@@ -284,10 +277,12 @@ struct MapScreen: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Spacing.s) {
-                if !isPlacingHome { meButton }
+                MapMeButton(note: $meNote) { showMe() }
                 bottomPanel
             }
         }
+        .accessibilityHidden(isPlacingHome)
+        .overlay { placingScreen }
         .onChange(of: tracker.here?.latitude) { _, _ in
             if waitsForMe { showMe() }
         }
@@ -299,6 +294,15 @@ struct MapScreen: View {
             if let name = askedFocus, plan != nil {
                 askedFocus = nil
                 showFamilyPlace(named: name)
+            }
+        }
+        .onChange(of: home, initial: true) { _, now in
+            if now == nil {
+                // Жильё группы убрали на другом телефоне: показывать в карточке больше нечего.
+                if selectedPlace?.kind == "cabin" { selectedPlace = nil }
+            } else if opensHome {
+                opensHome = false
+                showHome()
             }
         }
         .sheet(isPresented: $showsLegend) {
@@ -323,18 +327,6 @@ struct MapScreen: View {
     }
 
     private var appleMap: some View {
-        MapReader { proxy in
-            appleMapContent
-                // Нажатие ставит жильё только в режиме «поставить жильё», в остальное время жест не мешает карте.
-                .gesture(isPlacingHome ? SpatialTapGesture().onEnded { tap in
-                    if let place = proxy.convert(tap.location, from: .local) {
-                        placeHome(place)
-                    }
-                } : nil)
-        }
-    }
-
-    private var appleMapContent: some View {
         Map(position: $position) {
             ForEach(data.lifts) { lift in
                 MapPolyline(coordinates: lift.coordinates)
@@ -416,7 +408,7 @@ struct MapScreen: View {
                 }
             }
 
-            // Свои места: домик и сбор лыжной школы.
+            // Свои места: жильё и сбор лыжной школы.
             ForEach(familyPlaces, id: \.name) { place in
                 Annotation(place.name ?? "", coordinate: coordinate(of: place)) {
                     Button {
@@ -428,13 +420,6 @@ struct MapScreen: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                }
-            }
-
-            // Жильё.
-            ForEach(homeMarks) { mark in
-                Annotation("", coordinate: mark.coordinate) {
-                    HomeBadge()
                 }
             }
 
@@ -513,14 +498,7 @@ struct MapScreen: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { headerBottom = $0 }
-        .background(
-            LinearGradient(
-                colors: [Palette.base.opacity(0.95), Palette.base.opacity(0.0)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea(edges: .top)
-        )
+        .mapHeaderShade()
     }
 
     /// Курорт, открытый на карте, по id каталога сервера.
@@ -539,7 +517,7 @@ struct MapScreen: View {
         return neighbour > 0 ? "\(title), Himmelfjäll: \(neighbour)" : title
     }
 
-    /// Вид карты и «Что на карте». Круг 48 pt: попасть можно и в перчатке.
+    /// Вид карты и «Что на карте».
     private var lookMenu: some View {
         Menu {
             ForEach(MapLook.allCases) { item in
@@ -560,13 +538,7 @@ struct MapScreen: View {
                 Label("Что на карте", systemImage: "info.circle")
             }
         } label: {
-            Image(systemName: "square.3.layers.3d")
-                .font(Typo.headline)
-                .foregroundStyle(Palette.accentText)
-                .frame(width: 48, height: 48)
-                .glassBackground(in: Circle())
-                .overlay(Circle().stroke(Palette.glassStroke, lineWidth: 1))
-                .contentShape(Circle())
+            MapControlButton(symbol: "square.3.layers.3d", size: 48)
         }
         .accessibilityLabel("Вид карты и обозначения")
     }
@@ -575,11 +547,11 @@ struct MapScreen: View {
 
     private var bottomPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if isPlacingHome {
-                placingBanner
-                    .padding(.horizontal, Spacing.m)
-            } else if let selected {
+            if let selected {
                 pisteCard(selected)
+                    .padding(.horizontal, Spacing.m)
+            } else if let home, selectedPlace?.kind == "cabin" {
+                homeCard(home)
                     .padding(.horizontal, Spacing.m)
             } else if let place = selectedPlace, showsModel || place.isFamily {
                 placeCard(place)
@@ -613,12 +585,8 @@ struct MapScreen: View {
                 }
             }
         }
-        .padding(.vertical, Spacing.m)
         // Предложение 1: панель над картой — стекло, карта видна под ней.
-        .glassBackground(in: RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.cardLarge, style: .continuous).stroke(Palette.glassStroke, lineWidth: 1))
-        .padding(.horizontal, Spacing.m)
-        .padding(.bottom, Spacing.s)
+        .mapPanel()
         .onChange(of: showsFreeCrowns, initial: true) { _, isOn in
             if isOn { openCrownMap() }
         }
@@ -666,113 +634,94 @@ struct MapScreen: View {
 
     // MARK: - Жильё
 
-    /// Кнопка со звёздочкой: ставит жильё, а если оно уже стоит, показывает его.
-    @ViewBuilder
+    /// Первая кнопка панели: жилья ещё нет — ставит его, есть — показывает и открывает карточку.
     private var homeChip: some View {
-        if homeStore.home == nil {
-            Button {
-                isPlacingHome = true
-                tracker.locateOnce()
-            } label: {
-                homeChipLabel("Жильё")
-            }
-            .buttonStyle(.plain)
-        } else {
-            Menu {
-                Button {
-                    showHome()
-                } label: {
-                    Label("Показать на карте", systemImage: "scope")
-                }
-                Button {
-                    isPlacingHome = true
-                    tracker.locateOnce()
-                } label: {
-                    Label("Переставить", systemImage: "mappin.and.ellipse")
-                }
-                Button(role: .destructive) {
-                    homeStore.clear()
-                } label: {
-                    Label("Убрать", systemImage: "trash")
-                }
-            } label: {
-                homeChipLabel(homeDistance ?? "Жильё")
-            } primaryAction: {
-                showHome()
-            }
+        MapChip(title: homeDistance ?? "Жильё", kind: .home) {
+            if home == nil { startPlacing() } else { showHome() }
+        }
+        .accessibilityLabel(homeDistance.map { "Жильё, \($0)" } ?? "Жильё")
+    }
+
+    /// «1,4 км» до жилья по прямой, если известно, где телефон.
+    private var homeDistance: String? {
+        guard let home, let here = tracker.here else { return nil }
+        let meters = CLLocation(latitude: here.latitude, longitude: here.longitude)
+            .distance(from: CLLocation(latitude: home.point.lat, longitude: home.point.lon))
+        guard meters < 50_000 else { return nil }
+        return meters < 1_000 ? "\(Format.meters(meters)) м" : "\(Format.km(meters)) км"
+    }
+
+    private func homeCard(_ home: ShownHome) -> some View {
+        HomeCard(
+            title: homeTitle(home),
+            detail: homeDetail(home),
+            owner: home.owner,
+            hasStay: session.plan?.stay != nil,
+            move: startPlacing,
+            remove: removeHome,
+            close: { selectedPlace = nil }
+        )
+    }
+
+    /// Далеко ли жильё и кто его видит.
+    private func homeDetail(_ home: ShownHome) -> String {
+        let away = homeDistance.map { "\($0) отсюда" }
+        switch home.owner {
+        case .mine:
+            guard homeStore.book.isShared(in: session.cup?.id) else { return away ?? "Видно только вам" }
+            return away.map { "\($0) · видит вся группа" } ?? "Видит вся группа"
+        case .plan:
+            return [session.plan?.stayDates, away].compactMap { $0 }.joined(separator: " · ")
+        case .group:
+            return away ?? "Общее для кубка"
         }
     }
 
-    private func homeChipLabel(_ title: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: "star.fill")
-                .font(.system(size: 11, weight: .bold))
-            Text(title)
+    /// Режим «Где вы живёте?» закрывает карту целиком. Под ним она не меняется, и «Отмена» просто его убирает.
+    @ViewBuilder
+    private var placingScreen: some View {
+        if isPlacingHome {
+            HomePlacingScreen(
+                model: idreModel,
+                start: placingStart,
+                look: look,
+                reachesGroup: placeReachesGroup,
+                place: placeHome,
+                cancel: { withAnimation { isPlacingHome = false } }
+            )
+            .transition(.opacity)
         }
-        .font(Typo.subheadline)
-        .foregroundStyle(Palette.accentText)
-        .padding(.horizontal, Spacing.l)
-        .frame(minHeight: 44)
-        .background(Palette.accentSoft, in: Capsule())
     }
 
-    /// Крестик карточки: 44 pt.
-    private func closeButton(action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: "xmark")
-                .font(Typo.subheadline)
-                .foregroundStyle(Palette.textPrimary)
-                .frame(width: 44, height: 44)
-                .background(Palette.raised, in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Закрыть карточку")
+    private func startPlacing() {
+        withAnimation { isPlacingHome = true }
     }
 
-    private var placingBanner: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                HomeBadge()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Нажмите на карту, где ваше жильё")
-                        .font(Typo.subheadline)
-                        .foregroundStyle(Palette.textPrimary)
-                    Text("Точнее всего на виде «Спутник»: там видны дома.")
-                        .font(Typo.caption1)
-                        .foregroundStyle(Palette.textSecondary)
-                }
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 8) {
-                if let here = tracker.here {
-                    Button {
-                        placeHome(here)
-                    } label: {
-                        Text("Я сейчас в нём")
-                            .font(Typo.subheadline)
-                            .foregroundStyle(Palette.onAccent)
-                            .padding(.horizontal, Spacing.l)
-                            .frame(minHeight: 44)
-                            .background(Palette.accent, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-                Button {
-                    isPlacingHome = false
-                } label: {
-                    Text("Отмена")
-                        .font(Typo.subheadline)
-                        .foregroundStyle(Palette.textPrimary)
-                        .padding(.horizontal, Spacing.l)
-                        .frame(minHeight: 44)
-                        .background(Palette.raised, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(12)
-        .background(Palette.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+    /// С чего начать «Где вы живёте?»: с нынешнего жилья, иначе с телефона, если он в посёлке; nil — весь посёлок.
+    private var placingStart: CLLocationCoordinate2D? {
+        if let home { return home.point.coordinate }
+        guard let here = tracker.here else { return nil }
+        let spot = idreFrame.local(here)
+        let isInVillage = (idreModel.scenery?.areas ?? []).contains { hypot($0.east - spot.east, $0.north - spot.north) < 600 }
+        return isInVillage ? here : nil
+    }
+
+    /// Уйдёт ли поставленное место группе. С детского телефона не уходит, и чужое жильё оно не двигает.
+    private var placeReachesGroup: Bool {
+        guard session.phase == .signedIn, !session.isKid, let cup = session.cup else { return false }
+        return homeStore.book.reachesGroup(cup.home, in: cup.id)
+    }
+
+    private func placeHome(_ spot: CLLocationCoordinate2D) {
+        homeStore.place(spot)
+        isPlacingHome = false
+        showHome()
+    }
+
+    /// «Убрать» или «Как было»: дальше видно домик из плана или жильё группы, если они есть.
+    private func removeHome() {
+        homeStore.remove()
+        if home == nil { selectedPlace = nil } else { showHome() }
     }
 
     private func placeCard(_ place: SceneryData.Place) -> some View {
@@ -795,7 +744,7 @@ struct MapScreen: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             Spacer()
-            closeButton { selectedPlace = nil }
+            CardCloseButton { selectedPlace = nil }
         }
         .padding(12)
         .background(Palette.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
@@ -827,7 +776,7 @@ struct MapScreen: View {
                 }
             }
             Spacer()
-            closeButton { selectedID = nil }
+            CardCloseButton { selectedID = nil }
         }
         .padding(12)
         .background(Palette.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
@@ -906,40 +855,6 @@ struct MapScreen: View {
     // MARK: - Где я
 
     /// Одна и та же кнопка на модели и на Apple Maps: камера возвращается ко мне.
-    private var meButton: some View {
-        HStack(spacing: Spacing.s) {
-            if let meNote {
-                Text(meNote)
-                    .font(Typo.subheadline)
-                    .foregroundStyle(Palette.textPrimary)
-                    .padding(.horizontal, Spacing.m)
-                    .frame(minHeight: 44)
-                    .glassBackground(in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                    .transition(.opacity)
-            }
-            Button {
-                showMe()
-            } label: {
-                Image(systemName: "location.fill")
-                    .font(Typo.title3)
-                    .foregroundStyle(Palette.accentText)
-                    .frame(width: 56, height: 56)
-                    .glassBackground(in: Circle())
-                    .overlay(Circle().stroke(Palette.glassStroke, lineWidth: 1))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Показать, где я")
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.horizontal, Spacing.l)
-        .task(id: meNote) {
-            guard meNote != nil else { return }
-            try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled { withAnimation { meNote = nil } }
-        }
-    }
-
     private func showMe() {
         if tracker.isDenied {
             withAnimation { meNote = "Нет доступа к геопозиции" }
@@ -1043,8 +958,7 @@ struct MapScreen: View {
     }
 
     private func presetChip(_ name: String, model: ModelCamera, camera: @escaping () -> MapCamera) -> some View {
-        let isActive = name == activePreset
-        return Button {
+        MapChip(title: name, kind: name == activePreset ? .selected : .regular) {
             activePreset = name
             var next = model
             next.id = modelCamera.id + 1
@@ -1052,35 +966,9 @@ struct MapScreen: View {
             withAnimation(.easeInOut(duration: 1.2)) {
                 position = .camera(camera())
             }
-        } label: {
-            Text(name)
-                .font(Typo.subheadline)
-                .foregroundStyle(isActive ? Palette.onAccent : Palette.textPrimary)
-                .padding(.horizontal, Spacing.l)
-                .frame(minHeight: 44)
-                .background(isActive ? Palette.accent : Palette.raised, in: Capsule())
         }
-        .buttonStyle(.plain)
     }
 
-}
-
-/// Жильё как элемент списка для карты.
-private struct HomeMark: Identifiable {
-    let id = "home"
-    let coordinate: CLLocationCoordinate2D
-}
-
-/// Звёздочка жилья.
-private struct HomeBadge: View {
-    var body: some View {
-        Image(systemName: "star.fill")
-            .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(Palette.onAccent)
-            .frame(width: 28, height: 28)
-            .background(Palette.accent, in: Circle())
-            .overlay(Circle().stroke(Palette.base, lineWidth: 2))
-    }
 }
 
 /// Линия трека как элемент списка для карты.
@@ -1090,7 +978,7 @@ private struct TrackLine: Identifiable {
 }
 
 /// Значок трассы: номер на цвете сложности, как на официальной карте.
-private struct PisteBadge: View {
+struct PisteBadge: View {
     let piste: Piste
     let isSelected: Bool
     var size: CGFloat = 26
@@ -1132,7 +1020,7 @@ private struct PisteBadge: View {
 }
 
 /// Значок подъёмника: рисунок по типу (гондола, кресельный, бугель, якорный, лента).
-private struct LiftBadge: View {
+struct LiftBadge: View {
     let kind: LiftKind
     var size: CGFloat = 22
 

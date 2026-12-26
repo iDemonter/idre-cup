@@ -26,4 +26,16 @@ enum MapLook: String, CaseIterable, Identifiable {
             return .standard(elevation: .realistic)
         }
     }
+
+    /// Тот же вид без рельефа: в режиме «Где вы живёте?» карта смотрит отвесно вниз и двигается ровно под меткой.
+    var flatStyle: MapStyle {
+        switch self {
+        case .model, .satellite:
+            return .imagery(elevation: .flat)
+        case .hybrid:
+            return .hybrid(elevation: .flat)
+        case .scheme:
+            return .standard(elevation: .flat)
+        }
+    }
 }

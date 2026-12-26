@@ -33,8 +33,8 @@
 | SectionBar | Стиль: Сплошной (сейчас) / Стекло (предложение 1) | заменён на `HomeSectionBar` (раздел 18) | прежний | [25:172](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-172) |
 | ScreenHeader | Справа: Аватар / Кнопка / Закрыть / Нет; свойство «Выбор» — стрелка у названия (карта: выбор курорта) | `header` в `RatingScreen`, `DuelsScreen`, `MapScreen`, `HomeScreen`, `EveningScreen`, `ProfileScreen` | вынести | [25:197](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-197) |
 | NoticeBanner | Тип: Подсказка / Предупреждение / Ошибка / Нет связи / Демо | `note()`, `warning()` в `RatingScreen`, `DuelsScreen`; `HomeScreen` · `demoBanner`, `deniedNote`; «Нет связи» — `StateViews.swift` · `NoticeBanner` (в `RootView`); «Предупреждение» в профиле и группе — `ProfileRows.swift` · `WarningBanner`; «Подсказка» в «Моих сезонах» — `SeasonParts.swift` · `HintBanner` | вынести; «Нет связи», `WarningBanner` и `HintBanner` — есть | [25:214](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-214) |
-| MapChip | Стиль: Обычный / Выбран / Жильё | `MapScreen.swift` · `presetChip()`, `homeChip` | вынести | [25:225](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-225) |
-| IconButton | Вид: Закрыть / Ещё / Поделиться | `MapScreen.swift` · кнопка в `pisteCard()`; «Закрыть» в листах профиля — `ProfileRows.swift` · `SheetNavBar` | вынести | [25:233](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-233) |
+| MapChip | Стиль: Обычный / Выбран / Жильё (с 26.12.2026 — домик вместо звезды) | `MapParts.swift` · `MapChip` | есть | [25:225](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-225) |
+| IconButton | Вид: Закрыть / Ещё / Поделиться | карточки на карте — `MapParts.swift` · `CardCloseButton`; «Закрыть» в листах профиля — `ProfileRows.swift` · `SheetNavBar` | вынести | [25:233](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-233) |
 | FieldView | Состояние: Пусто / Заполнено / Фокус | `ProfileRows.swift` · `FieldView` (свойство `isHighlighted` — обводка акцентом) | есть | [25:241](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=25-241) |
 
 ## Карточки
@@ -88,9 +88,9 @@
 | OpponentCell | Выбран: Нет / Да | `GroupParts.swift` · `OpponentCell` (состав в «Новом кубке»); `DuelsScreen.swift` · `NewDuelSheet.opponentButton()` — ещё своя вёрстка | есть; дуэли перевести на `OpponentCell` | [31:245](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-245) |
 | PickerRow | — | `DuelsScreen.swift` · `trailPicker` | вынести | [31:246](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-246) |
 | MapLegend | — | — (заменён MapLegendSheet, 16.12.2026) | убран | [31:250](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-250) |
-| MapBottomPanel | Вид: Зоны / Карточка трассы; плавающая стеклянная панель над таб-баром | `MapScreen.swift` · `bottomPanel` | есть (функция) | [106:613](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-613); прежний вид — [37:408](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-408) |
-| MapControlButton | Стиль: Сплошной / Стекло × Вид: Где я / Вид | `MapScreen.swift` · `lookMenu`, кнопки карты Apple | вынести; стекло — новое | [31:296](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-296) |
-| HomeBadge | — | `MapScreen.swift` · `HomeBadge` | есть | [31:297](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-297) |
+| MapBottomPanel | Вид: Зоны / Карточка трассы / Ставим жильё / Жильё; плавающая стеклянная панель над таб-баром | `MapParts.swift` · `mapPanel()`; содержимое — `MapScreen.swift` · `bottomPanel`, `HomePlacing.swift` · `HomePlacingPanel` | есть | [106:613](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-613); прежний вид — [37:408](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-408) |
+| MapControlButton | Стиль: Сплошной / Стекло × Вид: Где я / Вид | `MapParts.swift` · `MapControlButton`, «Где я» с подсказкой — `MapMeButton` | есть | [31:296](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-296) |
+| HomeBadge | — | — (звёздочка жилья; с 26.12.2026 жильё — домик, FamilyPlaceBadge) | убран | [31:297](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-297) |
 | SummitMarker | — | `MapScreen.swift` · `SummitMarker`, `TerrainView.swift` | есть | [31:299](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-299) |
 | SheetBackground | — | системный `.sheet` | макет | [37:464](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=37-464) |
 
@@ -464,7 +464,7 @@
 | DayFacts | — | `app/IdreCup/RideCard.swift` · `DayFacts` (вместо RecordingCard); в `HomeScreen` по треку телефона, в `PastDayScreen` по записи дня с сервера | есть | [97:596](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-596) |
 | PisteStatus | Статус: Открыта / Закрыта / Нет данных | `app/IdreCup/SlopeStatus.swift` · `OpenStatusLabel` | есть | [97:618](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-618) |
 | MapLegendSheet | — | `app/IdreCup/MapLegendSheet.swift`; перечёркнутый лифт — `ClosedMark` (вместо MapLegend внизу карты) | есть | [97:619](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=97-619) |
-| MapControlButton | «Где я» 56 pt, «Вид» 48 pt, стекло | `MapScreen.swift` · `meButton`, `lookMenu` | есть (функции) | [31:296](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-296) |
+| MapControlButton | «Где я» 56 pt, «Вид» 48 pt, стекло | `MapParts.swift` · `MapMeButton`, `MapControlButton` | есть | [31:296](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=31-296) |
 | PisteBadge (закрыта) | Сложность: Зелёная / Синяя / Красная / Чёрная | `app/IdreCup/PisteShape.swift` · `ShapedPisteBadge(isClosed:)`; на 3D-модели — `TerrainView.swift` · `badgeImage` | есть | [101:553](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=101-553) |
 | DayHero, «Запись» | одна строка: максимум, перепад, спуски, километры | `app/IdreCup/DayHero.swift` · `compact` | есть | [42:415](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=42-415) |
 | NoStatusNote | — | `app/IdreCup/MapScreen.swift` · `noStatusNote` | вынести | [106:556](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=106-556) |
@@ -472,10 +472,21 @@
 
 ## Семья: домик и лыжная школа (20.12.2026)
 
-Раздел Figma: [Компоненты · семья](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-770), макеты — «Экраны — сейчас», [Семья: домик и лыжная школа](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-6443). Поведение — `docs/spec-additions-family-2026-12.md`. Видно только участнику с личным планом на сервере.
+Раздел Figma: [Компоненты · семья](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-770), макеты — «Экраны — сейчас», [Семья: домик и лыжная школа](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-6443). Поведение — `docs/spec-additions-family-2026-12.md`. Школу видит только участник с личным планом на сервере; домик с 26.12.2026 — значок любого жилья (следующий раздел).
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
 | FamilyPlaceBadge | Вид: Домик / Сбор школы | `app/IdreCup/Family.swift` · `FamilyPlaceBadge`; на 3D-модели — `TerrainView.swift` · `symbolImage` с `accent` | есть | [135:776](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-776) |
 | SkiSchoolCard | Состояние: Идёт / До начала / Закончилась | `app/IdreCup/Family.swift` · `SkiSchoolCard` | есть | [135:849](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-849) |
 | SkiSchoolRow | — | `app/IdreCup/Family.swift` · `SkiSchoolCard.row` | вынести | [135:777](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-777) |
+
+## Жильё на карте: как его поставить (26.12.2026)
+
+Раздел Figma: [22 · Жильё на карте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-14199), компоненты — [Компоненты · жильё на карте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-13693). Поведение — `docs/spec-additions-stay-2026-12.md`. Режим «Где вы живёте?» — отдельный экран `HomePlacingScreen` поверх `MapScreen`; общие части обеих карт — `MapParts.swift`. Кадры «Экраны — сейчас» с жильём ([107:3086](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=107-3086), [107:3088](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=107-3088), [135:6454](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-6454)) показывают прежний вид: обновить по снимкам первой сборки.
+
+| Компонент Figma | Варианты | Код | Статус | Узел |
+|---|---|---|---|---|
+| HomePin | — | `app/IdreCup/HomePin.swift` · `HomePin` | есть | [337:13695](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-13695) |
+| AreaLabel | — | `app/IdreCup/HomePlacing.swift` · `AreaLabel` | есть | [339:13968](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=339-13968) |
+| HomePlacingPanel | — | `app/IdreCup/HomePlacing.swift` · `HomePlacingPanel` | есть | [337:13700](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-13700) |
+| HomeCard | Чьё: Моё / Моё вместо плана / Из плана / Группы | `app/IdreCup/HomePlacing.swift` · `HomeCard` | есть | [337:13788](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-13788) |

@@ -31,17 +31,13 @@ struct TerrainView: UIViewRepresentable {
     let pathVersion: Int
     /// Где телефон сейчас: своя точка на модели. Без неё точка стоит на конце трека.
     let here: CLLocationCoordinate2D?
-    /// Жильё: звёздочка на модели. В режиме isPlacingHome нажатие на гору ставит её.
-    let home: CLLocationCoordinate2D?
-    let isPlacingHome: Bool
-    let onPlaceHome: (CLLocationCoordinate2D) -> Void
     /// Остальные участники кубка: их аватары на горе.
     let friends: [FriendMark]
     /// Лес, дома и полезные места. Нажатие на значок места кладёт его в selectedPlace.
     let scenery: SceneryData?
     @Binding var selectedPlace: SceneryData.Place?
     @Binding var selectedID: Int?
-    /// Свои места из личного плана: домик и сбор лыжной школы. Видны всегда, нажатие открывает карточку.
+    /// Свои места: жильё и сбор лыжной школы. Видны всегда, нажатие открывает карточку.
     var familyPlaces: [SceneryData.Place] = []
     /// Раскраска горы в бандле: «terrain» у Idre, «terrain-are» у Åre.
     var textureName = "terrain"
@@ -86,7 +82,6 @@ struct TerrainView: UIViewRepresentable {
         coordinator.select(selectedID)
         coordinator.showTrack(path, version: pathVersion)
         coordinator.showMe(here ?? path.last)
-        coordinator.showHome(home)
         coordinator.showFriends(friends)
         coordinator.showFamily(familyPlaces)
         return view
@@ -115,9 +110,6 @@ struct TerrainView: UIViewRepresentable {
         if mine?.latitude != coordinator.me?.latitude || mine?.longitude != coordinator.me?.longitude {
             coordinator.showMe(mine)
         }
-        if home?.latitude != coordinator.home?.latitude || home?.longitude != coordinator.home?.longitude {
-            coordinator.showHome(home)
-        }
         if friends != coordinator.friends {
             coordinator.showFriends(friends)
         }
@@ -137,7 +129,6 @@ struct TerrainView: UIViewRepresentable {
         private var lookTarget = SCNVector3Zero
         private(set) var selectedID: Int?
         private(set) var trackVersion: Int?
-        private(set) var home: CLLocationCoordinate2D?
         private(set) var me: CLLocationCoordinate2D?
         private(set) var friends: [FriendMark] = []
         private(set) var slopes = SlopeStatus.unknown
@@ -151,7 +142,7 @@ struct TerrainView: UIViewRepresentable {
         /// Кружки друзей. Меняются с главного потока, читаются при отрисовке: отсюда замок.
         private var friendNodes: [String: (node: SCNNode, photoKey: String)] = [:]
         private var friendList: [SCNNode] = []
-        /// Свои места из личного плана (домик, сбор школы). Как друзья: меняются с главного потока, читаются при отрисовке.
+        /// Свои места (жильё, сбор школы). Как друзья: меняются с главного потока, читаются при отрисовке.
         private(set) var familyPlaces: [SceneryData.Place] = []
         private var familyList: [SCNNode] = []
         private let friendLock = NSLock()
@@ -166,11 +157,8 @@ struct TerrainView: UIViewRepresentable {
         private let highlightNode = SCNNode()
         private let trackNode = SCNNode()
         private var meNode: SCNNode?
-        private var homeNode: SCNNode?
         /// Объёмные ели: видны вблизи, издалека лес нарисован на самой горе.
         private var treesNode: SCNNode?
-        private var isHomeShown = false
-        private let terrainName = "terrain"
         private var badges: [Badge] = []
         private var selectedNumber: Int?
         private var isMeShown = false
@@ -221,7 +209,6 @@ struct TerrainView: UIViewRepresentable {
             scene.rootNode.addChildNode(touchable)
 
             let ground = SCNNode(geometry: terrainGeometry())
-            ground.name = terrainName
             touchable.addChildNode(ground)
             touchable.addChildNode(highlightNode)
             touchable.addChildNode(trackNode)
@@ -299,12 +286,6 @@ struct TerrainView: UIViewRepresentable {
                     addBadge(image: label.image, at: (area.east, area.north), above: 45, name: nil, size: 15, rank: 2_000 - Double(index), number: nil, aspect: label.aspect)
                 }
             }
-
-            // Жильё: звёздочка, видна всегда.
-            let star = Self.symbolImage("star.fill", fill: UIColor.token(Palette.accent), tint: UIColor.token(Palette.onAccent))
-            let homeMark = addBadge(image: star, at: (0, 0), above: 14, name: nil, size: 28, rank: 3_000_000, number: nil, always: true)
-            homeMark.isHidden = true
-            homeNode = homeMark
 
             // Своя точка: где телефон сейчас.
             let me = addBadge(image: Self.dotImage(), at: (0, 0), above: 12, name: nil, size: 34, rank: 2_000_000, number: nil, always: true)
@@ -750,36 +731,12 @@ struct TerrainView: UIViewRepresentable {
             meNode?.isHidden = true
         }
 
-        /// Звёздочка жилья. Если жильё за пределами модели, её не видно.
-        func showHome(_ place: CLLocationCoordinate2D?) {
-            home = place
-            if let place {
-                let spot = frame.local(place)
-                if terrain.contains(east: spot.east, north: spot.north) {
-                    homeNode?.position = point(spot.east, spot.north, lift: 14)
-                    homeNode?.isHidden = false
-                    isHomeShown = true
-                    return
-                }
-            }
-            isHomeShown = false
-            homeNode?.isHidden = true
-        }
-
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             guard let view = gesture.view as? SCNView else { return }
             let hits = view.hitTest(gesture.location(in: view), options: [
                 SCNHitTestOption.searchMode: SCNHitTestSearchMode.all.rawValue,
                 SCNHitTestOption.rootNode: touchable,
             ])
-            if parent.isPlacingHome {
-                // Ближайшее к камере место на горе под пальцем.
-                if let hit = hits.first(where: { $0.node.name == terrainName }) {
-                    let spot = hit.worldCoordinates
-                    parent.onPlaceHome(frame.coordinate(east: Double(spot.x) * unit, north: -Double(spot.z) * unit))
-                }
-                return
-            }
             for hit in hits {
                 guard let name = hit.node.name else { continue }
                 if name.hasPrefix("piste-"), let id = Int(name.dropFirst(6)) {
@@ -863,8 +820,8 @@ struct TerrainView: UIViewRepresentable {
                 badge.node.scale = SCNVector3(scale * Float(badge.aspect), scale, scale)
 
                 if badge.always {
-                    // Своя точка и жильё: ничем не заслоняются и никого не вытесняют.
-                    badge.node.isHidden = badge.node === homeNode ? !isHomeShown : !isMeShown
+                    // Своя точка: ничем не заслоняется и никого не вытесняет.
+                    badge.node.isHidden = !isMeShown
                     continue
                 }
 

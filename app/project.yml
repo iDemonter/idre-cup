@@ -123,7 +123,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: false
         SKIP_INSTALL: true
-  # Тесты записи и разбора трека. Приложение для них не запускается: в тесты входят только файлы без экранов и GPS.
+  # Тесты записи и разбора трека и правил жилья. Приложение для них не запускается: в тесты входят только файлы без экранов и GPS.
   # Те же тесты идут и без Mac: app/Package.swift.
   IdreCupTests:
     type: bundle.unit-test
@@ -134,6 +134,7 @@ targets:
       - path: IdreCup/TrackPoint.swift
       - path: IdreCup/TrackStore.swift
       - path: IdreCup/TrackRecorder.swift
+      - path: IdreCup/HomeBook.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.idemonter.idrecup.tests
