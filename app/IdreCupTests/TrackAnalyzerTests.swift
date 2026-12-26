@@ -67,16 +67,20 @@ final class TrackAnalyzerTests: XCTestCase {
     }
 
     /// Семь часов по точке в секунду. Граница щедрая: сборка здесь отладочная, а машина общая.
+    /// Она бывает занята чужой работой, поэтому в счёт идёт лучший разбор из пяти: помехи только замедляют.
     func testWholeDayIsFast() {
         var day = FakeDay.laps(24)
         day.indoors(3_000)
         for _ in 0..<20 { day.lap() }
         XCTAssertGreaterThan(day.points.count, 25_000)
-        let started = Date()
-        let stats = TrackAnalyzer.analyze(day.points)
-        let spent = Date().timeIntervalSince(started)
-        print("Разбор \(day.points.count) точек: \((spent * 10_000).rounded() / 10) мс")
-        XCTAssertEqual(stats.runs, 44)
-        XCTAssertLessThan(spent, 0.5)
+        var best = TimeInterval.infinity
+        for _ in 0..<5 {
+            let started = Date()
+            let stats = TrackAnalyzer.analyze(day.points)
+            best = min(best, Date().timeIntervalSince(started))
+            XCTAssertEqual(stats.runs, 44)
+        }
+        print("Разбор \(day.points.count) точек: \((best * 10_000).rounded() / 10) мс")
+        XCTAssertLessThan(best, 0.5)
     }
 }

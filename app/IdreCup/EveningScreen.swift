@@ -617,7 +617,7 @@ struct EveningScreen: View {
     private func eventTitle(_ kind: String) -> String {
         switch kind {
         case "double": return "Двойной счёт"
-        case "best": return "Побей себя"
+        case "best": return "Быстрее себя"
         case "explore": return "Новая трасса"
         default: return "Охота на лидера"
         }

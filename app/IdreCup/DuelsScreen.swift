@@ -235,7 +235,7 @@ struct DuelsScreen: View {
                 title: "Дуэлей пока нет",
                 text: session.isKid
                     ? "Вызовите кого-нибудь: кто наберёт больше метров перепада. Победитель забирает \(reply.stake) очков."
-                    : "Брось вызов другу: гонка по трассе, скорость или выносливость. Победитель забирает \(reply.stake) очков.",
+                    : "Бросьте вызов другу: гонка по трассе, скорость или выносливость. Победитель забирает \(reply.stake) очков.",
                 button: "Вызвать на дуэль"
             ) { showsNew = true }
         } else {
@@ -263,11 +263,11 @@ struct DuelsScreen: View {
 
     private func incomingCard(_ duel: Duel) -> some View {
         card(highlight: true) {
-            tag("ВЫЗОВ ТЕБЕ")
+            tag("ВЫЗОВ ВАМ")
             HStack(spacing: 12) {
                 AvatarView(person: person(duel.challenger), size: 46)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(duel.challenger.name) вызывает тебя")
+                    Text("\(duel.challenger.name) вызывает вас")
                         .font(Typo.headline)
                         .foregroundStyle(Palette.textPrimary)
                     Text(duel.title)
@@ -275,7 +275,7 @@ struct DuelsScreen: View {
                         .foregroundStyle(Palette.accentText)
                 }
             }
-            Text("\(duel.rule). Время пойдёт, как только примешь. Проигравший отдаёт \(duel.stake) очков.\(deadline(duel))")
+            Text("\(duel.rule). Время пойдёт, как только примете. Проигравший отдаёт \(duel.stake) очков.\(deadline(duel))")
                 .font(Typo.caption1)
                 .foregroundStyle(Palette.textSecondary)
             HStack(spacing: 10) {
@@ -297,7 +297,7 @@ struct DuelsScreen: View {
 
     private func outgoingCard(_ duel: Duel) -> some View {
         card(highlight: true) {
-            tag("ТВОЙ ВЫЗОВ")
+            tag("ВАШ ВЫЗОВ")
             HStack(spacing: 12) {
                 AvatarView(person: person(duel.opponent), size: 46)
                 VStack(alignment: .leading, spacing: 2) {
@@ -571,7 +571,7 @@ struct DuelBets: View {
                         pickButton(duel.opponent, count: bets.opponent, mine: bets.mine)
                     }
                     if let mine = bets.mine {
-                        Text("Твоя ставка: \(name(mine)). Поменять можно, пока идёт приём.")
+                        Text("Ваша ставка: \(name(mine)). Поменять можно, пока идёт приём.")
                             .font(Typo.caption1)
                             .foregroundStyle(Palette.textSecondary)
                     }
@@ -605,10 +605,10 @@ struct DuelBets: View {
         return duel.status == "finished" ? nil : "приём закрыт"
     }
 
-    /// «Анна 1 · Макс 0 · твоя ставка: Анна».
+    /// «Анна 1 · Макс 0 · ваша ставка: Анна».
     private func score(_ bets: Duel.Bets) -> String {
         var parts = ["\(duel.challenger.name) \(bets.challenger)", "\(duel.opponent.name) \(bets.opponent)"]
-        if let mine = bets.mine { parts.append("твоя ставка: \(name(mine))") }
+        if let mine = bets.mine { parts.append("ваша ставка: \(name(mine))") }
         return parts.joined(separator: " · ")
     }
 
@@ -777,7 +777,7 @@ private struct NewDuelSheet: View {
         let lineup = session.group?.cup?.members
         let others = session.people.filter { $0.id != session.me?.id && (lineup?.contains($0.id) ?? true) }
         if others.isEmpty {
-            Text("В кубке пока никого, кроме тебя. Позови друзей кодом из профиля.")
+            Text("В кубке пока никого, кроме вас. Позовите друзей кодом из профиля.")
                 .font(Typo.caption1)
                 .foregroundStyle(Palette.textSecondary)
         } else {
@@ -839,7 +839,7 @@ private struct NewDuelSheet: View {
         Button {
             Task { await send() }
         } label: {
-            Text(opponent.map { "Вызвать: \($0.name)" } ?? "Выбери соперника")
+            Text(opponent.map { "Вызвать: \($0.name)" } ?? "Выберите соперника")
         }
         .buttonStyle(IdreButtonStyle())
         .disabled(!canSend)

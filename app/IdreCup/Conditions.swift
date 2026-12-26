@@ -345,7 +345,7 @@ enum ConditionsAlerts {
                     continue
                 }
                 guard let day, let content = request.content.mutableCopy() as? UNMutableNotificationContent else { continue }
-                content.body = "\(conditions.resort.name): \(day.summary). Включи запись трека, чтобы спуски пошли в зачёт."
+                content.body = "\(conditions.resort.name): \(day.summary). Включите запись трека, чтобы спуски пошли в зачёт."
                 center.add(UNNotificationRequest(identifier: request.identifier, content: content, trigger: trigger))
             }
         }
@@ -365,7 +365,7 @@ enum ConditionsAlerts {
         guard warning > Date() else { return }
         let content = UNMutableNotificationContent()
         content.title = "Лифты закрываются в \(closes)"
-        content.body = "\(conditions.resort.name): осталось полчаса, успей на последний подъём."
+        content.body = "\(conditions.resort.name): осталось полчаса, успейте на последний подъём."
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: warning.timeIntervalSinceNow, repeats: false)
         center.add(UNNotificationRequest(identifier: closingID, content: content, trigger: trigger))

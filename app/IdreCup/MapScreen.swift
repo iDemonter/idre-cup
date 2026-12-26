@@ -14,6 +14,8 @@ struct MapScreen: View {
     @EnvironmentObject private var tracker: Tracker
     @EnvironmentObject private var homeStore: HomeStore
     @EnvironmentObject private var session: Session
+    /// Часы работы и меню для карточек мест.
+    @EnvironmentObject private var guide: ResortGuide
     /// Скачанные аватары друзей для кружков на карте: ключ «id-версия».
     @State private var friendPhotos: [String: UIImage] = [:]
     /// Короны по номеру трассы: для карточки трассы и режима «Свободные короны». Загружаются, когда понадобились.
@@ -54,11 +56,11 @@ struct MapScreen: View {
     /// Для снимков экрана: -homeCard YES открывает карточку жилья, как только оно известно.
     @State private var opensHome = UserDefaults.standard.bool(forKey: "homeCard")
 
-    /// Запрос с «Главной» показать своё место (сбор лыжной школы): меняется на каждое нажатие.
+    /// Запрос с «Главной» показать место (сбор лыжной школы, событие курорта, где я): меняется на каждое нажатие.
     private let focus: MapFocus?
     /// Режим «Свободные короны»: включает экран корон, выключает крестик или уход с карты.
     @Binding private var showsFreeCrowns: Bool
-    /// Для снимков экрана: -focusPlace «Наш домик» открывает карту на своём месте, когда придёт план.
+    /// Для снимков экрана: -focusPlace «Наш домик» открывает карту на своём месте, когда придёт план, а на метке курорта — сразу.
     @State private var askedFocus = UserDefaults.standard.string(forKey: "focusPlace")
 
     private static let overviewName = "Обзор"
@@ -287,13 +289,13 @@ struct MapScreen: View {
             if waitsForMe { showMe() }
         }
         .onChange(of: focus) { _, asked in
-            if let asked { showFamilyPlace(named: asked.name) }
+            if let asked { showPlace(asked.name) }
         }
         .onChange(of: session.plan, initial: true) { _, plan in
             // Снимок экрана: своё место открывается, как только известен план.
-            if let name = askedFocus, plan != nil {
+            if let name = askedFocus, plan != nil || mark(name) != nil {
                 askedFocus = nil
-                showFamilyPlace(named: name)
+                showPlace(name)
             }
         }
         .onChange(of: home, initial: true) { _, now in
@@ -554,7 +556,7 @@ struct MapScreen: View {
                 homeCard(home)
                     .padding(.horizontal, Spacing.m)
             } else if let place = selectedPlace, showsModel || place.isFamily {
-                placeCard(place)
+                placePanel(place)
                     .padding(.horizontal, Spacing.m)
             } else if isCrownMapOn {
                 FreeCrownsBar(count: freeCrowns?.count) { showsFreeCrowns = false }
@@ -750,6 +752,16 @@ struct MapScreen: View {
         .background(Palette.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
+    /// У места с часами работы — открыто ли сейчас и меню, у остальных — обычная карточка.
+    @ViewBuilder
+    private func placePanel(_ place: SceneryData.Place) -> some View {
+        if model.isIdre, !place.isFamily, let line = place.name.flatMap({ guide.book?.hours(label: $0, at: guide.now) }) {
+            PlaceCard(place: place, line: line) { selectedPlace = nil }
+        } else {
+            placeCard(place)
+        }
+    }
+
     private func pisteCard(_ piste: Piste) -> some View {
         HStack(spacing: 12) {
             PisteBadge(piste: piste, isSelected: false, size: 40, showsName: false)
@@ -865,7 +877,7 @@ struct MapScreen: View {
             waitsForMe = true
             tracker.requestAccess()
             tracker.locateOnce()
-            withAnimation { meNote = "Ищу тебя…" }
+            withAnimation { meNote = "Ищу вас…" }
             return
         }
         waitsForMe = false
@@ -873,7 +885,7 @@ struct MapScreen: View {
         if showsModel, !isOnModel(here) {
             // Я на другом курорте, и у него есть своя модель: открываем её.
             guard let id = ResortModel.nearest(to: here), let next = id == "idre" ? idreModel : ResortModel.load(id), next.id != model.id else {
-                withAnimation { meNote = "Ты далеко от \(model.name)" }
+                withAnimation { meNote = "Вы далеко от \(model.name)" }
                 return
             }
             otherResort = nil
@@ -901,6 +913,38 @@ struct MapScreen: View {
     private func isOnModel(_ spot: CLLocationCoordinate2D) -> Bool {
         let place = LocalFrame(origin: data.summitCoordinate).local(spot)
         return terrain?.contains(east: place.east, north: place.north) ?? false
+    }
+
+    // MARK: - Показать место
+
+    /// Запрос с «Главной»: своё место, метка курорта, а без имени — где я.
+    private func showPlace(_ name: String?) {
+        guard let name else { return showMe() }
+        let own = session.plan?.places(frame: LocalFrame(origin: idreModel.data.summitCoordinate)) ?? []
+        if let found = mark(name), !own.contains(where: { $0.name == name }) {
+            show(mark: found)
+        } else {
+            showFamilyPlace(named: name)
+        }
+    }
+
+    /// Метка курорта на модели Idre: ресторан, прокат, ски-центр.
+    private func mark(_ name: String) -> SceneryData.Place? {
+        idreModel.scenery?.places.first { $0.name == name }
+    }
+
+    /// Метки курорта есть только на модели: открываем её, камера смотрит от места к вершине.
+    private func show(mark: SceneryData.Place) {
+        look = .model
+        otherResort = nil
+        otherConditions = nil
+        model = idreModel
+        isPlacingHome = false
+        selectedID = nil
+        selectedPlace = mark
+        activePreset = nil
+        let heading = (atan2(-mark.east, -mark.north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+        modelCamera = ModelCamera(id: modelCamera.id + 1, east: mark.east, north: mark.north, distance: 1_600, heading: heading, pitch: 56)
     }
 
     /// Выбор в листе курортов: Idre (обзор или Himmelfjäll) или другой курорт из каталога.

@@ -406,7 +406,7 @@ test("дуэли: вызов, ответ, итог по трекам, 5 очко
   assert.equal(standings.find((item) => item.name === "Анна").points, -5);
 });
 
-test("события: новая трасса, побей себя, охота на лидера, двойной счёт", options, async () => {
+test("события: новая трасса, быстрее себя, охота на лидера, двойной счёт", options, async () => {
   const today = new Date().toISOString().slice(0, 10);
   const ivan = (await call("POST", "/v1/cups", { body: { cupName: "События", name: "Иван", startsOn: today } })).body;
   const oleg = (await call("POST", "/v1/join", { body: { code: ivan.cup.code, name: "Олег" } })).body;
@@ -449,7 +449,7 @@ test("события: новая трасса, побей себя, охота �
   assert.equal((await row("Олег")).eventPoints, 3);
   assert.equal((await row("Иван")).eventPoints, 0);
 
-  // Побей себя: Иван в окне быстрее своего утра (15 против 12), Олег медленнее (10 против 11).
+  // Быстрее себя: Иван в окне быстрее своего утра (15 против 12), Олег медленнее (10 против 11).
   const best = await start("best");
   await shift(best.body.event.id, 2000, 1000);
   list = await events();

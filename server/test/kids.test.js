@@ -315,7 +315,7 @@ test("дуэли: на скорость и время ребёнка не выз
   assert.ok(group);
 });
 
-test("события дня: в «Побей себя» и «Охоте» детей нет, охотятся на лучшего из взрослых; «Двойной счёт» — для всех", options, async () => {
+test("события дня: в «Быстрее себя» и «Охоте» детей нет, охотятся на лучшего из взрослых; «Двойной счёт» — для всех", options, async () => {
   const ivan = await profile("Иван");
   const oleg = await profile("Олег");
   const group = await newGroup(ivan, "События");
@@ -326,7 +326,7 @@ test("события дня: в «Побей себя» и «Охоте» дет
   const event = (kind) => call("POST", "/v1/events", { token: ivan.token, body: { kind } });
   const stop = (id) => db.query("update events set status = 'skipped' where id = $1", [id]);
 
-  // Катался только ребёнок: «Побей себя» и «Охота» невозможны.
+  // Катался только ребёнок: «Быстрее себя» и «Охота» невозможны.
   await send(anna, lap(start, { peakSpeed: 20 }));
   await denied(event("best"), "event_impossible", 409);
   await denied(event("hunt"), "event_impossible", 409);

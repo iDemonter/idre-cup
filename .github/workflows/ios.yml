@@ -109,7 +109,7 @@ jobs:
     name: Снимки экрана
     if: github.event_name != 'pull_request' && !inputs.ad_hoc
     runs-on: macos-26
-    timeout-minutes: 65
+    timeout-minutes: 71
     permissions:
       contents: write   # снимки кладутся в ветку screenshots
     steps:
@@ -160,7 +160,7 @@ jobs:
           cat server.log | tail -5
 
       - name: Снимки экрана в симуляторе
-        timeout-minutes: 54
+        timeout-minutes: 60
         run: |
           APP=build/Build/Products/Debug-iphonesimulator/IdreCup.app
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "
@@ -254,7 +254,7 @@ jobs:
           shoot signin-name 8 -onboarding name -onboardingName Иван
           shoot day-demo 10 -section day -demo YES
           # Запись идёт, человек на подъёмнике: главный экран на склоне.
-          shoot day-live 10 -section day -demoLive YES
+          shoot day-live 10 -section day -demoLive YES -nearDemo YES -resortDemo 16:15
           shoot map-live 14 -section map -look Модель -preset Nord -demoLive YES
           # «Мои сезоны» на выдуманном архиве (ArchiveDemo.swift): два сезона, два курорта, день вне каталога.
           # Сервер для этих снимков не нужен: так видны и состояния «пусто», «нет связи», «загрузка».
@@ -338,7 +338,9 @@ jobs:
           shoot model-free-crowns 25 -section map -freeCrowns YES -groupsDemo admin
           # «Главная» без сервера (HomeDemo.swift): дома, на курорте и у новичка. Вне кубка три вкладки, в кубке пять.
           # Вкладок «Дуэли» и «Вечер» вне кубка нет, поэтому их пустые виды больше не снимаются.
-          shoot home-cup-next 10 -section day -groupsDemo between -seasonsDemo full
+          # -resortDemo — день курорта (ResortDayDemo.swift): вторник 19 января, и на часах столько времени. С ним сняты строка
+          # под ближайшим кубком (home-cup-next), карточка утром и вечером (home-resort, home-resort-newcomer) и во время записи (day-live).
+          shoot home-cup-next 10 -section day -groupsDemo between -seasonsDemo full -resortDemo 09:41
           shoot home-nocup 8 -section day -groupsDemo idle -seasonsDemo full
           shoot home-cup-on 8 -section day -groupsDemo admin -seasonsDemo full
           shoot home-offline 8 -section day -groupsDemo idle -seasonsDemo offline
@@ -347,8 +349,13 @@ jobs:
           shoot home-past-season 8 -section day -groupsDemo idle -pastDemo YES
           shoot home-solo 8 -section day -soloDemo YES -seasonsDemo full
           shoot home-newcomer 8 -section day -soloDemo YES -seasonsDemo empty
-          shoot home-resort 8 -section day -nearDemo YES -groupsDemo admin -seasonsDemo full
-          shoot home-resort-newcomer 8 -section day -nearDemo YES -soloDemo YES -seasonsDemo empty
+          shoot home-resort 8 -section day -nearDemo YES -groupsDemo admin -seasonsDemo full -resortDemo 09:41
+          shoot home-resort-newcomer 8 -section day -nearDemo YES -soloDemo YES -seasonsDemo empty -resortDemo 19:10
+          # Лист «День на курорте» и часы ресторана на карте.
+          shoot resort-sheet-event 8 -section day -nearDemo YES -resortDemo 16:20 -resortSheet program -resortEvent bob-evening -groupsDemo admin -seasonsDemo full
+          shoot resort-sheet-hours 8 -section day -nearDemo YES -resortDemo 12:40 -resortSheet hours -groupsDemo admin -seasonsDemo full
+          shoot resort-sheet-help 8 -section day -nearDemo YES -resortDemo 14:05 -resortSheet help -offlineTest YES -groupsDemo admin -seasonsDemo full
+          shoot map-place-hours 14 -section map -look Модель -focusPlace Charlies -resortDemo 12:40 -groupsDemo admin
 
           # Связка с сервером: демо-кубок на сервере, запущенном прямо здесь.
           if [ -f demo.json ]; then

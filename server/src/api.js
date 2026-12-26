@@ -21,6 +21,7 @@ import { mountGroups } from "./groups.js";
 import { mountBluff } from "./bluff-api.js";
 import { mountMissions } from "./missions-api.js";
 import { loadPlan } from "./plan.js";
+import { MAX_DAYS, loadResortDays, resortDays } from "./resort-day.js";
 import { closingTime, dayState, htmlLines, mergeSkistar, parseEdsasdalen, parseFlottsbro, parseIdre, parseSkiStockholm, parseSkistar, summarizeForecast } from "./conditions.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // без похожих O/0 и I/1
@@ -598,9 +599,32 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     res.json({ received: points.length, saved, last: await lastPoint(req.rider.id) });
   });
 
+  // Последняя точка перед первой из known, которой в базе нет; все на месте — просто последняя.
+  // Миллисекунда запаса: прежние сборки приложения слали время до микросекунд, а помнят его до миллисекунд.
+  const lastBeforeGap = async (riderId, known) =>
+    (
+      await db.query(
+        `select extract(epoch from max(ts))::float8 as last from track_points
+         where rider_id = $1 and ts < coalesce(
+           (select to_timestamp(min(k.t)) from unnest($2::double precision[]) as k(t)
+            where not exists (
+              select 1 from track_points p
+              where p.rider_id = $1 and p.ts between to_timestamp(k.t - 0.001) and to_timestamp(k.t + 0.001))),
+           'infinity')`,
+        [riderId, known],
+      )
+    ).rows[0].last;
+
   // --- До какого времени сервер уже знает мой трек (после переустановки телефон шлёт только новое).
+  // known — времена точек, которые сервер этому телефону уже подтвердил: по ним видно, что базу вернули из копии.
+  // Одного last для этого мало: точки, пришедшие после возврата или с другого телефона, закрывают пропажу.
   app.get("/v1/tracks/last", riderAuth, async (req, res) => {
-    res.json({ last: await lastPoint(req.rider.id) });
+    const known = String(req.query.known ?? "")
+      .split(",")
+      .map(Number)
+      .filter((t) => t > 0 && t < 1e11)
+      .slice(0, 500);
+    res.json({ last: known.length > 0 ? await lastBeforeGap(req.rider.id, known) : await lastPoint(req.rider.id) });
   });
 
   const statsCache = new Map();
@@ -1087,7 +1111,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       [cup.id, [req.me.id, other.id]],
     );
     if (busy.rows.some((row) => row.challenger_id === req.me.id || row.opponent_id === req.me.id)) {
-      throw new ApiError(409, "duel_busy", "Сначала закончи свою дуэль или дождись ответа на вызов");
+      throw new ApiError(409, "duel_busy", "Сначала закончите свою дуэль или дождитесь ответа на вызов");
     }
     if (busy.rows.length > 0) throw new ApiError(409, "duel_busy", `${other.name} сейчас в другой дуэли`);
     await checkDuelLimits(cup, req.me.id, other.id, other.name);
@@ -1264,7 +1288,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
    * double: метры перепада, которые пошли в объём дважды. best и hunt: скорость, м/с. explore: номер новой трассы.
    */
   async function eventEntries(cup, everyone, event) {
-    // «Побей себя» и «Охота на лидера» — про скорость: детей в них нет.
+    // «Быстрее себя» и «Охота на лидера» — про скорость: детей в них нет.
     const people = SPEED_EVENTS.includes(event.kind) ? everyone.filter((person) => !person.kid) : everyone;
     const windows = await Promise.all(people.map((person) => rangeStats(person.id, event.starts_at, event.ends_at, cup)));
     const speedOf = (stats) => (stats.runs > 0 ? roundSpeed(stats.topSpeed) : null);
@@ -1377,7 +1401,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
     const leader = top && top.points > 0 ? top.id : null;
     const ridden = await Promise.all(people.filter((person) => !person.kid).map((person) => dayStats(person.id, event.day, cup)));
     const anyRuns = ridden.some((stats) => stats.runs > 0);
-    // Охоте нужен лидер, «побей себя» нужен хотя бы один спуск за сегодня.
+    // Охоте нужен лидер, «Быстрее себя» — хотя бы один спуск за сегодня.
     const possible = EVENT_KINDS.filter((kind) => (kind !== "hunt" || leader) && (kind !== "best" || anyRuns));
     let kind = wanted;
     if (wanted) {
@@ -1769,7 +1793,7 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
        returning id`,
       [id, cup.id, req.me.id, JSON.stringify({ times, score })],
     );
-    if (updated.rows.length === 0) throw new ApiError(409, "game_closed", "Игра закончилась или ты уже сыграл");
+    if (updated.rows.length === 0) throw new ApiError(409, "game_closed", "Игра закончилась или вы уже сыграли");
     const people = await loadPeople(cup.id);
     await refreshGames(cup, people);
     const names = new Map(people.map((person) => [person.id, person.name]));
@@ -2359,6 +2383,17 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       trails: resort.info.map(({ id, label, name, difficulty, length, coords }) => ({ id, label, name, difficulty, length, coords })),
       lifts: resort.lifts ?? [],
     });
+  });
+
+  // --- Программа и часы курорта по дням: таблица config/resort-day.json (src/resort-day.js).
+  const resortTables = loadResortDays();
+  app.get("/v1/resorts/:resort/days", riderAuth, async (req, res) => {
+    const resort = resortInfo.get(req.params.resort);
+    if (!resort) throw new ApiError(404, "not_found", "Нет такого курорта");
+    const from = cleanDate(req.query.from) ?? (await today({ timezone: DEFAULT_TIMEZONE }));
+    const count = Number(req.query.days ?? 7);
+    if (!Number.isInteger(count) || count < 1 || count > MAX_DAYS) throw new ApiError(400, "bad_days", `Дней: от 1 до ${MAX_DAYS}`);
+    res.json(resortDays(resort, resortTables[resort.id], from, count));
   });
 
   // --- Условия на курорте: лифты, трассы, часы работы, погода, снег, прогноз.

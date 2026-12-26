@@ -377,6 +377,36 @@
 
 Карточка с аватаром и именем ребёнка — тот же MeCard, в коде `KidParts.swift` · `KidCard`.
 
+## Предложение 21 (26.12.2026): сегодня на курорте
+
+Раздел Figma: [21 · Сегодня на курорте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=332-11638), компоненты — на [листе «день на курорте»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=324-1197). Поведение — [docs/spec-additions-resort-day-2026-12.md](../docs/spec-additions-resort-day-2026-12.md). Со снимками сверено 26.12.2026. Снимки без сервера — `-resortDemo 09:41` (который час, день всегда вторник 19 января), лист — `-resortSheet program|hours|help`, раскрытое событие — `-resortEvent bob-evening`, карта — `-section map -focusPlace Charlies`.
+
+| Компонент Figma | Варианты | Код | Статус | Узел |
+|---|---|---|---|---|
+| ProgramRow | Состояние: Будет / Идёт / Прошло | `ResortDayCard.swift` · `ProgramRow` | есть | [324:1230](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=324-1230) |
+| ResortDayCard | День: Сегодня / Завтра | `ResortDayCard.swift` · `ResortDayCard` (в `HomeScreen`, на курорте) | есть | [324:1291](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=324-1291) |
+| ProgramCard | Раскрыта: Нет / Да | `ResortDayParts.swift` · `ProgramCard` | есть | [325:1278](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=325-1278) |
+| DayChip | Выбран: Нет / Да | `ResortDayParts.swift` · `DayChip` | есть | [325:1285](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=325-1285) |
+| DayStrip | — | `ResortDayParts.swift` · `DayStrip` | есть | [325:1286](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=325-1286) |
+| HoursRow | Состояние: Открыто / Откроется / Закрыто; свойства «Меню» и «Примечание» | `ResortDayParts.swift` · `HoursRow`, значок — `HoursStateIcon` | есть | [325:1335](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=325-1335) |
+| HelpRow | Вид: Звонок / Экстренный / Карта; свойство «Кнопка видна» | `ResortDayParts.swift` · `HelpRow` | есть | [325:1363](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=325-1363) |
+| PlaceCard | Состояние: Открыто / Откроется / Закрыто / Без часов; свойство «Меню» | `PlaceCard.swift` · `PlaceCard`; «Без часов» — `MapScreen.swift` · `placeCard()`; в панели карты — вариант MapBottomPanel «Карточка места» [330:7128](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=330-7128) | есть | [330:7127](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=330-7127) |
+| PlaceBadge | Выбрана: Нет / Да | `TerrainView.swift` · `symbolImage()`, выбор — `select(place:)`; рисуется кодом на 3D-модели | есть | [363:14026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=363-14026) |
+
+| Экран | Код | Макет |
+|---|---|---|
+| Главная · утро | `HomeScreen.swift` · `resortDayCard` | [332:11654](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=332-11654) |
+| Главная · идёт запись | `HomeScreen.swift` · `soonRow` | [332:11841](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=332-11841) |
+| Главная · вечер | `HomeScreen.swift` · `resortDayCard` | [332:11962](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=332-11962) |
+| Главная · дома, до поездки | `HomeScreen.swift` · `tripRow` | [332:12090](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=332-12090) |
+| Карта · место с часами | `MapScreen.swift` · `placePanel` | [336:18864](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=336-18864) |
+| Лист · Программа | `ResortDaySheet.swift` · `program` | [335:12110](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=335-12110) |
+| Лист · событие открыто | `ResortDayParts.swift` · `ProgramCard` | [335:12303](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=335-12303) |
+| Лист · Часы | `ResortDaySheet.swift` · `hours` | [335:12523](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=335-12523) |
+| Лист · Помощь без связи | `ResortDaySheet.swift` · `help` | [335:12722](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=335-12722) |
+
+Меню и страница бронирования открываются в окне Safari внутри приложения — `SafariPage.swift`.
+
 ## Токены
 
 | Figma | Код | Где |
@@ -416,7 +446,7 @@
 
 ## Экраны — сейчас (17.12.2026)
 
-Страница «Экраны — сейчас» показывает приложение в main (сборка 2262cb1), в строгом стиле. «Карта», «Мой день» и «Курорты и горки» обновлены 16.12.2026, остальные разделы — 17.12.2026. Фон карты и «Повтора дня» — снимок приложения, интерфейс поверх собран из компонентов.
+Страница «Экраны — сейчас» показывает приложение в main (сборка 2262cb1), в строгом стиле. «Карта», «Мой день» и «Курорты и горки» обновлены 16.12.2026, остальные разделы — 17.12.2026, «Сегодня на курорте» — 26.12.2026. «Мой день» устарел: с 22.12.2026 на его месте «Главная», её кадры — в [разделе 18](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9547) и в «Сегодня на курорте». Надписи переведены на «вы» 25.12.2026; «ты» осталось только в устаревших кадрах «Реакции» и в набросках на странице «Экраны — предложения» (с их компонентами «до 17.12.2026»). Фон карты и «Повтора дня» — снимок приложения, интерфейс поверх собран из компонентов.
 
 | Раздел Figma | Экраны | Темы |
 |---|---|---|
@@ -428,6 +458,7 @@
 | [Профиль и админ](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=39-2532) | профиль; настройки кубка у админа | тёмная и светлая |
 | [Вечер](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=41-3037) | «Вечер»; «Реакция»: жди, жми, результат; повтор дня; викторина на телефоне; итоги историями: награда, паровозы, антипризы | тёмная и светлая |
 | [Курорты и горки](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=107-3094) | Idre Himmelfjäll, Åre, Vemdalsskalet, Björnrike, Klövsjö / Storhogna, Duved · Tegefjäll, Edsåsdalen, Hammarbybacken, Flottsbro, Väsjöbacken, Ekebyhovsbacken | тёмная |
+| [Сегодня на курорте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=366-13529) | «Главная»: утро, запись, вечер, дома до поездки; карточка места с часами на карте; «День на курорте»: программа, открытое событие, часы, помощь | тёмная; утро, программа, часы и помощь — ещё и светлая |
 
 Тёмные кадры сверены со снимками из ветки `screenshots`. Только по коду, снимка нет: создание кубка, «В других местах», настройки админа, «Реакция». Приложение всегда тёмное, поэтому светлые кадры сравнить не с чем.
 

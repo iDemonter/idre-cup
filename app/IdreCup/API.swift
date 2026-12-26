@@ -637,6 +637,8 @@ struct RestoreCode: Decodable, Identifiable {
 
 struct TracksReply: Decodable {
     let last: Double?
+    /// Сколько точек пачки оказались новыми. Только в ответе на отправку.
+    let saved: Int?
 }
 
 struct AvatarReply: Decodable {

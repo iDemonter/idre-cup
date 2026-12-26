@@ -96,6 +96,24 @@ final class TrackStoreTests: XCTestCase {
         XCTAssertEqual(sent, all)
     }
 
+    /// Базу сервера вернули из копии, отметка отодвинулась на прошлые дни: они снова берутся с диска.
+    func testSentDaysAreReadAgain() {
+        let first = FakeDay.laps(6).points
+        let second = FakeDay.laps(6, from: FakeDay.start.addingTimeInterval(86_400)).points
+        write(first)
+        write(second)
+        let store = TrackStore(folder: folder)
+        let today = TrackStore.dayName(FakeDay.start.addingTimeInterval(2 * 86_400))
+        func unsent(after point: TrackPoint) -> [TrackPoint] {
+            store.unsent(after: point.time.timeIntervalSince1970, before: today, limit: 10_000)
+        }
+        XCTAssertEqual(unsent(after: first[99]).count, first.count - 100)
+        XCTAssertEqual(unsent(after: first.last!).count, second.count)
+        XCTAssertTrue(unsent(after: second.last!).isEmpty)
+        XCTAssertEqual(unsent(after: first[99]).map(\.time), first[100...].map(\.time))
+        XCTAssertEqual(unsent(after: second[99]).map(\.time), second[100...].map(\.time))
+    }
+
     func testTodayIsNotBacklog() {
         write(FakeDay.laps(1).points)
         let store = TrackStore(folder: folder)
@@ -103,10 +121,6 @@ final class TrackStoreTests: XCTestCase {
     }
 
     // MARK: - Состояние записи
-
-    private func emptyDefaults() -> UserDefaults {
-        UserDefaults(suiteName: "idrecup-\(UUID().uuidString)")!
-    }
 
     /// После перезагрузки UserDefaults пустые, а запись всё равно продолжается.
     func testRecordingSurvivesEmptyDefaults() {

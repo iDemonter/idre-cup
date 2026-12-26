@@ -41,8 +41,9 @@ struct RootView: View {
     @StateObject private var homeStore = HomeStore()
     @StateObject private var session = Session()
     @StateObject private var homeFeed = HomeFeed()
+    @StateObject private var guide = ResortGuide()
     @State private var section: Screen
-    /// «Карта» в карточке лыжной школы: какое своё место показать на карте.
+    /// Какое место показать на карте: сбор лыжной школы, место события, где человек сейчас.
     @State private var mapFocus: MapFocus?
     /// Карта открыта из «Корон»: на свободных трассах короны. Уход с карты режим выключает.
     /// `-freeCrowns YES` включает его сразу (для снимков экрана, вместе с `-section map`).
@@ -89,6 +90,16 @@ struct RootView: View {
         .environmentObject(tracker)
         .environmentObject(homeStore)
         .environmentObject(session)
+        .environmentObject(guide)
+        .task(id: scenePhase == .active) {
+            if scenePhase == .active { await guide.run() }
+        }
+        .task(id: guideKey) {
+            while !Task.isCancelled && scenePhase == .active {
+                await guide.load(session)
+                try? await Task.sleep(for: .seconds(900))
+            }
+        }
         .task {
             // Live Activity следует за записью: трекер сообщает о каждом пересчёте, в том числе в фоне.
             let tracker = self.tracker
@@ -183,6 +194,12 @@ struct RootView: View {
         return ([session.cup?.id ?? "нет", "\(session.phase)"] + places).joined(separator: "|")
     }
 
+    /// Программу и часы курорта спрашиваем после входа, с возвратом в приложение, с новым днём, с новыми датами кубка
+    /// и когда появилась сеть.
+    private var guideKey: String {
+        "\(session.hasProfile)|\(scenePhase == .active)|\(guide.now.day)|\(ResortGuide.trip(session) ?? "—")|\(network.isOffline)"
+    }
+
     private func showDemo() {
         guard let terrain else { return }
         tracker.showDemo(DemoTrack.make(data: data, terrain: terrain))
@@ -200,8 +217,8 @@ struct RootView: View {
                 .opacity(section == .map ? 1 : 0)
                 .allowsHitTesting(section == .map)
             if section == .home {
-                HomeScreen(feed: homeFeed, startDemo: showDemo, showOnMap: { place in
-                    mapFocus = MapFocus(id: (mapFocus?.id ?? 0) + 1, name: place.name)
+                HomeScreen(feed: homeFeed, startDemo: showDemo, showOnMap: { name in
+                    mapFocus = MapFocus(id: (mapFocus?.id ?? 0) + 1, name: name)
                     section = .map
                 }, showRating: {
                     section = .rating
