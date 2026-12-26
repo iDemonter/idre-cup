@@ -224,6 +224,6 @@ struct SkiSchoolCard: View {
 /// Запрос «показать место на карте» с «Главной»: номер меняется на каждое нажатие.
 struct MapFocus: Equatable {
     let id: Int
-    /// Имя своего места: как в плане (place.name или stay.title).
-    let name: String
+    /// Имя своего места, как в плане (place.name или stay.title), или метки курорта. nil — показать, где человек сейчас.
+    let name: String?
 }
