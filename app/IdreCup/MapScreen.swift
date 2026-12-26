@@ -919,6 +919,8 @@ struct MapScreen: View {
 
     /// Запрос с «Главной»: своё место, метка курорта, а без имени — где я.
     private func showPlace(_ name: String?) {
+        // Карта живёт и под другими разделами: незакрытый экран «Где вы живёте?» заслонил бы и место, и «где я» из помощи.
+        isPlacingHome = false
         guard let name else { return showMe() }
         let own = session.plan?.places(frame: LocalFrame(origin: idreModel.data.summitCoordinate)) ?? []
         if let found = mark(name), !own.contains(where: { $0.name == name }) {

@@ -244,7 +244,9 @@ jobs:
           shoot map-legend 12 -section map -look Модель -mapLegend YES
           # Жильё (HomePlacing.swift): «Где вы живёте?» на весь посёлок и у самого дома, карточка своего жилья на «Спутнике».
           # Карточки домика из плана и жилья группы — ниже, с сервера: model-cabin и home-card-group.
-          shoot home-placing 25 -section map -placeHome YES
+          # После снимков с демо-кубком приложение помнит жильё группы и открылось бы сразу на нём. -homeBook none заслоняет
+          # память на один запуск: жильё ещё не поставлено, на снимке весь посёлок.
+          shoot home-placing 25 -section map -placeHome YES -homeBook none
           shoot_pin home-placing-house 25 -section map -placeHome YES -homeLat 61.88634 -homeLon 12.83393
           shoot home-card 25 -section map -look Спутник -homeCard YES -homeLat 61.88634 -homeLon 12.83393
           # Камера нарочно поставлена вверх ногами: на снимке модель должна стоять как обычно.
