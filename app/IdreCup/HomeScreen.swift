@@ -7,13 +7,14 @@ import UIKit
 struct HomeScreen: View {
     @EnvironmentObject private var tracker: Tracker
     @EnvironmentObject private var session: Session
+    @EnvironmentObject private var guide: ResortGuide
     @ObservedObject private var link = PhoneLink.shared
     @ObservedObject var feed: HomeFeed
     @Environment(\.scenePhase) private var scenePhase
     /// Показать демо-день (трек строит RootView: ему известны трассы и рельеф).
     let startDemo: () -> Void
-    /// Кнопка «Карта» в карточке лыжной школы: открыть карту на месте сбора.
-    let showOnMap: (FamilyPlan.Place) -> Void
+    /// Открыть карту на этом месте: сбор лыжной школы, место события. Без имени — где человек сейчас.
+    let showOnMap: (String?) -> Void
     /// Строка кубка или зачёта: открыть «Рейтинг».
     let showRating: () -> Void
 
@@ -28,6 +29,9 @@ struct HomeScreen: View {
     @State private var profile: ProfileStart?
     /// Лист «Новая группа»: войти по коду или создать.
     @State private var newGroupWay: NewGroupScreen.Way?
+    /// Лист «День на курорте» и куда уйти, когда он закроется.
+    @State private var resortDay: ResortDayStart?
+    @State private var afterResortDay: (() -> Void)?
 
     var body: some View {
         ScrollView {
@@ -54,6 +58,17 @@ struct HomeScreen: View {
                 .environmentObject(session)
                 .preferredColorScheme(.dark)
         }
+        .sheet(item: $resortDay, onDismiss: leaveResortDay) { start in
+            ResortDaySheet(start: start) { name in
+                afterResortDay = { showOnMap(name) }
+                resortDay = nil
+            }
+            .environmentObject(session)
+            .environmentObject(guide)
+            .environmentObject(tracker)
+            .preferredColorScheme(.dark)
+        }
+        .onAppear(perform: showAskedResortDay)
         .task(id: session.phase == .signedIn) {
             while !Task.isCancelled && session.phase == .signedIn {
                 await feed.loadTrails(session)
@@ -160,6 +175,7 @@ struct HomeScreen: View {
             if hasDay {
                 DayHero(state: tracker.isRecording ? .recording : .paused, stats: tracker.stats)
             }
+            soonRow
             groupLine
             if let conditions = feed.conditions {
                 ConditionsStrip(conditions: conditions)
@@ -172,6 +188,7 @@ struct HomeScreen: View {
             alwaysNote
             schoolCard
             groupLine
+            resortDayCard
         } else {
             // Кнопка записи всегда первая: утром её не надо искать под погодой.
             bigButton("Начать запись", symbol: "record.circle", filled: true) { tracker.start() }
@@ -184,6 +201,7 @@ struct HomeScreen: View {
             alwaysNote
             schoolCard
             groupLine
+            resortDayCard
             if let conditions = feed.conditions {
                 DayBrief(conditions: conditions)
             }
@@ -234,6 +252,7 @@ struct HomeScreen: View {
             if case .none(let next?) = session.cupMoment, session.phase == .signedIn {
                 SectionTitle("БЛИЖАЙШИЙ КУБОК")
                 nextCup(next)
+                tripRow(next)
             } else if session.cupIsOn || !hasNoDays {
                 groupLine
             }
@@ -461,10 +480,89 @@ struct HomeScreen: View {
             TimelineView(.everyMinute) { context in
                 let lessons = plan.lessons(on: context.date)
                 if !lessons.isEmpty {
-                    SkiSchoolCard(lessons: lessons, now: context.date, showOnMap: showOnMap)
+                    SkiSchoolCard(lessons: lessons, now: context.date, showOnMap: { showOnMap($0.name) })
                 }
             }
         }
+    }
+
+    // MARK: - День курорта
+
+    /// Только на самом Idre Fjäll: на другом курорте его программа ни к чему. Демо-день выдуман, в нём её тоже нет.
+    private var isOnIdre: Bool { feed.isOnIdre(tracker) && (!tracker.isDemo || HomeDemo.isNear) }
+
+    /// Что сегодня на курорте, вечером — что завтра. Событий нет — строка с часами и меню, данных нет — с телефонами.
+    @ViewBuilder
+    private var resortDayCard: some View {
+        if isOnIdre {
+            let today = guide.now.day
+            switch guide.book?.card(at: guide.now) {
+            case .today(let events, let more):
+                ResortDayCard(title: "Сегодня на курорте", events: events, more: more, day: today, now: guide.now) {
+                    resortDay = ResortDayStart(from: today)
+                }
+            case .tomorrow(let events, let more):
+                let tomorrow = ResortClock.shift(today, by: 1)
+                ResortDayCard(title: "Завтра на курорте", events: events, more: more, day: tomorrow, now: guide.now) {
+                    resortDay = ResortDayStart(from: today, day: tomorrow)
+                }
+            case .quiet:
+                resortDayRow("calendar", "День на курорте", "Часы работы, меню и телефоны", ResortDayStart(from: today, tab: .hours))
+            case nil:
+                if guide.isSettled {
+                    resortDayRow("cross.case.fill", "Помощь на курорте", "112, врач, домик и ресепшен", ResortDayStart(from: today, tab: .help))
+                }
+            }
+        }
+    }
+
+    /// Во время записи — только событие, до которого меньше часа: на склоне остальное мешает.
+    @ViewBuilder
+    private var soonRow: some View {
+        if isOnIdre, let soon = guide.book?.soon(at: guide.now) {
+            let wait = "через \(soon.minutes) \(Format.plural(soon.minutes, "минуту", "минуты", "минут"))"
+            resortDayRow(
+                "calendar", "\(ResortClock.short(soon.event.start)) · \(soon.event.title)",
+                [wait, soon.event.place, soon.event.price].compactMap { $0 }.joined(separator: " · "),
+                ResortDayStart(from: guide.now.day, event: soon.event.key)
+            )
+        }
+    }
+
+    /// Дома, перед поездкой: что будет на курорте в дни кубка, если программа на них уже известна.
+    @ViewBuilder
+    private func tripRow(_ cup: GroupCup) -> some View {
+        if cup.resort?.id == ResortGuide.resort, let from = cup.startsOn, let to = cup.endsOn,
+           let first = guide.book?.week(from: from).first, first <= to {
+            resortDayRow(
+                "calendar", "Что будет на Idre Fjäll", "Программа \(Format.dates(from, to)), часы, телефоны",
+                ResortDayStart(from: from)
+            )
+        }
+    }
+
+    private func resortDayRow(_ symbol: String, _ title: String, _ caption: String, _ start: ResortDayStart) -> some View {
+        Button {
+            resortDay = start
+        } label: {
+            NavRow(symbol: symbol, title: title, caption: caption)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// На карту уходим, когда лист уже закрыт: вместе с ним с экрана ушла бы и сама «Главная».
+    private func leaveResortDay() {
+        let next = afterResortDay
+        afterResortDay = nil
+        next?()
+    }
+
+    /// Снимки экрана: лист дня открыт сразу (ResortDayDemo.swift).
+    private func showAskedResortDay() {
+        guard let tab = ResortDayDemo.sheet.flatMap(ResortDayTab.init(rawValue:)) else { return }
+        let today = guide.now.day
+        let event = guide.book?.program(on: today).first { $0.id == ResortDayDemo.event }
+        resortDay = ResortDayStart(from: today, tab: tab, event: event?.key)
     }
 
     // MARK: - Шапка

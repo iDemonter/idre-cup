@@ -1,0 +1,407 @@
+{
+  "_": [
+    "Программа и часы курорта по дням. Вносятся вручную по сайту курорта; после правки обновить checkedAt.",
+    "Разворачивает src/resort-day.js, правила — docs/spec-additions-resort-day-2026-12.md.",
+    "Когда действует строка: from/to — даты включительно, dates — список дат, except — кроме этих дат, days — дни недели (1 — понедельник, 7 — воскресенье), weeks — номера недель по ISO: 10 или [2, 6], [53, 12] переходит через Новый год. Указанные условия нужны все сразу; условий нет — строка действует каждый день сезона.",
+    "Программа: у события может быть несколько строк when; в строке можно заменить любое поле события. end нет — на сайте указано только начало.",
+    "Часы: действует последняя подходящая строка when, поэтому исключения пишутся ниже обычных часов. Ни одна не подошла — закрыто. closes нет — «до позднего».",
+    "map — метка на карте приложения, к которой ведёт кнопка события; labels — метки, в карточках которых видны часы места. Имена — точно как в app/IdreCup/Resources/scenery.json.",
+    "Событие, дата которого есть только на странице бронирования, вносится на эту дату, а не на каждую неделю."
+  ],
+  "resorts": {
+    "idre-fjall": {
+      "source": "idrefjall.se",
+      "checkedAt": "2026-12-26",
+      "from": "2026-12-19",
+      "to": "2027-04-04",
+      "booking": "https://www.idrefjall.se/boka/search/aktiviteter-1004",
+      "program": [
+        {
+          "id": "aske-ski",
+          "title": "Катание с Aske",
+          "original": "Åk skidor med Aske",
+          "place": "Askes lekplats",
+          "map": "Askes Lekplats",
+          "price": "150 кр",
+          "booking": true,
+          "text": "Дети катаются вместе с Aske, забрать их нужно у Askes lekplats. Кататься надо уметь самому; если ребёнок не уверен, рядом может ехать родитель на лыжах.",
+          "when": [{ "days": [1], "start": "14:00" }]
+        },
+        {
+          "id": "aske-home",
+          "title": "В гости к Aske",
+          "original": "Åk hem till Aske",
+          "place": "Askes lekplats",
+          "map": "Askes Lekplats",
+          "note": "4–12 лет",
+          "price": "150 кр",
+          "booking": true,
+          "text": "Дети едут домой к Aske в санях за снегоходом, с ними гид. Без родителей. Нужен свой шлем.",
+          "when": [{ "dates": ["2027-01-05"], "start": "11:00", "end": "12:00" }]
+        },
+        {
+          "id": "aske-meet",
+          "title": "Встреча с Aske",
+          "original": "Träffa Aske",
+          "price": "бесплатно",
+          "text": "Aske — талисман курорта. Приходите без записи.",
+          "when": [
+            { "days": [2], "start": "13:30", "end": "14:00", "place": "Askes lekplats", "map": "Askes Lekplats" },
+            { "days": [4], "except": ["2026-12-24"], "start": "11:00", "end": "11:30", "place": "Barnområde Syd", "map": "Skicenter Syd" },
+            { "days": [6], "start": "15:30", "end": "16:00", "place": "Aktivitetscenter", "map": "Sporthall" }
+          ]
+        },
+        {
+          "id": "aske-disco",
+          "title": "Дискотека на лыжах",
+          "original": "Askes skiddisco",
+          "place": "верх Västsexan",
+          "note": "5–12 лет",
+          "price": "270 кр",
+          "booking": true,
+          "text": "Все вместе спускаются по Blåbärslingan с музыкой, огнями и светящимися палочками. В конце, у Fäbodcaféet, детям дают вафлю с бенгальским огнём. Кататься надо уметь самому, родители могут ехать следом.",
+          "when": [
+            { "days": [2], "weeks": [[2, 6]], "start": "16:00", "end": "17:00" },
+            { "dates": ["2027-01-05"], "start": "16:00", "end": "17:00" }
+          ]
+        },
+        {
+          "id": "bob-evening",
+          "title": "Вечер на снегокатах",
+          "original": "Bobkväll",
+          "place": "Barnområde Syd",
+          "map": "Skicenter Syd",
+          "price": "150 кр",
+          "booking": true,
+          "text": "Музыка на склоне, подъёмник работает. Снегокаты дают на месте, одни на несколько человек, можно взять свои. Шлем обязателен.",
+          "when": [{ "dates": ["2027-01-05", "2027-01-07"], "start": "17:00", "end": "19:00" }]
+        },
+        {
+          "id": "snowshoes",
+          "title": "Снегоступы с гидом",
+          "original": "Snöskor berättarvandring",
+          "place": "Västtransporten",
+          "note": "с 12 лет",
+          "price": "775 кр",
+          "booking": true,
+          "text": "Вечерняя прогулка с налобными фонарями и рассказами гида. По пути привал у костра, перекус возьмите с собой.",
+          "when": [{ "dates": ["2027-01-05"], "start": "17:00", "end": "19:00" }]
+        },
+        {
+          "id": "vasalopp",
+          "title": "Детский Васалоппет",
+          "original": "Barnens Vasalopp",
+          "place": "Skidstadion",
+          "note": "беговые лыжи",
+          "price": "150 кр",
+          "booking": true,
+          "text": "Гонка вокруг стадиона, Aske болеет за всех. Дистанцию по возрасту и силам дети выбирают на месте. После финиша диплом и черничный суп.",
+          "when": [{ "days": [3], "start": "14:00" }]
+        },
+        {
+          "id": "kids-afterski",
+          "title": "Детский afterski",
+          "original": "Barnens Afterski",
+          "place": "Torget",
+          "map": "Idre Fjäll reception",
+          "price": "бесплатно",
+          "text": "Из зимнего расписания Aske. Приходите без записи.",
+          "when": [{ "days": [3, 5], "start": "15:30", "end": "16:00" }]
+        },
+        {
+          "id": "triumf",
+          "title": "Кубок Triumf",
+          "original": "Triumfcupen",
+          "place": "Barnområde Syd",
+          "map": "Skicenter Syd",
+          "note": "2–12 лет",
+          "price": "150 кр",
+          "booking": true,
+          "text": "Простой слалом для тех, кто катается по зелёным трассам: один заезд, без времени. Aske проводит разминку и показывает трассу. Диплом получает каждый. Дозаписаться можно с 13:30.",
+          "when": [{ "days": [4], "except": ["2026-12-24"], "start": "14:00", "end": "15:00" }]
+        },
+        {
+          "id": "friday-race",
+          "title": "Пятничная гонка",
+          "original": "Fredagstävling",
+          "place": "Selftimerbanan",
+          "price": "150 кр",
+          "booking": true,
+          "text": "Слалом-гигант в верхней части Västbacken: два заезда, выигрывает тот, у кого время в них ближе. Классы для детей, подростков и взрослых. Нужно ездить по синим и красным трассам, шлем обязателен.",
+          "when": [{ "dates": ["2027-01-08"], "start": "07:45", "end": "09:15" }]
+        },
+        {
+          "id": "morning-ski",
+          "title": "Катание до открытия",
+          "original": "Morgonskidåkning",
+          "place": "Västtransporten",
+          "note": "с 10 лет",
+          "price": "510 кр",
+          "booking": true,
+          "text": "Первые спуски по свежим трассам Nordbackarna, пока подъёмники закрыты для остальных. Потом завтрак в Pernilla Wiberg Hotel, он входит в цену. Нужен скипасс и уверенное катание по красным и чёрным.",
+          "when": [{ "dates": ["2027-01-08"], "start": "07:45", "end": "10:15" }]
+        },
+        {
+          "id": "aske-friends",
+          "title": "Поиск друзей Aske",
+          "original": "Askes kompisjakt",
+          "place": "верх Västsexan",
+          "note": "4–12 лет",
+          "price": "165 кр",
+          "booking": true,
+          "text": "Aske потерял друзей на склоне: дети ищут их по секретным заданиям, в конце он приходит сам. Без родителей. Нужно самому ездить по зелёным и синим трассам.",
+          "when": [{ "days": [6], "start": "10:00", "end": "11:30" }]
+        },
+        {
+          "id": "afterski",
+          "title": "Afterski на Värdshuset",
+          "original": "Afterski på Värdshuset",
+          "place": "Torget",
+          "map": "Idre Fjäll reception",
+          "text": "Живая музыка. Вход с 15:00, места быстро кончаются. Еду и напитки можно заказать прямо к столу.",
+          "when": [
+            { "from": "2026-12-25", "to": "2027-01-02", "start": "16:00", "end": "17:30", "note": "ECE's Party Trio" },
+            { "from": "2027-01-06", "to": "2027-01-09", "start": "16:00", "end": "17:30", "note": "Hat Over Hills" },
+            { "from": "2027-01-13", "to": "2027-01-16", "start": "16:00", "end": "17:30", "note": "Amanda och Dem Där" },
+            { "from": "2027-01-20", "to": "2027-01-23", "start": "16:00", "end": "17:30", "note": "Jolly George" },
+            { "from": "2027-01-27", "to": "2027-01-30", "start": "16:00", "end": "17:30", "note": "Vi 3" },
+            { "from": "2027-02-03", "to": "2027-02-06", "start": "16:00", "end": "17:30", "note": "Bucketlist" },
+            { "from": "2027-02-10", "to": "2027-02-13", "start": "16:00", "end": "17:30", "note": "Vi 3" },
+            { "days": [3, 4, 5], "weeks": [[7, 9]], "start": "16:00", "end": "17:30", "note": "Par i Kungar" },
+            { "from": "2027-03-10", "to": "2027-03-13", "start": "16:00", "end": "17:30", "note": "Partypolarna" },
+            { "from": "2027-03-17", "to": "2027-03-20", "start": "16:00", "end": "17:30", "note": "Bröderna Lars" }
+          ]
+        },
+        {
+          "id": "family-lunch",
+          "title": "Семейный обед",
+          "original": "Lunchbuffé för hela familjen",
+          "place": "Värdshuset, Torget",
+          "map": "Idre Fjäll reception",
+          "text": "Шведский стол на Värdshuset: меню для взрослых и детей.",
+          "when": [{ "days": [1, 2, 3, 4, 5, 6], "weeks": [[7, 9]], "start": "11:30", "end": "13:30" }]
+        },
+        {
+          "id": "nightclub",
+          "title": "Ночной клуб",
+          "original": "Nattklubb på Värdshuset",
+          "place": "Värdshuset, Torget",
+          "map": "Idre Fjäll reception",
+          "text": "Танцы на Värdshuset до двух ночи.",
+          "when": [
+            { "dates": ["2026-12-25", "2026-12-31", "2027-01-29"], "start": "22:00", "end": "02:00", "note": "DJ KIWI" },
+            { "dates": ["2027-03-12"], "start": "22:00", "end": "02:00", "note": "Linus" }
+          ]
+        },
+        {
+          "id": "torchlight",
+          "title": "Факельный спуск",
+          "original": "Fackelslalom",
+          "place": "Västtransporten",
+          "price": "бесплатно",
+          "text": "Сбор у подъёмника Västtransporten, спуск с вершины Pernillabacken к Pernilla Wiberg Hotel. С факелом едут взрослые и дети старше 12 лет вместе со взрослыми, младшие — со своим фонариком. Факелов ограниченное число.",
+          "when": [{ "dates": ["2026-12-31"], "start": "23:00" }]
+        }
+      ],
+      "hours": [
+        {
+          "id": "understallet",
+          "name": "Understället",
+          "group": "food",
+          "place": "Torget",
+          "labels": ["Understället"],
+          "menu": "https://www.idrefjall.se/globalassets/1.-filer/menyer/understallet/understallet_vintermeny_2026-27_web_sve1.pdf",
+          "when": [
+            { "from": "2026-12-20", "opens": "11:00", "closes": "21:00" },
+            { "dates": ["2026-12-24"], "closed": true },
+            { "dates": ["2027-04-04"], "opens": "10:00", "closes": "15:00" }
+          ]
+        },
+        {
+          "id": "charlies",
+          "name": "Charlies",
+          "group": "food",
+          "place": "середина Västbacken",
+          "labels": ["Charlies"],
+          "menu": "https://charliesidre.se/menyer/lunchmeny/",
+          "when": [{ "opens": "11:00", "closes": "18:00" }]
+        },
+        {
+          "id": "utsikten",
+          "name": "Utsikten",
+          "group": "food",
+          "place": "на вершине",
+          "labels": ["Restaurang Utsikten"],
+          "menu": "https://www.idrefjall.se/globalassets/1.-filer/menyer/utsikten/utsikten-vintermeny-2026-digital-skarm-1_sve.jpg",
+          "when": [
+            { "opens": "09:30", "closes": "17:30" },
+            { "days": [4], "weeks": [[53, 12]], "opens": "09:30", "closes": "17:30", "note": "вечером фондю, закроется раньше" },
+            { "days": [5], "weeks": [[52, 1], [7, 9], 12], "opens": "09:30", "closes": "17:30", "note": "вечером фондю, закроется раньше" }
+          ]
+        },
+        {
+          "id": "storroset",
+          "name": "Störröset",
+          "group": "food",
+          "place": "у Askes skidområde",
+          "menu": "https://www.idrefjall.se/globalassets/1.-filer/menyer/storroset-rotisserie/stoerroeset_vintermeny_2026-27_web_sve1.pdf",
+          "when": [
+            { "to": "2027-04-03", "opens": "10:00", "closes": "17:30" },
+            { "dates": ["2026-12-24"], "opens": "10:00", "closes": "15:00" }
+          ]
+        },
+        {
+          "id": "vildmarksnastet",
+          "name": "Vildmarksnästet",
+          "group": "food",
+          "place": "у Askes lekplats",
+          "labels": ["Vildmarksnästet"],
+          "menu": "https://vildmarksnastet.se/meny",
+          "when": [
+            { "days": [1, 2, 7], "opens": "11:00", "closes": "17:00" },
+            { "days": [3, 4, 5, 6], "opens": "11:00", "closes": "22:00" },
+            { "dates": ["2026-12-23"], "opens": "11:00", "closes": "18:00" },
+            { "dates": ["2026-12-24"], "opens": "11:00", "closes": "15:00" }
+          ]
+        },
+        {
+          "id": "fabodcafeet",
+          "name": "Fäbodcaféet",
+          "group": "food",
+          "place": "вафли, Fäboden",
+          "labels": ["Fäboden", "Våffelstuga"],
+          "when": [
+            { "days": [1, 2, 3, 4, 5, 6], "opens": "10:00", "closes": "16:30" },
+            { "dates": ["2026-12-19"], "opens": "11:00", "closes": "14:00" }
+          ]
+        },
+        {
+          "id": "pw-kok-bar",
+          "name": "PW Kök & Bar",
+          "group": "food",
+          "place": "Pernilla Wiberg Hotel",
+          "labels": ["Pernilla Wiberg Hotel"],
+          "menu": "https://www.idrefjall.se/globalassets/1.-filer/menyer/pw-kok--bar/pwh_menyer_samlade_2027.pdf",
+          "when": [
+            { "opens": "11:30", "closes": "22:00" },
+            { "from": "2026-12-25", "days": [5, 6], "opens": "11:30", "closes": "22:00", "note": "бранч до 15:00" }
+          ]
+        },
+        {
+          "id": "tjott",
+          "name": "Tjôtt",
+          "group": "food",
+          "place": "стейки, Torget",
+          "menu": "https://www.idrefjall.se/globalassets/1.-filer/menyer/tjott/meny-tjott-a-lacarte-a4.pdf",
+          "when": [
+            { "days": [2, 3, 4, 5, 6], "opens": "15:00" },
+            { "dates": ["2026-12-28", "2027-01-04"], "opens": "15:00" }
+          ]
+        },
+        {
+          "id": "lilla-vildt",
+          "name": "Lilla Vildt",
+          "group": "food",
+          "place": "Torget",
+          "labels": ["Lilla Vildt"],
+          "menu": "https://www.lillavildt.se/meny/",
+          "when": [{ "to": "2027-04-03", "days": [2, 3, 4, 5, 6], "opens": "17:00" }]
+        },
+        {
+          "id": "vistet",
+          "name": "Vistet",
+          "group": "food",
+          "place": "паб, Torget",
+          "labels": ["Vistet"],
+          "when": [
+            { "dates": ["2026-12-25", "2026-12-26"], "opens": "17:00", "closes": "23:00" },
+            { "from": "2026-12-29", "to": "2027-01-02", "opens": "17:00", "closes": "23:00" },
+            { "dates": ["2026-12-31"], "closed": true },
+            { "from": "2027-01-12", "to": "2027-01-30", "days": [2, 3, 4, 5, 6], "opens": "17:00", "closes": "22:00" },
+            { "from": "2027-02-02", "to": "2027-02-12", "days": [2, 3, 4, 5], "opens": "17:00", "closes": "22:00" },
+            { "from": "2027-02-16", "to": "2027-04-03", "days": [2, 3, 4, 5, 6], "opens": "17:00", "closes": "22:00" }
+          ]
+        },
+        {
+          "id": "ica",
+          "name": "ICA Nära",
+          "group": "other",
+          "place": "продукты, Torget",
+          "labels": ["ICA nära Idre Fjäll"],
+          "when": [
+            { "days": [1, 2, 3, 7], "opens": "08:00", "closes": "17:00" },
+            { "days": [4, 5, 6], "opens": "08:00", "closes": "18:00" }
+          ]
+        },
+        {
+          "id": "rental-torget",
+          "name": "Прокат",
+          "group": "other",
+          "place": "Torget",
+          "when": [
+            { "opens": "08:30", "closes": "18:00" },
+            { "dates": ["2026-12-24", "2026-12-31"], "opens": "08:00", "closes": "15:00" },
+            { "dates": ["2027-04-04"], "opens": "08:30", "closes": "15:00" }
+          ]
+        },
+        {
+          "id": "rental-syd",
+          "name": "Прокат Syd",
+          "group": "other",
+          "place": "выдача и возврат по брони",
+          "labels": ["Skicenter Syd"],
+          "when": [
+            { "days": [1, 2, 3], "opens": "08:30", "closes": "18:00" },
+            { "days": [4, 5, 6, 7], "opens": "08:30", "closes": "19:00" },
+            { "dates": ["2027-04-01", "2027-04-02", "2027-04-03"], "opens": "08:30", "closes": "18:00" },
+            { "dates": ["2026-12-24", "2026-12-31", "2027-04-04"], "opens": "08:30", "closes": "15:00" }
+          ]
+        },
+        {
+          "id": "mountain-sports",
+          "name": "Mountain Sports",
+          "group": "other",
+          "place": "спорттовары, Torget",
+          "labels": ["Mountain Sports"],
+          "when": [
+            { "opens": "08:30", "closes": "18:00" },
+            { "dates": ["2026-12-24", "2026-12-31", "2027-04-04"], "opens": "08:30", "closes": "15:00" },
+            { "dates": ["2026-12-25", "2027-01-01"], "opens": "10:00", "closes": "18:00" }
+          ]
+        },
+        {
+          "id": "train",
+          "name": "Fjälltåget",
+          "group": "other",
+          "place": "бесплатный поезд",
+          "when": [{ "opens": "08:30", "closes": "19:00", "note": "перерыв 13:00–13:30" }]
+        },
+        {
+          "id": "activity-center",
+          "name": "Aktivitetscenter",
+          "group": "other",
+          "place": "между Torget и PW Hotel",
+          "labels": ["Sporthall"],
+          "when": [
+            { "opens": "10:00", "closes": "21:30" },
+            { "days": [7], "weeks": [[2, 6], 10, 11], "closed": true },
+            { "dates": ["2026-12-24", "2027-04-04"], "opens": "10:00", "closes": "15:00" }
+          ]
+        },
+        {
+          "id": "reception",
+          "name": "Ресепшен",
+          "group": "other",
+          "place": "Torget",
+          "labels": ["Idre Fjäll reception"],
+          "when": [
+            { "days": [1, 2, 3, 4, 5], "opens": "08:00", "closes": "17:00" },
+            { "days": [6, 7], "opens": "08:00", "closes": "20:00" },
+            { "dates": ["2026-12-24"], "opens": "08:00", "closes": "15:00" },
+            { "dates": ["2026-12-31"], "opens": "08:00", "closes": "16:00" }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -817,6 +817,12 @@ final class Session: ObservableObject {
         return try? await api.send("GET", path)
     }
 
+    /// Программа, часы и меню курорта по дням (ResortGuide.swift). `from` — «2027-01-19».
+    func resortDays(_ id: String, from day: String, count: Int) async -> ResortDaysReply? {
+        guard let api, hasProfile else { return nil }
+        return try? await api.send("GET", "/v1/resorts/\(id)/days?from=\(day)&days=\(count)")
+    }
+
     // MARK: - Мои сезоны
 
     /// Личный запрос профиля (архив дней, Archive.swift): группа не нужна. Ошибку отдаёт вызвавшему:

@@ -41,6 +41,13 @@ final class HomeFeed: ObservableObject {
         HomeDemo.isNear || conditions?.matched == "near" || localResort(tracker) != nil
     }
 
+    /// Телефон на Idre Fjäll: программа и часы есть только для него. Himmelfjäll лежит на той же карте, но это другой курорт.
+    func isOnIdre(_ tracker: Tracker) -> Bool {
+        if HomeDemo.isNear { return true }
+        if let conditions, conditions.matched == "near" { return conditions.resort.id == ResortGuide.resort }
+        return localResort(tracker) == "idre"
+    }
+
     /// Название курорта для заголовка; nil — курорт не опознан.
     func resortName(_ tracker: Tracker) -> String? {
         if let conditions, HomeDemo.isNear || conditions.matched == "near" { return conditions.resort.name }

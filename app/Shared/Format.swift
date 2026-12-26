@@ -99,6 +99,13 @@ enum Format {
         return date.formatted(Date.FormatStyle(date: .omitted, time: .omitted, locale: russian, calendar: calendar, timeZone: calendar.timeZone).day().month(.wide))
     }
 
+    /// Дни от и до: «18–24 января», «28 декабря – 3 января»; один день — «18 января».
+    static func dates(_ from: String, _ to: String) -> String {
+        guard from != to else { return date(from) }
+        if from.prefix(7) == to.prefix(7), let first = Int(from.suffix(2)) { return "\(first)–\(date(to))" }
+        return "\(date(from)) – \(date(to))"
+    }
+
     /// Слово по числу: plural(3, "спуск", "спуска", "спусков") = «спуска».
     static func plural(_ count: Int, _ one: String, _ few: String, _ many: String) -> String {
         let tens = count % 100

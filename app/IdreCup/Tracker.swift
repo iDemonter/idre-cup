@@ -42,7 +42,8 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Линия трека целиком. В path она уходит, когда приложение на экране.
     private var line: [CLLocationCoordinate2D] = []
     private var latestHere: CLLocationCoordinate2D?
-    private var hereAt = Date.distantPast
+    /// Когда телефон был в точке `here`: «Помощь» не выдаёт старое место за нынешнее.
+    private(set) var hereAt = Date.distantPast
     /// Запуск до первой разблокировки: трек дня ещё закрыт, дочитаем его потом.
     private var isStoreLocked = false
     private var watchdog: Timer?
@@ -377,7 +378,7 @@ final class Tracker: NSObject, ObservableObject, CLLocationManagerDelegate {
             latestHere = latest.coordinate
             // В кармане экранам хватает места раз в минуту: по нему узнают курорт и время закрытия.
             if isOnScreen || !isRecording || Date().timeIntervalSince(hereAt) >= 60 {
-                hereAt = Date()
+                hereAt = latest.timestamp
                 here = latestHere
             }
         }

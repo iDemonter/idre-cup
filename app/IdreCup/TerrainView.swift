@@ -84,6 +84,7 @@ struct TerrainView: UIViewRepresentable {
         coordinator.showSlopes(slopes)
         coordinator.showFreeCrowns(freeCrowns)
         coordinator.select(selectedID)
+        coordinator.select(place: selectedPlace)
         coordinator.showTrack(path, version: pathVersion)
         coordinator.showMe(here ?? path.last)
         coordinator.showHome(home)
@@ -108,6 +109,7 @@ struct TerrainView: UIViewRepresentable {
         if selectedID != coordinator.selectedID {
             coordinator.select(selectedID)
         }
+        coordinator.select(place: selectedPlace)
         if pathVersion != coordinator.trackVersion {
             coordinator.showTrack(path, version: pathVersion)
         }
@@ -173,6 +175,9 @@ struct TerrainView: UIViewRepresentable {
         private let terrainName = "terrain"
         private var badges: [Badge] = []
         private var selectedNumber: Int?
+        /// Номер выбранного места в scenery.places и во сколько раз его значок крупнее обычного.
+        private var selectedSpot: Int?
+        private static let chosenScale = 1.5
         private var isMeShown = false
         private let screenScale = Double(UIScreen.main.scale)
 
@@ -188,6 +193,8 @@ struct TerrainView: UIViewRepresentable {
             let rank: Double
             /// Номер трассы: значок выбранной трассы виден всегда.
             let number: Int?
+            /// Номер места в scenery.places: значок выбранного места виден всегда.
+            let place: Int?
             /// Виден всегда и поверх всего: своя точка.
             let always: Bool
             /// Запасные места: имя трассы переезжает вдоль линии, если посередине его заслоняет другая подпись.
@@ -291,7 +298,7 @@ struct TerrainView: UIViewRepresentable {
                 // Полезные места: светлый кружок с рисунком. Появляются вблизи, когда есть место.
                 for (index, place) in scenery.places.enumerated() {
                     let image = Self.symbolImage(place.symbol, fill: UIColor.white, tint: UIColor.token(Palette.base))
-                    addBadge(image: image, at: (place.east, place.north), above: 30, name: "place-\(index)", size: 20, rank: 3_000 - Double(index), number: nil)
+                    addBadge(image: image, at: (place.east, place.north), above: 30, name: "place-\(index)", size: 20, rank: 3_000 - Double(index), number: nil, place: index)
                 }
                 // Названия районов посёлка.
                 for (index, area) in scenery.areas.enumerated() {
@@ -453,12 +460,12 @@ struct TerrainView: UIViewRepresentable {
         }
 
         @discardableResult
-        private func addBadge(image: UIImage, at place: (east: Double, north: Double), above: Double, name: String?, size: Double, rank: Double, number: Int?, always: Bool = false, aspect: Double = 1) -> SCNNode {
+        private func addBadge(image: UIImage, at place: (east: Double, north: Double), above: Double, name: String?, size: Double, rank: Double, number: Int?, place spot: Int? = nil, always: Bool = false, aspect: Double = 1) -> SCNNode {
             let node = Self.badgeNode(image: image)
             node.name = name
             node.position = point(place.east, place.north, lift: above)
             touchable.addChildNode(node)
-            badges.append(Badge(node: node, size: size, rank: rank, number: number, always: always, aspect: aspect, east: place.east, north: place.north, up: Double(node.position.y)))
+            badges.append(Badge(node: node, size: size, rank: rank, number: number, place: spot, always: always, aspect: aspect, east: place.east, north: place.north, up: Double(node.position.y)))
             return node
         }
 
@@ -667,6 +674,11 @@ struct TerrainView: UIViewRepresentable {
             }
         }
 
+        /// Выбранное место: его значок крупнее и виден всегда. На камеру не влияет.
+        func select(place: SceneryData.Place?) {
+            selectedSpot = place.flatMap { parent.scenery?.places.firstIndex(of: $0) }
+        }
+
         /// Закрытые сегодня трассы и лифты: лента почти прозрачная, значок бледный и перечёркнутый.
         func showSlopes(_ next: SlopeStatus) {
             let old = slopes
@@ -854,12 +866,24 @@ struct TerrainView: UIViewRepresentable {
                 taken.append(CGRect(x: Double(spot.x) - 16, y: Double(spot.y) - 16, width: 32, height: 32))
             }
 
+            // Выбранное место занимает экран первым: под ним прячутся и более важные значки.
+            let chosenSpot = selectedSpot
+            if let chosenSpot, let badge = badges.first(where: { $0.place == chosenSpot }) {
+                let spot = renderer.projectPoint(badge.node.position)
+                let half = badge.size * Self.chosenScale / 2 + 1.5
+                if spot.z > 0, spot.z < 1 {
+                    taken.append(CGRect(x: Double(spot.x) - half, y: Double(spot.y) - half, width: half * 2, height: half * 2))
+                }
+            }
+
             for badge in badges {
                 let dx = Double(badge.node.position.x - eye.x)
                 let dy = Double(badge.node.position.y - eye.y)
                 let dz = Double(badge.node.position.z - eye.z)
                 let away = max((dx * dx + dy * dy + dz * dz).squareRoot(), 0.01)
-                let scale = Float(badge.size * away * spread / heightPoints)
+                let isChosenSpot = badge.place != nil && badge.place == chosenSpot
+                let size = isChosenSpot ? badge.size * Self.chosenScale : badge.size
+                let scale = Float(size * away * spread / heightPoints)
                 badge.node.scale = SCNVector3(scale * Float(badge.aspect), scale, scale)
 
                 if badge.always {
@@ -868,8 +892,8 @@ struct TerrainView: UIViewRepresentable {
                     continue
                 }
 
-                let isSelected = badge.number != nil && badge.number == selectedNumber
-                let half = badge.size / 2 + 1.5
+                let isSelected = isChosenSpot || (badge.number != nil && badge.number == selectedNumber)
+                let half = size / 2 + 1.5
                 let wide = half * badge.aspect
                 let home = (east: badge.east, north: badge.north, up: badge.up, at: point(badge.east, badge.north, up: badge.up))
                 var shown: CGRect?

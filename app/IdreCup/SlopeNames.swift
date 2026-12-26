@@ -110,6 +110,24 @@ final class SlopeNames {
         return SlopeName(key: top.key, title: top.value.title, lap: lap)
     }
 
+    /// Трасса, на которой стоит человек: ближайшая линия карты не дальше `reach` метров. «39 Glidaren».
+    func nearest(to spot: CLLocationCoordinate2D, within reach: Double = 60) -> String? {
+        guard let id = ResortModel.nearest(to: spot), let place = hill(id) else { return nil }
+        let here = place.frame.local(spot)
+        var title: String?
+        var gap = reach
+        for line in place.runs {
+            for index in line.path.indices.dropFirst() {
+                let away = Self.distance(here, line.path[index - 1], line.path[index])
+                if away < gap {
+                    gap = away
+                    title = line.title
+                }
+            }
+        }
+        return title
+    }
+
     private func hill(_ id: String) -> Hill? {
         if let ready = hills[id] { return ready }
         let data = PisteData.load(id == "idre" ? "pistes" : "pistes-\(id)")
