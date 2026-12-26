@@ -135,7 +135,7 @@ struct LegacyGroupScreen: View {
                         .textSelection(.enabled)
                 }
                 Spacer()
-                ShareLink(item: "Заходи в «\(cup.name)» в приложении Idre Cup. Код: \(cup.code)") {
+                ShareLink(item: "Заходите в «\(cup.name)» в приложении Idre Cup. Код: \(cup.code)") {
                     chip("Поделиться", symbol: "square.and.arrow.up")
                 }
                 .buttonStyle(.plain)
@@ -275,7 +275,7 @@ struct LegacyGroupScreen: View {
             Menu {
                 Button("Случайное") { Task { await session.startEvent(kind: nil) } }
                 Button("Новая трасса") { Task { await session.startEvent(kind: "explore") } }
-                Button("Побей себя") { Task { await session.startEvent(kind: "best") } }
+                Button("Быстрее себя") { Task { await session.startEvent(kind: "best") } }
                 Button("Охота на лидера") { Task { await session.startEvent(kind: "hunt") } }
                 Button("Двойной счёт") { Task { await session.startEvent(kind: "double") } }
             } label: {

@@ -146,6 +146,35 @@ test("пачка записалась, а сервер упал: повтор т
   assert.deepEqual((await picture(crew)).winners, ["Олег", "Олег"]);
 });
 
+test("базу вернули из копии: по подтверждённым точкам телефон узнаёт, откуда досылать, и день сходится", options, async () => {
+  const crew = await newCrew();
+  await playDay(crew);
+  for (const [name, points] of Object.entries(tracks())) await send(crew[name], points);
+  const expected = await picture(crew);
+  const oleg = crew["Олег"];
+  const points = tracks()["Олег"];
+  // Последняя точка каждой принятой пачки, как в приложении (UploadMark.known).
+  const known = points.filter((_, index) => index % 60 === 59 || index === points.length - 1).map((point) => point[0].toFixed(3));
+  const last = async (who, times) => (await get(who, `/v1/tracks/last${times ? `?known=${times}` : ""}`)).last;
+  assert.equal(await last(oleg, known), points.at(-1)[0]);
+
+  // Копия снята посреди дня: что пришло после неё, пропало. Телефон успел прислать новую точку, и по одной последней пропажи не видно.
+  const copied = points[Math.floor(points.length / 3)][0];
+  await db.query("delete from track_points where rider_id = (select rider_id from participants where id = $1) and ts > to_timestamp($2)", [oleg.id, copied]);
+  const fresh = [NOON + 7200, ...points.at(-1).slice(1)];
+  await send(oleg, [fresh]);
+  assert.equal(await last(oleg), fresh[0]);
+  assert.equal(await last(oleg, [...known, fresh[0]]), copied);
+
+  await send(oleg, [...points.filter((point) => point[0] > copied), fresh]);
+  assert.equal(await last(oleg, [...known, fresh[0]]), fresh[0]);
+  assert.deepEqual(withoutIds(await picture(crew)), withoutIds(expected));
+
+  // Чужие точки своими не считаются, мусор в known не мешает.
+  assert.equal(await last(crew["Анна"], fresh[0]), tracks()["Анна"].at(-1)[0]);
+  assert.equal(await last(oleg, "abc,,NaN,1e400,-5"), fresh[0]);
+});
+
 test("поздние точки не меняют сохранённый итог кубка и итог с тем, кто удалил профиль", options, async () => {
   const saved = await newCrew();
   const left = await newCrew();

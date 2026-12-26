@@ -132,7 +132,7 @@ struct CeremonyStories: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
                 Spacer()
-                Label(index + 1 < all.count ? "нажми — дальше" : "нажми — закрыть", systemImage: "hand.tap")
+                Label(index + 1 < all.count ? "нажмите — дальше" : "нажмите — закрыть", systemImage: "hand.tap")
                     .font(Typo.caption1)
                     .foregroundStyle(Palette.textSecondary)
             }

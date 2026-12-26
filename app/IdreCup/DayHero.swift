@@ -64,7 +64,7 @@ struct DayHero: View {
                 lead(Format.meters(stats.vertical), "м перепада", value: stats.vertical)
             } else {
                 lead(Format.kmh(hasRuns ? stats.topSpeed : 0), "км/ч", value: stats.topSpeed)
-                Text(hasRuns ? "максимум за день, держал 3 секунды" : "скорость появится после первого спуска")
+                Text(hasRuns ? "максимум за день, держали 3 секунды" : "скорость появится после первого спуска")
                     .font(Typo.footnote)
                     .foregroundStyle(Palette.textSecondary)
             }

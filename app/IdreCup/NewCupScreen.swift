@@ -269,7 +269,7 @@ struct NewCupScreen: View {
         Menu {
             Button("Случайное") { Task { await session.startEvent(kind: nil) } }
             Button("Новая трасса") { Task { await session.startEvent(kind: "explore") } }
-            Button("Побей себя") { Task { await session.startEvent(kind: "best") } }
+            Button("Быстрее себя") { Task { await session.startEvent(kind: "best") } }
             Button("Охота на лидера") { Task { await session.startEvent(kind: "hunt") } }
             Button("Двойной счёт") { Task { await session.startEvent(kind: "double") } }
         } label: {
