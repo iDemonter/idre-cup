@@ -192,6 +192,8 @@ struct HoursRow: View {
             .accessibilityHidden(true)
         }
         .padding(.vertical, 5)
+        // Строка без «Меню» той же высоты, что и с кнопкой.
+        .frame(minHeight: 48)
     }
 
     private func menuButton(_ action: @escaping () -> Void) -> some View {
@@ -265,6 +267,8 @@ struct HelpRow: View {
             }
         }
         .padding(.vertical, Spacing.xs)
+        // Строка без кнопки той же высоты, что и с кнопкой.
+        .frame(minHeight: 52)
     }
 
     private func call(_ phone: ResortHelp.Phone) {

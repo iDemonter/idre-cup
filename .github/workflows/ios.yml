@@ -337,7 +337,7 @@ jobs:
           shoot resort-sheet-event 8 -section day -nearDemo YES -resortDemo 16:20 -resortSheet program -resortEvent bob-evening -groupsDemo admin -seasonsDemo full
           shoot resort-sheet-hours 8 -section day -nearDemo YES -resortDemo 12:40 -resortSheet hours -groupsDemo admin -seasonsDemo full
           shoot resort-sheet-help 8 -section day -nearDemo YES -resortDemo 14:05 -resortSheet help -offlineTest YES -groupsDemo admin -seasonsDemo full
-          shoot map-place-hours 14 -section map -look Модель -focusPlace Charlies -resortDemo 12:40
+          shoot map-place-hours 14 -section map -look Модель -focusPlace Charlies -resortDemo 12:40 -groupsDemo admin
 
           # Связка с сервером: демо-кубок на сервере, запущенном прямо здесь.
           if [ -f demo.json ]; then

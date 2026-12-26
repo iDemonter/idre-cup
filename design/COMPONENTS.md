@@ -379,7 +379,7 @@
 
 ## Предложение 21 (26.12.2026): сегодня на курорте
 
-Раздел Figma: [21 · Сегодня на курорте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=332-11638), компоненты — на [листе «день на курорте»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=324-1197). Поведение — [docs/spec-additions-resort-day-2026-12.md](../docs/spec-additions-resort-day-2026-12.md). Со снимками макеты ещё не сверены. Снимки без сервера — `-resortDemo 09:41` (который час, день всегда вторник 19 января), лист — `-resortSheet program|hours|help`, раскрытое событие — `-resortEvent bob-evening`, карта — `-section map -focusPlace Charlies`.
+Раздел Figma: [21 · Сегодня на курорте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=332-11638), компоненты — на [листе «день на курорте»](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=324-1197). Поведение — [docs/spec-additions-resort-day-2026-12.md](../docs/spec-additions-resort-day-2026-12.md). Со снимками сверено 26.12.2026. Снимки без сервера — `-resortDemo 09:41` (который час, день всегда вторник 19 января), лист — `-resortSheet program|hours|help`, раскрытое событие — `-resortEvent bob-evening`, карта — `-section map -focusPlace Charlies`.
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
@@ -391,6 +391,7 @@
 | HoursRow | Состояние: Открыто / Откроется / Закрыто; свойства «Меню» и «Примечание» | `ResortDayParts.swift` · `HoursRow`, значок — `HoursStateIcon` | есть | [325:1335](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=325-1335) |
 | HelpRow | Вид: Звонок / Экстренный / Карта; свойство «Кнопка видна» | `ResortDayParts.swift` · `HelpRow` | есть | [325:1363](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=325-1363) |
 | PlaceCard | Состояние: Открыто / Откроется / Закрыто / Без часов; свойство «Меню» | `PlaceCard.swift` · `PlaceCard`; «Без часов» — `MapScreen.swift` · `placeCard()`; в панели карты — вариант MapBottomPanel «Карточка места» [330:7128](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=330-7128) | есть | [330:7127](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=330-7127) |
+| PlaceBadge | Выбрана: Нет / Да | `TerrainView.swift` · `symbolImage()`, выбор — `select(place:)`; рисуется кодом на 3D-модели | есть | [363:14026](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=363-14026) |
 
 | Экран | Код | Макет |
 |---|---|---|
