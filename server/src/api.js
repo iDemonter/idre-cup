@@ -21,6 +21,7 @@ import { mountGroups } from "./groups.js";
 import { mountBluff } from "./bluff-api.js";
 import { mountMissions } from "./missions-api.js";
 import { loadPlan } from "./plan.js";
+import { MAX_DAYS, loadResortDays, resortDays } from "./resort-day.js";
 import { closingTime, dayState, htmlLines, mergeSkistar, parseEdsasdalen, parseFlottsbro, parseIdre, parseSkiStockholm, parseSkistar, summarizeForecast } from "./conditions.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // без похожих O/0 и I/1
@@ -2359,6 +2360,17 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       trails: resort.info.map(({ id, label, name, difficulty, length, coords }) => ({ id, label, name, difficulty, length, coords })),
       lifts: resort.lifts ?? [],
     });
+  });
+
+  // --- Программа и часы курорта по дням: таблица config/resort-day.json (src/resort-day.js).
+  const resortTables = loadResortDays();
+  app.get("/v1/resorts/:resort/days", riderAuth, async (req, res) => {
+    const resort = resortInfo.get(req.params.resort);
+    if (!resort) throw new ApiError(404, "not_found", "Нет такого курорта");
+    const from = cleanDate(req.query.from) ?? (await today({ timezone: DEFAULT_TIMEZONE }));
+    const count = Number(req.query.days ?? 7);
+    if (!Number.isInteger(count) || count < 1 || count > MAX_DAYS) throw new ApiError(400, "bad_days", `Дней: от 1 до ${MAX_DAYS}`);
+    res.json(resortDays(resort, resortTables[resort.id], from, count));
   });
 
   // --- Условия на курорте: лифты, трассы, часы работы, погода, снег, прогноз.
