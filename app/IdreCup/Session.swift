@@ -306,6 +306,7 @@ final class Session: ObservableObject {
     private func leaveCup() {
         dropGroup()
         defaults.removeObject(forKey: cacheKey)
+        MissionMemory(defaults: defaults).clear()
         cup = nil
         me = nil
         people = []
