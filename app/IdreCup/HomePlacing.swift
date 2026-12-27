@@ -1,6 +1,7 @@
 import CoreLocation
 import MapKit
 import SwiftUI
+import UIKit
 
 // Жильё на карте: режим «Где вы живёте?» и карточка жилья. Правила — docs/spec-additions-stay-2026-12.md.
 
@@ -19,23 +20,25 @@ struct HomePlacingScreen: View {
     @EnvironmentObject private var tracker: Tracker
     @State private var position: MapCameraPosition
     @State private var look: MapLook
-    /// Высота камеры и точка под ней: по ним видно, какие подписи помещаются.
+    /// Высота камеры и точка под ней. От высоты зависит, какие значки и подписи видны.
     @State private var distance: Double
     @State private var center: CLLocationCoordinate2D?
+    /// Точек экрана в метре.
+    @State private var scale: Double
     /// Остриё метки на экране.
     @State private var tip: CGPoint?
     @State private var note: String?
     /// Нажали «Где я», а место ещё неизвестно: покажем, когда придёт.
     @State private var waitsForMe = false
 
-    /// Высота камеры в метрах: дом (около 200 м в ширину экрана), район и весь посёлок.
+    /// Высота камеры в метрах: дом (около 200 м в ширину экрана) и район. Весь посёлок — VillageView.
     private static let houseDistance: Double = 900
     private static let areaDistance: Double = 1_600
-    private static let villageDistance: Double = 6_500
     /// Ниже этой высоты подписей районов нет: они закрывали бы крыши.
     private static let labelsAbove: Double = 2_500
-    /// Середина посёлка Idre Fjäll, метры от вершины.
-    private static let village = (east: -1_171.0, north: -260.0)
+    /// Размер значков трассы и подъёмника: подписи районов их обходят.
+    private static let pisteBadge: CGFloat = 26
+    private static let liftBadge: CGFloat = 22
 
     /// `start` — откуда начать; nil — со всего посёлка. `look` — вид, с которого пришли.
     init(
@@ -54,10 +57,11 @@ struct HomePlacingScreen: View {
         let swedish = Locale(identifier: "sv_SE")
         areas = (model.scenery?.areas ?? []).sorted { $0.name.compare($1.name, locale: swedish) == .orderedAscending }
 
-        let middle = LocalFrame(origin: model.data.summitCoordinate).coordinate(east: Self.village.east, north: Self.village.north)
-        let far = start == nil ? Self.villageDistance : Self.houseDistance
+        let middle = LocalFrame(origin: model.data.summitCoordinate).coordinate(east: VillageView.east, north: VillageView.north)
+        let far = start == nil ? VillageView.distance : Self.houseDistance
         _position = State(initialValue: .camera(Self.camera(over: start ?? middle, distance: far)))
         _distance = State(initialValue: far)
+        _scale = State(initialValue: MapLabelLayout.scale(distance: far))
         // Крыши видны на «Спутнике» и «Гибриде»; с остальных видов переходим на «Спутник».
         _look = State(initialValue: look == .hybrid ? .hybrid : .satellite)
     }
@@ -73,7 +77,7 @@ struct HomePlacingScreen: View {
 
     var body: some View {
         MapReader { proxy in
-            map
+            map(proxy)
                 .overlay { pin }
                 .safeAreaInset(edge: .top, spacing: 0) { header }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -90,6 +94,8 @@ struct HomePlacingScreen: View {
                         )
                     }
                 }
+                // Метка могла появиться позже карты: теперь масштаб есть чем измерить.
+                .onChange(of: tip) { _, _ in scale = measuredScale(proxy) ?? scale }
                 .task { await checkPin(proxy) }
         }
         .background(Palette.base.ignoresSafeArea())
@@ -101,7 +107,7 @@ struct HomePlacingScreen: View {
 
     // MARK: - Карта
 
-    private var map: some View {
+    private func map(_ proxy: MapProxy) -> some View {
         Map(position: $position, interactionModes: [.pan, .zoom]) {
             // Трассы и подъёмники: по ним легче узнать свой дом.
             ForEach(model.data.lifts) { lift in
@@ -118,18 +124,18 @@ struct HomePlacingScreen: View {
             }
             ForEach(visibleLiftBadges) { lift in
                 Annotation("", coordinate: lift.midCoordinate) {
-                    LiftBadge(kind: LiftKind(osm: lift.kind))
+                    LiftBadge(kind: LiftKind(osm: lift.kind), size: Self.liftBadge)
                         .allowsHitTesting(false)
                 }
             }
             ForEach(visiblePisteBadges) { piste in
                 Annotation("", coordinate: piste.midCoordinate) {
-                    PisteBadge(piste: piste, isSelected: false)
+                    PisteBadge(piste: piste, isSelected: false, size: Self.pisteBadge)
                         .allowsHitTesting(false)
                 }
             }
-            ForEach(visibleAreas, id: \.name) { area in
-                Annotation("", coordinate: coordinate(of: area)) {
+            ForEach(visibleAreas) { area in
+                Annotation("", coordinate: area.spot) {
                     AreaLabel(name: area.name)
                         .allowsHitTesting(false)
                 }
@@ -141,6 +147,7 @@ struct HomePlacingScreen: View {
         .onMapCameraChange { context in
             distance = context.camera.distance
             center = context.camera.centerCoordinate
+            scale = measuredScale(proxy) ?? MapLabelLayout.scale(distance: context.camera.distance)
             // Карту уже увели к дому рукой: опоздавшее место телефона её не сдвинет.
             waitsForMe = false
         }
@@ -169,19 +176,43 @@ struct HomePlacingScreen: View {
         model.data.codedLifts.filter { distance <= ($0.show ?? 4_500) }
     }
 
-    /// Подписи районов, которые не наезжают друг на друга: из двух соседних остаётся первая по алфавиту.
-    private var visibleAreas: [SceneryData.Area] {
+    /// Подпись района и место, где она ничего не накрывает.
+    private struct PlacedArea: Identifiable {
+        let name: String
+        let spot: CLLocationCoordinate2D
+
+        var id: String { name }
+    }
+
+    /// Подписи районов: не на номерах трасс, не на значках подъёмников и не друг на друге (MapLabelLayout).
+    private var visibleAreas: [PlacedArea] {
         guard distance > Self.labelsAbove else { return [] }
-        // Сколько точек экрана в метре (сверено по снимку). Букве нужно около 8 точек, полям подписи — 16.
-        let scale = 1_698 / distance
-        var taken: [CGRect] = []
-        return areas.filter { area in
-            let width = Double(area.name.count) * 8 + 16
-            let box = CGRect(x: area.east * scale - width / 2, y: -area.north * scale - 12, width: width, height: 24)
-            guard !taken.contains(where: { $0.intersects(box) }) else { return false }
-            taken.append(box)
-            return true
+        let frame = LocalFrame(origin: model.data.summitCoordinate)
+        func badge(_ coordinate: CLLocationCoordinate2D, side: CGFloat) -> MapBox {
+            let at = frame.local(coordinate)
+            return MapBox(east: at.east, north: at.north, width: side, height: side)
         }
+        let badges: [MapBox] = visiblePisteBadges.map { badge($0.midCoordinate, side: Self.pisteBadge) }
+            + visibleLiftBadges.map { badge($0.midCoordinate, side: Self.liftBadge) }
+        let labels = areas.map { area in
+            let size = AreaLabel.size(of: area.name)
+            return MapBox(east: area.east, north: area.north, width: size.width, height: size.height)
+        }
+        let places = MapLabelLayout(scale: scale).places(for: labels, around: badges)
+        return zip(areas, places).compactMap { area, place in
+            place.map { PlacedArea(name: area.name, spot: frame.coordinate(east: $0.east, north: $0.north)) }
+        }
+    }
+
+    /// Масштаб меряем по самой карте: при одной высоте камеры он зависит от высоты экрана.
+    private func measuredScale(_ proxy: MapProxy) -> Double? {
+        guard
+            let tip,
+            let here = proxy.convert(tip, from: .global),
+            let above = proxy.convert(CGPoint(x: tip.x, y: tip.y - 100), from: .global)
+        else { return nil }
+        let meters = Self.meters(from: here, to: above)
+        return meters > 0 ? 100 / meters : nil
     }
 
     private func go(to spot: CLLocationCoordinate2D, distance: Double) {
@@ -258,7 +289,7 @@ struct HomePlacingScreen: View {
             guard let tip, let found = proxy.convert(tip, from: .global) else { continue }
             let miss = Self.meters(from: start, to: found)
             let middle = center.map { String(format: "%.1f", Self.meters(from: $0, to: found)) } ?? "?"
-            report = "\(miss < 5 ? "ok" : "failed"): до жилья \(String(format: "%.1f", miss)) м, до середины карты \(middle) м, высота камеры \(Int(distance)) м"
+            report = "\(miss < 5 ? "ok" : "failed"): до жилья \(String(format: "%.1f", miss)) м, до середины карты \(middle) м, высота камеры \(Int(distance)) м, точек в метре \(String(format: "%.3f", scale))"
             if miss < 5 { break }
         }
         let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -369,5 +400,13 @@ struct AreaLabel: View {
             .padding(.horizontal, Spacing.s)
             .padding(.vertical, Spacing.xs)
             .background(Palette.base.opacity(0.78), in: Capsule())
+    }
+
+    /// Размер подписи до того, как она нарисована: по нему карта ищет ей место. Шрифт — как у overlineStyle().
+    static func size(of name: String) -> CGSize {
+        let points = UIFont.preferredFont(forTextStyle: .caption2).pointSize
+        let font = UIFont.token(size: points, weight: DesignStyle.isStrict ? .semibold : .bold)
+        let text = NSAttributedString(string: name.uppercased(), attributes: [.font: font, .kern: 0.66]).size()
+        return CGSize(width: text.width.rounded(.up) + Spacing.s * 2, height: text.height.rounded(.up) + Spacing.xs * 2)
     }
 }

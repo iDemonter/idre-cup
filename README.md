@@ -76,6 +76,7 @@ Settings → Secrets and variables → Actions → New repository secret.
 ## Жильё на карте
 
 - `HomePlacing.swift` — режим «Где вы живёте?» (метка по центру, карта двигается под ней) и карточка жилья. Правила — [docs/spec-additions-stay-2026-12.md](docs/spec-additions-stay-2026-12.md).
+- `MapLabels.swift` — где встают названия районов: не на номерах трасс, не на подъёмниках и не друг на друге. Без экранов, проверяется тестами (`MapLabelsTests`).
 - `HomeBook.swift` — чьё жильё показать и что отправить в кубок: своё, домик из личного плана или жильё группы. Без экранов и сети, проверяется тестами (`HomeBookTests`).
 - `HomeStore.swift` — хранение на телефоне и обмен с кубком.
 

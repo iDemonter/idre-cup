@@ -137,6 +137,7 @@ targets:
       - path: IdreCup/TrackRecorder.swift
       - path: IdreCup/ResortDay.swift
       - path: IdreCup/HomeBook.swift
+      - path: IdreCup/MapLabels.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.idemonter.idrecup.tests
