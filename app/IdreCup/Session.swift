@@ -202,8 +202,7 @@ final class Session: ObservableObject {
         // запомнен только кубок: он сразу остаётся в нём, профиль придёт с сервера.
         if !isTokenTemporary {
             if let data = defaults.data(forKey: profileCacheKey), let cached = try? JSONDecoder().decode(ProfileReply.self, from: data) {
-                profile = cached.profile
-                groups = cached.cups
+                apply(cached)
             }
             if let data = defaults.data(forKey: cacheKey), let cached = try? JSONDecoder().decode(MeReply.self, from: data) {
                 apply(cached)
@@ -273,10 +272,15 @@ final class Session: ObservableObject {
         }
     }
 
-    private func remember(_ reply: ProfileReply) {
+    /// Здесь ставится всё, что приходит с профилем: и из ответа сервера, и запомненное при запуске без связи.
+    private func apply(_ reply: ProfileReply) {
         profile = reply.profile
         groups = reply.cups
         plan = reply.plan
+    }
+
+    private func remember(_ reply: ProfileReply) {
+        apply(reply)
         if !isTokenTemporary, let data = try? JSONEncoder().encode(reply) {
             defaults.set(data, forKey: profileCacheKey)
         }
