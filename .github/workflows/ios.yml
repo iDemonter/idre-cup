@@ -5,9 +5,11 @@ name: iOS
 # 3. «Снимки экрана» — приложение запускается в симуляторе, снимки кладутся в ветку screenshots.
 #    По ним проверяется, как выглядит карта: Mac и симулятора под рукой нет.
 # 2. «TestFlight» — архив, подпись облачным сертификатом Apple и отправка в TestFlight.
-#    Запускается только из ветки main и только если заданы секреты репозитория.
+#    Только вручную: ветка main, галочка testflight. Слияние в main сборку не отправляет: правки копятся,
+#    и на всех выходит одна сборка. Нужны секреты репозитория.
 # 4. «Ad Hoc» — ручной запуск с ad_hoc: из такого же архива собирается .ipa для зарегистрированных iPhone.
-#    В TestFlight такой запуск ничего не отправляет. Номера устройств (UDID) в журнал не печатаются.
+#    Вместе с testflight одна и та же сборка уходит и в TestFlight, и на эти iPhone.
+#    Номера устройств (UDID) в журнал не печатаются.
 
 on:
   push:
@@ -25,12 +27,16 @@ on:
       - ".github/workflows/ios.yml"
   workflow_dispatch:
     inputs:
+      testflight:
+        description: "Отправить сборку в TestFlight (только из main)"
+        type: boolean
+        default: false
       signing_only:
         description: "Только проверить подпись: собрать и подписать, но в TestFlight не отправлять"
         type: boolean
         default: false
       ad_hoc:
-        description: "Сборка для зарегистрированных iPhone (Ad Hoc). В TestFlight не отправляется"
+        description: "Сборка для зарегистрированных iPhone (Ad Hoc)"
         type: boolean
         default: false
   # Workflow «3D-модель курорта» коммитит данные моделей от имени github-actions, а такой коммит
@@ -44,8 +50,8 @@ permissions:
   contents: read
 
 concurrency:
-  # У Ad Hoc своя очередь: иначе ручной запуск из main отменял бы идущую отправку в TestFlight, и наоборот.
-  group: ios-${{ github.ref }}${{ inputs.ad_hoc && '-ad-hoc' || '' }}
+  # У отправки в TestFlight и у Ad Hoc свои очереди: иначе слияние в main отменило бы идущую отправку.
+  group: ios-${{ github.ref }}${{ inputs.testflight && '-testflight' || '' }}${{ inputs.ad_hoc && '-ad-hoc' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -107,7 +113,7 @@ jobs:
 
   screenshots:
     name: Снимки экрана
-    if: github.event_name != 'pull_request' && !inputs.ad_hoc
+    if: github.event_name != 'pull_request' && !inputs.testflight && !inputs.ad_hoc
     runs-on: macos-26
     timeout-minutes: 71
     permissions:
@@ -557,8 +563,9 @@ jobs:
   testflight:
     name: TestFlight
     needs: build
-    # Из main — отправка. Из другой ветки — только по ручному запуску с signing_only или ad_hoc, без отправки.
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.signing_only || inputs.ad_hoc)
+    # Только ручной запуск: у остальных событий inputs пустые. testflight отправляет лишь из main,
+    # signing_only и ad_hoc работают из любой ветки и в TestFlight сами ничего не отправляют.
+    if: (inputs.testflight && github.ref == 'refs/heads/main') || inputs.signing_only || inputs.ad_hoc
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -689,7 +696,7 @@ jobs:
 
       # Подпись облачным сертификатом Apple и отправка. Нужен ключ с ролью Admin.
       - name: Подпись и отправка в TestFlight
-        if: steps.check.outputs.ready == 'true' && github.ref == 'refs/heads/main' && !inputs.signing_only && !inputs.ad_hoc
+        if: steps.check.outputs.ready == 'true' && inputs.testflight && github.ref == 'refs/heads/main' && !inputs.signing_only
         run: |
           set -o pipefail
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
