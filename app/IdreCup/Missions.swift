@@ -3,17 +3,6 @@ import Foundation
 // «Тайные задания»: задание дня на «Главной» и вечерняя игра. Правила — docs/spec-additions-party-2026-12.md,
 // запросы — server/API.md, раздел «Тайные задания». Раздаёт задания, считает время и очки сервер.
 
-/// Моё задание на сегодня. Больше его не видит никто.
-struct Mission: Decodable, Equatable {
-    let day: String
-    let text: String
-    let done: Bool
-    /// Заменить можно один раз за день.
-    let canReplace: Bool
-    /// Вечерняя игра началась: задания закрыты.
-    let closed: Bool
-}
-
 struct MissionReply: Decodable {
     /// nil — сегодня задания нет: рано, не день кубка или мало людей.
     let mission: Mission?
@@ -30,25 +19,43 @@ final class MissionDay: ObservableObject {
     @Published private(set) var failure: String?
     @Published private(set) var isBusy = false
 
+    private let memory = MissionMemory(defaults: .standard)
+
+    /// День считаем по времени курорта, как и сервер.
+    private static var today: String { FamilyPlan.day(Date()) }
+
     func load(_ session: Session) async {
         guard MissionDemo.mode == nil, !isBusy else { return }
-        guard session.phase == .signedIn, session.cupIsOn else {
+        memory.forgetPast(today: Self.today)
+        guard session.phase == .signedIn, session.cupIsOn, let owner = session.me?.id else {
             mission = nil
             return
         }
-        // Без связи остаётся то, что было: задание должно открываться и на подъёмнике.
-        guard let fresh = try? await session.mission(), !isBusy else { return }
-        mission = fresh.mission
+        // Сначала то, что помнит телефон: на подъёмнике ответа можно ждать долго, а то и не дождаться.
+        if mission == nil { mission = memory.mission(for: owner, today: Self.today) }
+        guard let fresh = try? await session.mission() else {
+            // Без связи остаётся сегодняшнее. Вчерашнее кончилось в полночь.
+            if let shown = mission, shown.day != Self.today { mission = nil }
+            return
+        }
+        guard !isBusy else { return }
+        keep(fresh.mission, for: owner)
         failure = nil
     }
 
+    /// Ответ сервера показываем и запоминаем вместе.
+    private func keep(_ fresh: Mission?, for owner: String) {
+        mission = fresh
+        memory.save(fresh, for: owner)
+    }
+
     func act(_ session: Session, _ step: Step) async {
-        guard MissionDemo.mode == nil, !isBusy else { return }
+        guard MissionDemo.mode == nil, !isBusy, let owner = session.me?.id else { return }
         isBusy = true
         failure = nil
         defer { isBusy = false }
         do {
-            mission = try await session.mission(step).mission
+            keep(try await session.mission(step).mission, for: owner)
         } catch {
             failure = error.localizedDescription
         }
