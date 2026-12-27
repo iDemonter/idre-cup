@@ -446,19 +446,20 @@
 
 ## Экраны — сейчас (17.12.2026)
 
-Страница «Экраны — сейчас» показывает приложение в main (сборка 2262cb1), в строгом стиле. «Карта», «Мой день» и «Курорты и горки» обновлены 16.12.2026, остальные разделы — 17.12.2026, «Сегодня на курорте» — 26.12.2026. «Мой день» устарел: с 22.12.2026 на его месте «Главная», её кадры — в [разделе 18](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9547) и в «Сегодня на курорте». Надписи переведены на «вы» 25.12.2026; «ты» осталось только в устаревших кадрах «Реакции» и в набросках на странице «Экраны — предложения» (с их компонентами «до 17.12.2026»). Фон карты и «Повтора дня» — снимок приложения, интерфейс поверх собран из компонентов.
+Страница «Экраны — сейчас» показывает приложение в main (сборка 2262cb1), в строгом стиле. «Карта», «Мой день» и «Курорты и горки» обновлены 16.12.2026, остальные разделы — 17.12.2026, «Сегодня на курорте», «Жильё на карте» и карта в «Семье» — 26.12.2026, кадр «весь посёлок» — 27.12.2026. Нижняя панель разделов заменена на `HomeSectionBar` везде, кроме «Входа» и «Моего дня». «Мой день» устарел: с 22.12.2026 на его месте «Главная», её кадры — в [разделе 18](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=255-9547) и в «Сегодня на курорте». Надписи переведены на «вы» 25.12.2026; «ты» осталось только в устаревших кадрах «Реакции» и в набросках на странице «Экраны — предложения» (с их компонентами «до 17.12.2026»). Фон карты и «Повтора дня» — снимок приложения, интерфейс поверх собран из компонентов.
 
 | Раздел Figma | Экраны | Темы |
 |---|---|---|
 | [Вход и создание кубка](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=36-2) | вход по коду; создание кубка | тёмная и светлая |
 | [Рейтинг](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=36-156) | «Сегодня»; «Неделя»; «Короны»; «Сезон»; «Сегодня» с блоком «В других местах»; нет связи | тёмная и светлая |
 | [Дуэли](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=38-906) | вызов и идущая дуэль; лист «Новая дуэль»; ставки зрителей | тёмная и светлая |
-| [Карта](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=38-1103) | обзор без данных о трассах; закрытые трассы и друзья; карточка трассы; запись и «где я»; спутник; жильё; «Что на карте»; выбор курорта | тёмная |
+| [Карта](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=38-1103) | обзор без данных о трассах; закрытые трассы и друзья; карточка трассы; запись и «где я»; спутник; «Что на карте»; выбор курорта | тёмная |
 | [Мой день](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=39-2065) | до записи; запись; пауза; итог дня; список спусков; подробности условий; демо-день | тёмная и светлая |
 | [Профиль и админ](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=39-2532) | профиль; настройки кубка у админа | тёмная и светлая |
 | [Вечер](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=41-3037) | «Вечер»; «Реакция»: жди, жми, результат; повтор дня; викторина на телефоне; итоги историями: награда, паровозы, антипризы | тёмная и светлая |
 | [Курорты и горки](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=107-3094) | Idre Himmelfjäll, Åre, Vemdalsskalet, Björnrike, Klövsjö / Storhogna, Duved · Tegefjäll, Edsåsdalen, Hammarbybacken, Flottsbro, Väsjöbacken, Ekebyhovsbacken | тёмная |
 | [Сегодня на курорте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=366-13529) | «Главная»: утро, запись, вечер, дома до поездки; карточка места с часами на карте; «День на курорте»: программа, открытое событие, часы, помощь | тёмная; утро, программа, часы и помощь — ещё и светлая |
+| [Жильё на карте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=381-21786) | «Где вы живёте?»: весь посёлок, метка над домом; своё жильё; жильё группы | тёмная |
 
 Тёмные кадры сверены со снимками из ветки `screenshots`. Только по коду, снимка нет: создание кубка, «В других местах», настройки админа, «Реакция». Приложение всегда тёмное, поэтому светлые кадры сравнить не с чем.
 
@@ -513,11 +514,11 @@
 
 ## Жильё на карте: как его поставить (26.12.2026)
 
-Раздел Figma: [22 · Жильё на карте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-14199), компоненты — [Компоненты · жильё на карте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-13693). Поведение — `docs/spec-additions-stay-2026-12.md`. Режим «Где вы живёте?» — отдельный экран `HomePlacingScreen` поверх `MapScreen`; общие части обеих карт — `MapParts.swift`. Кадры «Экраны — сейчас» с жильём ([107:3086](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=107-3086), [107:3088](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=107-3088), [135:6454](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-6454)) показывают прежний вид: обновить по снимкам первой сборки.
+Раздел Figma: [22 · Жильё на карте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-14199), компоненты — [Компоненты · жильё на карте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-13693). Поведение — `docs/spec-additions-stay-2026-12.md`. Режим «Где вы живёте?» — отдельный экран `HomePlacingScreen` поверх `MapScreen`; общие части обеих карт — `MapParts.swift`. Экраны из приложения — на странице «Экраны — сейчас»: [Жильё на карте](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=381-21786), в «Семье» — [наш домик](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=135-6454) и [сбор школы](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=381-21787). Кадры со звёздочкой — на странице «Архив».
 
 | Компонент Figma | Варианты | Код | Статус | Узел |
 |---|---|---|---|---|
 | HomePin | — | `app/IdreCup/HomePin.swift` · `HomePin` | есть | [337:13695](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-13695) |
-| AreaLabel | — | `app/IdreCup/HomePlacing.swift` · `AreaLabel` | есть | [339:13968](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=339-13968) |
+| AreaLabel | — | `app/IdreCup/HomePlacing.swift` · `AreaLabel`; места подписей — `MapLabels.swift` · `MapLabelLayout` | есть | [339:13968](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=339-13968) |
 | HomePlacingPanel | — | `app/IdreCup/HomePlacing.swift` · `HomePlacingPanel` | есть | [337:13700](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-13700) |
 | HomeCard | Чьё: Моё / Моё вместо плана / Из плана / Группы | `app/IdreCup/HomePlacing.swift` · `HomeCard` | есть | [337:13788](https://www.figma.com/design/acerhjwP1YhbPlMWSAF0qy/Idre-Cup?node-id=337-13788) |

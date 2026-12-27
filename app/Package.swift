@@ -12,7 +12,7 @@ let package = Package(
             path: "IdreCup",
             sources: [
                 "TrackAnalyzer.swift", "TrackPoint.swift", "TrackStore.swift", "TrackRecorder.swift",
-                "ResortDay.swift", "HomeBook.swift",
+                "ResortDay.swift", "HomeBook.swift", "MapLabels.swift",
             ]
         ),
         .testTarget(name: "IdreCupTests", dependencies: ["IdreCupTrack"], path: "IdreCupTests"),
