@@ -20,6 +20,8 @@ final class MissionDay: ObservableObject {
     @Published private(set) var isBusy = false
 
     private let memory = MissionMemory(defaults: .standard)
+    /// Номер последней замены или отметки: ответ на запрос, который ушёл до неё, уже устарел.
+    private var order = 0
 
     /// День считаем по времени курорта, как и сервер.
     private static var today: String { FamilyPlan.day(Date()) }
@@ -33,12 +35,13 @@ final class MissionDay: ObservableObject {
         }
         // Сначала то, что помнит телефон: на подъёмнике ответа можно ждать долго, а то и не дождаться.
         if mission == nil { mission = memory.mission(for: owner, today: Self.today) }
+        let sent = order
         guard let fresh = try? await session.mission() else {
             // Без связи остаётся сегодняшнее. Вчерашнее кончилось в полночь.
             if let shown = mission, shown.day != Self.today { mission = nil }
             return
         }
-        guard !isBusy else { return }
+        guard !isBusy, sent == order else { return }
         keep(fresh.mission, for: owner)
         failure = nil
     }
@@ -53,6 +56,7 @@ final class MissionDay: ObservableObject {
         guard MissionDemo.mode == nil, !isBusy, let owner = session.me?.id else { return }
         isBusy = true
         failure = nil
+        order += 1
         defer { isBusy = false }
         do {
             keep(try await session.mission(step).mission, for: owner)
