@@ -181,6 +181,8 @@ final class Session: ObservableObject {
         if let known = defaults.string(forKey: serverKey), let url = URL(string: known) {
             server = url
         }
+        // Запомненное показываем до запросов: при слабой связи одного адреса можно ждать секунд десять.
+        showRemembered()
         if defaults.volatileDomain(forName: UserDefaults.argumentDomain)[serverKey] == nil {
             await loadServerAddress()
         }
@@ -198,25 +200,29 @@ final class Session: ObservableObject {
             return
         }
 
-        // Пока сервер отвечает, показываем то, что знали в прошлый раз. У того, кто вошёл прежней сборкой,
-        // запомнен только кубок: он сразу остаётся в нём, профиль придёт с сервера.
-        if !isTokenTemporary {
-            if let data = defaults.data(forKey: profileCacheKey), let cached = try? JSONDecoder().decode(ProfileReply.self, from: data) {
-                apply(cached)
-            }
-            if let data = defaults.data(forKey: cacheKey), let cached = try? JSONDecoder().decode(MeReply.self, from: data) {
-                apply(cached)
-            }
-            if cup != nil {
-                phase = .signedIn
-            } else if profile != nil {
-                phase = .profileOnly
-            }
-        }
+        // Связка ключей ответила только сейчас.
+        if phase == .loading { showRemembered() }
         await refresh()
         if phase == .loading {
             // Ключ есть, но сервер не ответил и запомненного нет. Экран входа не показываем: ключ ещё пригодится.
             phase = .noServer
+        }
+    }
+
+    /// То, что знали в прошлый раз, — пока сервер не ответил. У того, кто вошёл в прежней сборке,
+    /// запомнен только кубок: он сразу остаётся в нём, профиль придёт с сервера.
+    private func showRemembered() {
+        guard server != nil, token != nil, !isTokenTemporary else { return }
+        if let data = defaults.data(forKey: profileCacheKey), let cached = try? JSONDecoder().decode(ProfileReply.self, from: data) {
+            apply(cached)
+        }
+        if let data = defaults.data(forKey: cacheKey), let cached = try? JSONDecoder().decode(MeReply.self, from: data) {
+            apply(cached)
+        }
+        if cup != nil {
+            phase = .signedIn
+        } else if profile != nil {
+            phase = .profileOnly
         }
     }
 
