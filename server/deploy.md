@@ -106,7 +106,7 @@ docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rol
 
 ## Установка по ссылке
 
-Детям младше 13 лет TestFlight недоступен, поэтому приложение ставится на их iPhone по закрытой ссылке (Ad Hoc). Файл принимает и отдаёт отдельный контейнер `install` (`server/install`): без доступа к базе, хранит только последнюю сборку. Что делать с телефонами и как запустить сборку — [docs/install-iphone.md](../docs/install-iphone.md).
+Детям младше 13 лет TestFlight недоступен, поэтому приложение ставится на их iPhone по закрытой ссылке (Ad Hoc). Файл принимает и отдаёт отдельный контейнер `install` (`server/install`): без доступа к базе, хранит только последнюю сборку и номера телефонов, которые ещё не добавлены в аккаунт Apple. Что делать с телефонами и как запустить сборку — [docs/install-iphone.md](../docs/install-iphone.md).
 
 Внутри `.ipa` лежат номера устройств, поэтому файл не кладём ни в репозиторий, ни в артефакты GitHub. Ключей два: `INSTALL_UPLOAD_KEY` — им сборка отправляет файл, `INSTALL_LINK_KEY` — часть ссылки на установку.
 
@@ -134,6 +134,22 @@ docker compose exec -T db psql -U idrecup -d idrecup -v ON_ERROR_STOP=1 < db/rol
 Проверка снаружи: `curl -s -o /dev/null -w '%{http_code}\n' https://<ваш поддомен>/install/x/` отвечает 404, а ссылка из шага 4 открывает страницу.
 
 Ссылка попала не туда — заменить `INSTALL_LINK_KEY` в `.env` на новый `openssl rand -hex 32` и выполнить `docker compose up -d install`: старая сразу перестаёт работать, установленные приложения остаются. Убрать раздачу совсем, вместе с файлом: `docker compose rm -sf install && docker volume rm idre-cup_install-data`, затем вернуть `COMPOSE_PROFILES=tunnel`.
+
+### Номера телефонов
+
+Со страницы установки телефон может сам сообщить свой номер (UDID). Номера лежат в томе контейнера `install`, в `phones.json`, не больше 40. В журнал пишется только их количество, по ссылке их не увидеть. Команды выполняются в `~/idre-cup/server`:
+
+```bash
+docker compose exec -T install node phones.js          # модель, iOS, когда пришёл и последние 4 знака номера
+docker compose exec -T install node phones.js apple    # файл для Apple, с номерами целиком
+docker compose exec -T install node phones.js clear    # удалить номера, которые попали в файл
+```
+
+Добавить телефоны в аккаунт Apple:
+
+1. Сохранить файл у себя, минуя экран: `ssh <сервер> 'cd ~/idre-cup/server && docker compose exec -T install node phones.js apple' > phones.txt`.
+2. https://developer.apple.com/account/resources/devices/list → «+» → **Register Multiple Devices** → выбрать `phones.txt`, сверить число телефонов, Register. Имена там вида `phone-4F2A`: последние 4 знака номера.
+3. Удалить `phones.txt` и выполнить `clear`. Номер, который пришёл уже после файла, останется в списке, и команда его покажет: повторить с шага 1. Потом запустить сборку.
 
 ## Копия базы
 

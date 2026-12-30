@@ -5,9 +5,14 @@
 //   - на любой неверный адрес или ключ ответ один — 404;
 //   - хранится только последняя сборка.
 //
-//   PUT /install/upload                — приём файла, ключ INSTALL_UPLOAD_KEY в заголовке Authorization
-//   GET /install/<ключ ссылки>/        — страница с кнопкой «Установить»
-//   GET /install/<ключ ссылки>/manifest.plist и IdreCup.ipa — то, что скачивает сам iPhone
+//   PUT  /install/upload                — приём файла, ключ INSTALL_UPLOAD_KEY в заголовке Authorization
+//   GET  /install/<ключ ссылки>/        — страница с кнопкой «Установить»
+//   GET  /install/<ключ ссылки>/manifest.plist и IdreCup.ipa — то, что скачивает сам iPhone
+//
+// Телефона ещё нет в списке Apple — он сообщает свой номер (phones.js):
+//   GET  /install/<ключ ссылки>/phone   — страница с кнопкой «Сообщить номер»
+//   GET  /install/<ключ ссылки>/phone.mobileconfig — профиль, по которому «Настройки» пришлют номер
+//   POST /install/<ключ ссылки>/phone   — сам номер; в ответ телефон открывает страницу phone-sent и подобные
 
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream, readFileSync } from "node:fs";
@@ -17,10 +22,31 @@ import { join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { canRun, needsUpdate, phoneList, readDevice } from "./phones.js";
 
 const BUNDLE_ID = "com.idemonter.idrecup";
-const PAGE = readFileSync(new URL("page.html", import.meta.url), "utf8");
 const MIN_KEY = 32;
+
+const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+const template = (name) => source(name).replace("{{style}}", () => source("style.css").trim());
+const PAGE = template("page.html");
+const PHONE_PAGE = template("phone.html");
+const ANSWER_PAGE = template("answer.html");
+
+const NEXT = "Телефон добавят в список и соберут для него приложение. Когда всё будет готово, вам напишут: откройте ту же ссылку и нажмите «Установить».";
+/** Что показать, когда телефон сообщил номер. Имя — последняя часть адреса. */
+const ANSWERS = {
+  "phone-sent": { title: "Номер получен", text: NEXT },
+  "phone-update": {
+    title: "Номер получен. Обновите iOS",
+    text: `Приложению нужна iOS 18.1 или новее, а на этом телефоне более старая. Обновите её: «Настройки» → «Основные» → «Обновление ПО». ${NEXT}`,
+  },
+  "phone-unfit": {
+    title: "На это устройство не поставить",
+    text: "Idre Cup работает на iPhone XR, XS и новее, с iOS 18.1. Если ребёнок катается с другим телефоном, сообщите номер с него.",
+  },
+  "phone-failed": { title: "Номер не дошёл", text: "Попробуйте ещё раз. Не получится снова — напишите организатору.", again: true },
+};
 
 const digest = (value) => createHash("sha256").update(String(value)).digest();
 const same = (a, b) => timingSafeEqual(digest(a), digest(b));
@@ -41,6 +67,7 @@ class Refused extends Error {
 export function createInstallServer({ dir, origin, uploadKey = "", linkKey = "", maxBytes = 100 * 1024 * 1024 }) {
   const enabled = uploadKey.length >= MIN_KEY && linkKey.length >= MIN_KEY && uploadKey !== linkKey;
   const buildFile = join(dir, "build.json");
+  const phones = phoneList(dir);
 
   const current = async () => {
     try {
@@ -106,7 +133,60 @@ export function createInstallServer({ dir, origin, uploadKey = "", linkKey = "",
       : "Сборки пока нет. Загляните позже.";
     return PAGE.replace("{{about}}", () => escape(about))
       .replace("{{link}}", () => escape(link))
+      .replace("{{phone}}", () => escape(`${base}/phone`))
       .replace("{{hidden}}", build ? "" : "hidden");
+  }
+
+  const phonePage = () => PHONE_PAGE.replace("{{link}}", () => escape(`${base}/phone.mobileconfig`));
+
+  const answerPage = ({ title, text, again }) =>
+    ANSWER_PAGE.replaceAll("{{title}}", () => escape(title))
+      .replace("{{text}}", () => escape(text))
+      .replace("{{link}}", () => escape(`${base}/phone`))
+      .replace("{{hidden}}", again ? "" : "hidden");
+
+  // «Profile Service»: настроек в профиле нет, телефон только отвечает на вопрос и ничего у себя не сохраняет.
+  const profile = () => `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadType</key><string>Profile Service</string>
+  <key>PayloadVersion</key><integer>1</integer>
+  <key>PayloadIdentifier</key><string>${BUNDLE_ID}.phone-number</string>
+  <key>PayloadUUID</key><string>${randomUUID().toUpperCase()}</string>
+  <key>PayloadOrganization</key><string>Idre Cup</string>
+  <key>PayloadDisplayName</key><string>Номер телефона для Idre Cup</string>
+  <key>PayloadDescription</key><string>Один раз сообщает номер этого iPhone, его модель и версию iOS, чтобы на него можно было поставить Idre Cup. Ничего не меняет и на телефоне не остаётся.</string>
+  <key>PayloadContent</key>
+  <dict>
+    <key>URL</key><string>${escape(`${base}/phone`)}</string>
+    <key>DeviceAttributes</key>
+    <array>
+      <string>UDID</string>
+      <string>PRODUCT</string>
+      <string>VERSION</string>
+    </array>
+  </dict>
+</dict>
+</plist>
+`;
+
+  /** Принимает номер и возвращает имя страницы с ответом. */
+  async function takePhone(req) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 64 * 1024) throw new Refused(413, "слишком длинный ответ");
+      chunks.push(chunk);
+    }
+    const device = readDevice(Buffer.concat(chunks));
+    if (!device) return "phone-failed";
+    if (!canRun(device)) return "phone-unfit";
+    const count = await phones.add(device);
+    if (!count) return "phone-failed";
+    console.log(`телефон сообщил номер, в списке теперь: ${count}`);
+    return needsUpdate(device) ? "phone-update" : "phone-sent";
   }
 
   const manifest = (build) => `<?xml version="1.0" encoding="UTF-8"?>
@@ -156,11 +236,20 @@ export function createInstallServer({ dir, origin, uploadKey = "", linkKey = "",
 
     if (enabled && path === "/install/upload" && req.method === "PUT") {
       if (same(req.headers.authorization ?? "", `Bearer ${uploadKey}`)) return json(req, res, 200, await receive(req));
-    } else if (enabled && (req.method === "GET" || req.method === "HEAD")) {
+    } else if (enabled && ["GET", "HEAD", "POST"].includes(req.method)) {
       const [, key, name] = path.match(/^\/install\/([^/]+)(?:\/([^/]*))?$/) ?? [];
-      if (key && same(key, linkKey)) {
+      if (key && same(key, linkKey) && req.method === "POST") {
+        if (name === "phone") {
+          // Ответ 301 возвращает человека из «Настроек» в Safari, на страницу с итогом.
+          res.writeHead(301, { Location: `${base}/${await takePhone(req)}`, "Content-Length": 0, "Cache-Control": "no-store" });
+          return res.end();
+        }
+      } else if (key && same(key, linkKey)) {
         const build = await current();
         if (!name) return send(req, res, 200, "text/html; charset=utf-8", page(build));
+        if (name === "phone") return send(req, res, 200, "text/html; charset=utf-8", phonePage());
+        if (name === "phone.mobileconfig") return send(req, res, 200, "application/x-apple-aspen-config", profile());
+        if (Object.hasOwn(ANSWERS, name)) return send(req, res, 200, "text/html; charset=utf-8", answerPage(ANSWERS[name]));
         if (build && name === "manifest.plist") return send(req, res, 200, "text/xml; charset=utf-8", manifest(build));
         if (build && name === "IdreCup.ipa") {
           const file = join(dir, build.file);

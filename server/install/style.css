@@ -1,0 +1,15 @@
+/* Цвета и размеры — токены приложения (design/tokens.json), тема — по настройке телефона. */
+:root { color-scheme: light dark; --base:#f2f5fc; --surface:#fff; --raised:#e6ebf7; --text:#0b1026; --muted:#4b5680; --accent:#22c3f2; --onAccent:#0b1026; }
+@media (prefers-color-scheme: dark) { :root { --base:#0b1026; --surface:#161d3f; --raised:#232c5c; --text:#fff; --muted:#c6ceef; --accent:#4fd8ff; } }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html, body { margin:0; background:var(--base); color:var(--text); font:17px/1.35 -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust:100%; }
+body { min-height:100dvh; max-width:520px; margin:0 auto; display:flex; flex-direction:column; gap:16px;
+  padding:max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); }
+h1 { margin:0; font-size:28px; line-height:1.2; font-weight:700; }
+h2 { margin:0; font-size:20px; line-height:1.25; font-weight:600; }
+p { margin:0; color:var(--muted); font-size:15px; }
+.card { background:var(--surface); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:8px; }
+ol { margin:0; padding-left:24px; display:flex; flex-direction:column; gap:8px; }
+a.button { display:block; text-align:center; text-decoration:none; font-weight:600; min-height:52px; border-radius:14px; background:var(--accent); color:var(--onAccent); padding:14px 16px; }
+a.secondary { background:var(--raised); color:var(--text); margin-top:4px; }
