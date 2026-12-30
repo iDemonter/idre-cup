@@ -21,7 +21,7 @@ jobs:
   test:
     name: Тесты и образ
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 140 # сама проверка — пара минут, остальное на ожидание после полуночи
     services:
       postgres:
         image: postgres:17-alpine
@@ -46,6 +46,12 @@ jobs:
       - name: Зависимости
         working-directory: server
         run: npm ci
+
+      # Тесты берут «сегодня» по UTC и треки не старше часа, а кубок считает дни по Стокгольму. Сразу после
+      # полуночи это разные даты, и часть тестов падает сама по себе. Зимой так один час, летом два.
+      - name: Переждать полночь
+        run: |
+          while [ "$(date -u +%F)" != "$(TZ=Europe/Stockholm date +%F)" ]; do sleep 30; done
 
       - name: Тесты
         working-directory: server
