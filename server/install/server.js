@@ -181,8 +181,14 @@ export function createInstallServer({ dir, origin, uploadKey = "", linkKey = "",
       chunks.push(chunk);
     }
     const device = readDevice(Buffer.concat(chunks));
-    if (!device) return "phone-failed";
-    if (!canRun(device)) return "phone-unfit";
+    if (!device) {
+      console.log(`ответ телефона не разобран, байт: ${size}`);
+      return "phone-failed";
+    }
+    if (!canRun(device)) {
+      console.log(`приложение на это устройство не поставить: ${device.model}`);
+      return "phone-unfit";
+    }
     const count = await phones.add(device);
     if (!count) return "phone-failed";
     console.log(`телефон сообщил номер, в списке теперь: ${count}`);
@@ -248,7 +254,11 @@ export function createInstallServer({ dir, origin, uploadKey = "", linkKey = "",
         const build = await current();
         if (!name) return send(req, res, 200, "text/html; charset=utf-8", page(build));
         if (name === "phone") return send(req, res, 200, "text/html; charset=utf-8", phonePage());
-        if (name === "phone.mobileconfig") return send(req, res, 200, "application/x-apple-aspen-config", profile());
+        if (name === "phone.mobileconfig") {
+          // Загрузок больше, чем номеров, — кто-то не дошёл до конца: например, iPhone попросил подождать час.
+          if (req.method === "GET") console.log("телефон загрузил профиль для номера");
+          return send(req, res, 200, "application/x-apple-aspen-config", profile());
+        }
         if (Object.hasOwn(ANSWERS, name)) return send(req, res, 200, "text/html; charset=utf-8", answerPage(ANSWERS[name]));
         if (build && name === "manifest.plist") return send(req, res, 200, "text/xml; charset=utf-8", manifest(build));
         if (build && name === "IdreCup.ipa") {
