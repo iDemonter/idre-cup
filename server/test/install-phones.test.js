@@ -47,7 +47,8 @@ const post = (body, path = `/install/${linkKey}/phone`) =>
   fetch(url + path, { method: "POST", body, redirect: "manual", headers: { "Content-Type": "application/pkcs7-signature" } });
 const read = async (path) => (await fetch(`${url}/install/${linkKey}/${path}`)).text();
 
-test("со страницы установки телефон доходит до профиля с адресом сервера", async () => {
+test("со страницы установки телефон доходит до профиля с адресом сервера, загрузка видна в журнале", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
   assert.match(await read(""), new RegExp(`href="${base}/phone"`));
   const page = await read("phone");
   assert.match(page, new RegExp(`href="${base}/phone\\.mobileconfig"`));
@@ -60,6 +61,9 @@ test("со страницы установки телефон доходит д�
   assert.match(profile, /<key>PayloadType<\/key><string>Profile Service<\/string>/);
   assert.match(profile, new RegExp(`<key>URL</key><string>${base}/phone</string>`));
   assert.deepEqual([...profile.matchAll(/^ {6}<string>(\w+)<\/string>$/gm)].map((match) => match[1]), ["UDID", "PRODUCT", "VERSION"]);
+
+  await fetch(`${url}/install/${linkKey}/phone.mobileconfig`, { method: "HEAD" });
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [["телефон загрузил профиль для номера"]]);
 });
 
 test("телефон сообщил номер: номер в списке, человек видит ответ, в журнале и на страницах номера нет", async (t) => {
@@ -95,7 +99,7 @@ test("повтор не задваивает номер, одновременн�
 });
 
 test("старая iOS — номер принят, но просим обновить; неподходящее устройство и мусор в список не попадают", async (t) => {
-  t.mock.method(console, "log", () => {});
+  const log = t.mock.method(console, "log", () => {});
   const result = async (body) => (await post(body)).headers.get("location").slice(base.length + 1);
 
   assert.equal(await result(answer({ UDID: udid(1), VERSION: "22A3354" })), "phone-update"); // iOS 18.0
@@ -110,6 +114,11 @@ test("старая iOS — номер принят, но просим обнов
     assert.equal(await result(body), "phone-failed");
   }
   assert.equal((await phones.all()).length, 4);
+
+  const written = log.mock.calls.flatMap((call) => call.arguments).join("\n");
+  assert.equal(written.match(/^ответ телефона не разобран, байт: \d+$/gm).length, 6);
+  assert.match(written, /^приложение на это устройство не поставить: iPhone10,6$/m);
+  assert.doesNotMatch(written, /00008110|a{40}|<b>/i);
 
   assert.match(await read("phone-update"), /iOS 18\.1/);
   assert.match(await read("phone-unfit"), /iPhone XR/);
