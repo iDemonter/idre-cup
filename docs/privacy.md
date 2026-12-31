@@ -1,6 +1,6 @@
 # Idre Cup — политика конфиденциальности / Privacy Policy
 
-*Обновлено 26 декабря 2026 · Updated 26 December 2026*
+*Обновлено 30 декабря 2026 · Updated 30 December 2026*
 
 ## Русский
 
@@ -9,6 +9,8 @@ Idre Cup — частное приложение: трекер катания н
 **Что собирается.** Имя, которое вы вводите в профиле; по желанию фото или картинка для аватара; трек геопозиции (координаты, высота, скорость, точность), пока включена запись трека; место жилья, если вы сами поставили его на карте; результаты вечерних игр; название телефона, чтобы вы узнавали его в списке своих устройств.
 
 **Дети.** Профиль ребёнка создаёт родитель или опекун и сам даёт на это согласие в приложении; без согласия профиль не создаётся. Собирается то же, что у взрослого: имя (можно выдуманное), по желанию аватар, трек, пока включена запись, результаты игр и название телефона. Кроме этого хранятся время согласия и то, кто из взрослых создал профиль. Возраст и дату рождения приложение не спрашивает. Apple ID ребёнку не нужен: он входит по одноразовому коду, который получает взрослый. Имя, аватар и результаты ребёнка видят только участники групп, куда его добавил взрослый; его максимальную скорость другим не показывают. Взрослый может в любой момент сменить имя, убрать ребёнка из группы, отключить его телефон, отозвать согласие и удалить профиль со всеми данными: «Профиль» → «Дети».
+
+**Установка по ссылке.** Чтобы поставить приложение на iPhone ребёнка без TestFlight, Apple требует добавить этот телефон в список устройств. Если вы сообщаете номер на странице установки, сервер получает номер устройства (UDID), модель и версию iOS — без имени. Номер нужен только для списка в аккаунте разработчика Apple и для сборки: Apple вписывает номера из этого списка в файл приложения, который скачивается по закрытой ссылке. Когда телефон добавлен, отдельная запись о нём с сервера удаляется.
 
 **Вход через Apple.** Apple ID нужен только для входа, чтобы профиль не терялся при смене телефона. Приложение не запрашивает у Apple ни адрес почты, ни имя. Сервер хранит только обезличенный идентификатор, который Apple выдаёт именно этому приложению; по нему нельзя узнать вашу почту или найти вас в других приложениях.
 
@@ -25,6 +27,8 @@ Idre Cup is a private app: a ski and snowboard tracker with a friendly leaderboa
 **What is collected.** The name you enter in your profile; optionally a photo or picture for your avatar; your location track (coordinates, altitude, speed, accuracy) while track recording is on; the place where you are staying, if you put it on the map yourself; evening game results; the name of your phone, so that you can recognise it in the list of your devices.
 
 **Children.** A child's profile is created by a parent or guardian, who gives consent in the app; without consent the profile is not created. The same data is collected as for an adult: a name (it may be made up), optionally an avatar, the track while recording is on, game results and the name of the phone. In addition, the time of consent and which adult created the profile are stored. The app does not ask for the child's age or date of birth. The child does not need an Apple ID: they sign in with a one-time code that the adult receives. The child's name, avatar and results are visible only to members of the groups the adult has added them to; their top speed is not shown to others. At any time the adult can change the name, remove the child from a group, disconnect the child's phone, withdraw consent and delete the profile with all its data: Profile → Children.
+
+**Installing from a link.** To install the app on a child's iPhone without TestFlight, Apple requires that phone to be on a device list. If you send the number from the installation page, the server receives the device identifier (UDID), the model and the iOS version — no name. The identifier is used only for the list in the Apple developer account and for the build: Apple writes the identifiers from that list into the app file that is downloaded from the private link. Once the phone has been added, its separate record is deleted from the server.
 
 **Sign in with Apple.** Your Apple ID is used only to sign in, so that your profile is not lost when you change phones. The app does not request your email address or your name from Apple. The server stores only the anonymous identifier that Apple issues for this particular app; it cannot be used to learn your email or to find you in other apps.
 
