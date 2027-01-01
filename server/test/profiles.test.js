@@ -192,6 +192,19 @@ test("один телефон в двух кубках: трек загруже�
   assert.equal(await count("track_points", "rider_id = $1", [ivan.profile.id]), track.length);
 });
 
+test("код группы на первом экране: вместо «истёк» сказано, где его вводят", options, async () => {
+  const oleg = (await call("POST", "/v1/cups", { body: { cupName: "Снег", name: "Олег" } })).body;
+  // Приложение пробует оба входа подряд и показывает последний ответ: подсказка нужна в обоих.
+  for (const path of ["/v1/profile/restore", "/v1/restore"]) {
+    const group = await call("POST", path, { body: { code: oleg.cup.code } });
+    assert.equal(group.status, 404);
+    assert.equal(group.body.error, "no_restore");
+    assert.match(group.body.message, /из 8 знаков.+код группы.+«Войти по коду»/);
+    const unknown = await call("POST", path, { body: { code: "AAAAAAAA" } });
+    assert.equal(unknown.body.message, "Код возврата не подошёл или истёк");
+  }
+});
+
 test("устройства и код возврата: второй телефон, свой активный кубок у каждого, отключение потерянного", options, async () => {
   const first = (await call("POST", "/v1/profile", { body: { name: "Вера", device: "Старый iPhone" } })).body;
   const cupA = (await call("POST", "/v1/profile/cups", { token: first.token, body: { cupName: "А" } })).body;

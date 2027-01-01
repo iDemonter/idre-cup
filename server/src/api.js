@@ -360,7 +360,13 @@ export function mountApi(app, { db, rules, attemptLimit = 30, autoEvents = true,
       );
       const rider = found.rows[0];
       const me = rider ? await activeParticipant(client, rider.id, null) : null;
-      if (!rider || (needCup && !me)) throw new ApiError(404, "no_restore", "Код возврата не подошёл или истёк");
+      if (!rider || (needCup && !me)) {
+        // На первом экране сюда вводят и код группы: он из 6 знаков, а вступают по нему уже со своим профилем.
+        const message = code.length === 8
+          ? "Код возврата не подошёл или истёк"
+          : "Здесь нужен код из 8 знаков. Если это код группы, сначала войдите через Apple, а его введите потом: «Главная» → «Войти по коду».";
+        throw new ApiError(404, "no_restore", message);
+      }
       await client.query("update riders set restore_code_hash = null, restore_expires = null, restore_by_owner = false where id = $1", [
         rider.id,
       ]);
